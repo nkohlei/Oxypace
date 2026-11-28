@@ -1,9 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { 
-    Eye, EyeOff, ShieldCheck, KeyRound, Lock, CheckCircle2, AlertTriangle, 
-    Hourglass, ChevronDown, Sliders, Type, MoveVertical, RotateCcw, 
+import {
+    Eye, EyeOff, ShieldCheck, KeyRound, Lock, CheckCircle2, AlertTriangle,
+    Hourglass, ChevronDown, Sliders, Type, MoveVertical, RotateCcw,
     Sparkles, Film, Grid, Check, RefreshCw, Tv, Volume2, Shield, Zap, Info, Download
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -65,12 +65,12 @@ const Settings = () => {
     };
     const [versionInfo, setVersionInfo] = useState({
         platform: Capacitor.isNativePlatform() ? 'android' : 'web',
-        appVersion: '2.6.6',
-        versionCode: Capacitor.isNativePlatform() ? 267 : 0,
+        appVersion: '2.6.7',
+        versionCode: Capacitor.isNativePlatform() ? 268 : 0,
         otaVersion: CURRENT_OTA_VERSION,
         hasOtaUpdate: false,
         hasApkUpdate: false,
-        latestAppVersion: '2.6.6',
+        latestAppVersion: '2.6.7',
         latestOtaVersion: CURRENT_OTA_VERSION,
         checked: false,
         downloadUrl: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
@@ -85,7 +85,7 @@ const Settings = () => {
         let mounted = true;
         getVersionSummary().then((summary) => {
             if (mounted && summary) setVersionInfo((prev) => ({ ...prev, ...summary }));
-        }).catch(() => {});
+        }).catch(() => { });
         return () => { mounted = false; };
     }, []);
 
@@ -99,7 +99,7 @@ const Settings = () => {
                 if (mounted && info) {
                     setVersionInfo((prev) => ({ ...prev, ...info }));
                 }
-            }).catch(() => {});
+            }).catch(() => { });
             return () => { mounted = false; };
         }
     }, [activeMenu]);
@@ -120,7 +120,7 @@ const Settings = () => {
         }
         checkOtaAvailability().then((info) => {
             if (info) setVersionInfo((prev) => ({ ...prev, ...info }));
-        }).catch(() => {});
+        }).catch(() => { });
     };
 
     const handleLiveRoomQualityChange = (mode) => {
@@ -306,7 +306,7 @@ const Settings = () => {
         'Hangi şehirde doğdunuz?',
         'En sevdiğiniz öğretmenin adı nedir?'
     ];
-    
+
     const [securityQ1, setSecurityQ1] = useState(SECURITY_QUESTIONS_POOL[0]);
     const [securityQ2, setSecurityQ2] = useState(SECURITY_QUESTIONS_POOL[1]);
     const [securityA1, setSecurityA1] = useState('');
@@ -386,7 +386,7 @@ const Settings = () => {
             if (user.securityAnswers && user.securityAnswers.length >= 2) {
                 setSecurityQ1(user.securityAnswers[0].question || SECURITY_QUESTIONS_POOL[0]);
                 setSecurityQ2(user.securityAnswers[1].question || SECURITY_QUESTIONS_POOL[1]);
-                
+
                 const rawAns1 = user.securityAnswers[0].answer || '';
                 const rawAns2 = user.securityAnswers[1].answer || '';
 
@@ -530,7 +530,7 @@ const Settings = () => {
         const prevValue = videoSettings[setting];
 
         setVideoSettings((prev) => ({ ...prev, [setting]: value }));
-        
+
         // Save to localStorage for instant client-side sync across all players
         if (setting === 'playbackQuality') {
             localStorage.setItem('video_playback_quality', value);
@@ -689,7 +689,7 @@ const Settings = () => {
             try {
                 socket.emit('logout');
                 socket.disconnect();
-            } catch (e) {}
+            } catch (e) { }
         }
         logout();
         window.location.href = '/';
@@ -705,8 +705,8 @@ const Settings = () => {
             <div className="channel-header" style={{ cursor: 'default' }}>
                 <div className="settings-sidebar-header-inner">
                     {activeMenu === 'main' && (
-                        <button 
-                            className="mobile-back-btn-inline" 
+                        <button
+                            className="mobile-back-btn-inline"
                             onClick={() => navigate(-1)}
                         >
                             <svg
@@ -724,8 +724,8 @@ const Settings = () => {
                         </button>
                     )}
                     {activeMenu !== 'main' && (
-                        <button 
-                            className="mobile-back-btn-inline" 
+                        <button
+                            className="mobile-back-btn-inline"
                             onClick={() => setActiveMenu('main')}
                         >
                             <svg
@@ -969,8 +969,8 @@ const Settings = () => {
                 {activeMenu !== 'main' && (
                     <div className="info-page-header" style={{ padding: '8px 20px 0 20px', marginBottom: '6px' }}>
                         <div className="title-group">
-                            <button 
-                                className="minimal-back-btn" 
+                            <button
+                                className="minimal-back-btn"
                                 onClick={() => setActiveMenu('main')}
                                 aria-label="Geri Dön"
                             >
@@ -1010,9 +1010,9 @@ const Settings = () => {
             <div className="settings-card account-profile-card">
                 <div className="account-profile-header">
                     {user?.profile?.avatar ? (
-                        <img 
-                            src={getImageUrl(user.profile.avatar)} 
-                            alt={user.username} 
+                        <img
+                            src={getImageUrl(user.profile.avatar)}
+                            alt={user.username}
                             className="account-avatar-img"
                         />
                     ) : (
@@ -1032,7 +1032,7 @@ const Settings = () => {
                             <p className="account-bio-preview">{user.profile.bio}</p>
                         )}
                     </div>
-                    <button 
+                    <button
                         className="account-edit-profile-btn"
                         onClick={() => navigate(`/profile/${user?.username}`)}
                     >
@@ -1048,7 +1048,7 @@ const Settings = () => {
             {/* Account Security & Credentials Section */}
             <div className="settings-group-container">
                 <h3 className="settings-group-title">Hesap Güvenliği & Kimlik</h3>
-                
+
                 <div className="settings-card-stack">
                     {/* E-posta */}
                     <div className="settings-item-row">
@@ -1067,7 +1067,7 @@ const Settings = () => {
                             <span className="settings-item-title">Hesap Şifresi</span>
                             <span className="settings-item-desc">Şifrenizi düzenli aralıklarla değiştirerek hesabınızı koruyabilirsiniz.</span>
                         </div>
-                        <button 
+                        <button
                             className="settings-action-btn"
                             onClick={() => setShowPasswordModal(true)}
                         >
@@ -1081,7 +1081,7 @@ const Settings = () => {
                             <span className="settings-item-title">Güvenlik Soruları</span>
                             <span className="settings-item-desc">Şifrenizi unutmanız durumunda hesabınızı kurtarmanızı sağlar.</span>
                         </div>
-                        <button 
+                        <button
                             className="settings-action-btn"
                             onClick={() => setActiveMenu('privacy')}
                         >
@@ -1094,7 +1094,7 @@ const Settings = () => {
             {/* Account Details Grid */}
             <div className="settings-group-container" style={{ marginTop: '24px' }}>
                 <h3 className="settings-group-title">Hesap Detayları</h3>
-                
+
                 <div className="settings-grid-two">
                     <div className="settings-grid-card">
                         <span className="settings-item-label">Kayıt Tarihi</span>
@@ -1133,7 +1133,7 @@ const Settings = () => {
                         <span className="settings-item-title danger">Hesabımı Dondur veya Sil</span>
                         <span className="settings-item-desc">Hesabınızı geçici olarak dondurabilir veya kalıcı olarak silebilirsiniz.</span>
                     </div>
-                    <button 
+                    <button
                         className="settings-action-btn danger"
                         onClick={() => setActiveMenu('danger')}
                     >
@@ -1176,177 +1176,177 @@ const Settings = () => {
             ) : (
                 <div className="settings-group-container">
                     {user?.verificationRequest?.status === 'rejected' && (
-                            <div className="settings-card verification-status-card rejected">
-                                <span className="status-warning-icon">⚠️</span>
-                                <div>
-                                    <h4>Önceki Başvurunuz Reddedildi</h4>
-                                    <p>Önceki doğrulama talebiniz kriterlerimize uymadığı için reddedilmiştir. Bilgilerinizi güncelleyerek tekrar başvurabilirsiniz.</p>
-                                </div>
+                        <div className="settings-card verification-status-card rejected">
+                            <span className="status-warning-icon">⚠️</span>
+                            <div>
+                                <h4>Önceki Başvurunuz Reddedildi</h4>
+                                <p>Önceki doğrulama talebiniz kriterlerimize uymadığı için reddedilmiştir. Bilgilerinizi güncelleyerek tekrar başvurabilirsiniz.</p>
                             </div>
-                        )}
-                        <p className="settings-section-desc">
-                            Hesabınızın türünü en iyi anlatan kategoriyi seçerek başvurabilirsiniz. Başvurunuz ardından hesabınız topluluk kriterlerimize göre incelenecektir.
-                        </p>
-
-                        <div className="custom-dropdown-container">
-                            <div
-                                className={`dropdown-trigger ${isDropdownOpen ? 'open' : ''} ${passwordForm.selectedCategory ? 'has-selection' : ''}`}
-                                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                            >
-                                {passwordForm.selectedCategory ? (
-                                    <div className="selected-preview">
-                                        <span className="cat-icon-small">
-                                            {passwordForm.selectedCategory === 'creator' && '⭐'}
-                                            {passwordForm.selectedCategory === 'business' && '🏢'}
-                                            {passwordForm.selectedCategory === 'government' && '🏛️'}
-                                            {passwordForm.selectedCategory === 'partner' && '🤝'}
-                                        </span>
-                                        <div className="selected-text-group">
-                                            <span className="selected-title">
-                                                {passwordForm.selectedCategory === 'creator' && 'Tanınmış Kişi / Üretici'}
-                                                {passwordForm.selectedCategory === 'business' && 'İşletme / Kurum'}
-                                                {passwordForm.selectedCategory === 'government' && 'Devlet Yetkilisi'}
-                                                {passwordForm.selectedCategory === 'partner' && 'Platform Ortağı'}
-                                            </span>
-                                            <span className="selected-badge-preview">
-                                                {passwordForm.selectedCategory === 'creator' && 'Mavi Tik Rozeti'}
-                                                {passwordForm.selectedCategory === 'business' && 'Altın Tik Rozeti'}
-                                                {passwordForm.selectedCategory === 'government' && 'Platin Tik Rozeti'}
-                                                {passwordForm.selectedCategory === 'partner' && 'Özel Tik Rozeti'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <span className="placeholder-text">Kategori Seçimi Yap</span>
-                                )}
-                                <svg
-                                    className="dropdown-arrow"
-                                    viewBox="0 0 24 24"
-                                    width="20"
-                                    height="20"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                >
-                                    <polyline points="6 9 12 15 18 9"></polyline>
-                                </svg>
-                            </div>
-
-                            {isDropdownOpen && (
-                                <div className="dropdown-options">
-                                    <div
-                                        className="dropdown-option"
-                                        onClick={() => {
-                                            setPasswordForm((prev) => ({ ...prev, selectedCategory: 'creator' }));
-                                            setIsDropdownOpen(false);
-                                        }}
-                                    >
-                                        <div className="cat-icon-box blue-glow">⭐</div>
-                                        <div className="option-info">
-                                            <h4>Tanınmış Kişi / Üretici</h4>
-                                            <p>Mavi Tik Alırsınız</p>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className="dropdown-option"
-                                        onClick={() => {
-                                            setPasswordForm((prev) => ({ ...prev, selectedCategory: 'business' }));
-                                            setIsDropdownOpen(false);
-                                        }}
-                                    >
-                                        <div className="cat-icon-box gold-glow">🏢</div>
-                                        <div className="option-info">
-                                            <h4>İşletme / Kurum</h4>
-                                            <p>Altın Tik Alırsınız</p>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className="dropdown-option"
-                                        onClick={() => {
-                                            setPasswordForm((prev) => ({ ...prev, selectedCategory: 'government' }));
-                                            setIsDropdownOpen(false);
-                                        }}
-                                    >
-                                        <div className="cat-icon-box platinum-glow">🏛️</div>
-                                        <div className="option-info">
-                                            <h4>Devlet Yetkilisi</h4>
-                                            <p>Platin Tik Alırsınız</p>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className="dropdown-option"
-                                        onClick={() => {
-                                            setPasswordForm((prev) => ({ ...prev, selectedCategory: 'partner' }));
-                                            setIsDropdownOpen(false);
-                                        }}
-                                    >
-                                        <div className="cat-icon-box special-glow">🤝</div>
-                                        <div className="option-info">
-                                            <h4>Platform Ortağı</h4>
-                                            <p>Özel Tik Alırsınız</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
                         </div>
+                    )}
+                    <p className="settings-section-desc">
+                        Hesabınızın türünü en iyi anlatan kategoriyi seçerek başvurabilirsiniz. Başvurunuz ardından hesabınız topluluk kriterlerimize göre incelenecektir.
+                    </p>
 
-                        {/* Real-time Badge Preview Card */}
-                        {passwordForm.selectedCategory && (
-                            <div className="settings-card badge-preview-card">
-                                <span className="settings-item-label">Canlı Rozet Önizlemesi</span>
-                                <div className="badge-preview-user-row">
-                                    <span className="badge-preview-name">
-                                        {profileForm.displayName || user?.profile?.displayName || user?.username}
-                                    </span>
-                                    <Badge type={
-                                        passwordForm.selectedCategory === 'creator' ? 'blue' :
-                                        passwordForm.selectedCategory === 'business' ? 'gold' :
-                                        passwordForm.selectedCategory === 'government' ? 'platinum' :
-                                        passwordForm.selectedCategory === 'partner' ? 'special' : 'none'
-                                    } size={18} />
-                                </div>
-                                <p className="settings-item-desc">Gönderilerinizde ve profil sayfanızda bu şekilde görüntülenecektir.</p>
-                            </div>
-                        )}
-
-                        {/* Verification Criteria Checklist */}
-                        <div className="settings-card verification-criteria-card">
-                            <h4 className="verification-criteria-title">
-                                📋 Doğrulama Başvuru Şartları
-                            </h4>
-                            <ul className="verification-criteria-list">
-                                <li><strong>Özgünlük:</strong> Hesabınız gerçek bir kişiyi, markayı veya resmi kurumu temsil etmelidir.</li>
-                                <li><strong>Tam Profil:</strong> Hesabınızın bir profil fotoğrafı ve biyografisi bulunmalıdır.</li>
-                                <li><strong>Aktiflik:</strong> Son 30 günde platformda aktif etkileşimde bulunmuş olmanız gerekir.</li>
-                                <li><strong>Güvenilirlik:</strong> Topluluk kurallarına uyum sağlanmalıdır.</li>
-                            </ul>
-                        </div>
-
-                        <button
-                            className="settings-action-btn primary-btn"
-                            disabled={!passwordForm.selectedCategory}
-                            onClick={async () => {
-                                if (!passwordForm.selectedCategory) return;
-                                try {
-                                    await axios.post('/api/users/request-verification', {
-                                        category: passwordForm.selectedCategory,
-                                    });
-                                    window.location.reload();
-                                } catch (err) {
-                                    alert(err.response?.data?.message || 'Hata oluştu');
-                                }
-                            }}
+                    <div className="custom-dropdown-container">
+                        <div
+                            className={`dropdown-trigger ${isDropdownOpen ? 'open' : ''} ${passwordForm.selectedCategory ? 'has-selection' : ''}`}
+                            onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                         >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18">
-                                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+                            {passwordForm.selectedCategory ? (
+                                <div className="selected-preview">
+                                    <span className="cat-icon-small">
+                                        {passwordForm.selectedCategory === 'creator' && '⭐'}
+                                        {passwordForm.selectedCategory === 'business' && '🏢'}
+                                        {passwordForm.selectedCategory === 'government' && '🏛️'}
+                                        {passwordForm.selectedCategory === 'partner' && '🤝'}
+                                    </span>
+                                    <div className="selected-text-group">
+                                        <span className="selected-title">
+                                            {passwordForm.selectedCategory === 'creator' && 'Tanınmış Kişi / Üretici'}
+                                            {passwordForm.selectedCategory === 'business' && 'İşletme / Kurum'}
+                                            {passwordForm.selectedCategory === 'government' && 'Devlet Yetkilisi'}
+                                            {passwordForm.selectedCategory === 'partner' && 'Platform Ortağı'}
+                                        </span>
+                                        <span className="selected-badge-preview">
+                                            {passwordForm.selectedCategory === 'creator' && 'Mavi Tik Rozeti'}
+                                            {passwordForm.selectedCategory === 'business' && 'Altın Tik Rozeti'}
+                                            {passwordForm.selectedCategory === 'government' && 'Platin Tik Rozeti'}
+                                            {passwordForm.selectedCategory === 'partner' && 'Özel Tik Rozeti'}
+                                        </span>
+                                    </div>
+                                </div>
+                            ) : (
+                                <span className="placeholder-text">Kategori Seçimi Yap</span>
+                            )}
+                            <svg
+                                className="dropdown-arrow"
+                                viewBox="0 0 24 24"
+                                width="20"
+                                height="20"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                            >
+                                <polyline points="6 9 12 15 18 9"></polyline>
                             </svg>
-                            Başvuruyu Gönder
-                        </button>
+                        </div>
+
+                        {isDropdownOpen && (
+                            <div className="dropdown-options">
+                                <div
+                                    className="dropdown-option"
+                                    onClick={() => {
+                                        setPasswordForm((prev) => ({ ...prev, selectedCategory: 'creator' }));
+                                        setIsDropdownOpen(false);
+                                    }}
+                                >
+                                    <div className="cat-icon-box blue-glow">⭐</div>
+                                    <div className="option-info">
+                                        <h4>Tanınmış Kişi / Üretici</h4>
+                                        <p>Mavi Tik Alırsınız</p>
+                                    </div>
+                                </div>
+
+                                <div
+                                    className="dropdown-option"
+                                    onClick={() => {
+                                        setPasswordForm((prev) => ({ ...prev, selectedCategory: 'business' }));
+                                        setIsDropdownOpen(false);
+                                    }}
+                                >
+                                    <div className="cat-icon-box gold-glow">🏢</div>
+                                    <div className="option-info">
+                                        <h4>İşletme / Kurum</h4>
+                                        <p>Altın Tik Alırsınız</p>
+                                    </div>
+                                </div>
+
+                                <div
+                                    className="dropdown-option"
+                                    onClick={() => {
+                                        setPasswordForm((prev) => ({ ...prev, selectedCategory: 'government' }));
+                                        setIsDropdownOpen(false);
+                                    }}
+                                >
+                                    <div className="cat-icon-box platinum-glow">🏛️</div>
+                                    <div className="option-info">
+                                        <h4>Devlet Yetkilisi</h4>
+                                        <p>Platin Tik Alırsınız</p>
+                                    </div>
+                                </div>
+
+                                <div
+                                    className="dropdown-option"
+                                    onClick={() => {
+                                        setPasswordForm((prev) => ({ ...prev, selectedCategory: 'partner' }));
+                                        setIsDropdownOpen(false);
+                                    }}
+                                >
+                                    <div className="cat-icon-box special-glow">🤝</div>
+                                    <div className="option-info">
+                                        <h4>Platform Ortağı</h4>
+                                        <p>Özel Tik Alırsınız</p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </div>
-                )}
+
+                    {/* Real-time Badge Preview Card */}
+                    {passwordForm.selectedCategory && (
+                        <div className="settings-card badge-preview-card">
+                            <span className="settings-item-label">Canlı Rozet Önizlemesi</span>
+                            <div className="badge-preview-user-row">
+                                <span className="badge-preview-name">
+                                    {profileForm.displayName || user?.profile?.displayName || user?.username}
+                                </span>
+                                <Badge type={
+                                    passwordForm.selectedCategory === 'creator' ? 'blue' :
+                                        passwordForm.selectedCategory === 'business' ? 'gold' :
+                                            passwordForm.selectedCategory === 'government' ? 'platinum' :
+                                                passwordForm.selectedCategory === 'partner' ? 'special' : 'none'
+                                } size={18} />
+                            </div>
+                            <p className="settings-item-desc">Gönderilerinizde ve profil sayfanızda bu şekilde görüntülenecektir.</p>
+                        </div>
+                    )}
+
+                    {/* Verification Criteria Checklist */}
+                    <div className="settings-card verification-criteria-card">
+                        <h4 className="verification-criteria-title">
+                            📋 Doğrulama Başvuru Şartları
+                        </h4>
+                        <ul className="verification-criteria-list">
+                            <li><strong>Özgünlük:</strong> Hesabınız gerçek bir kişiyi, markayı veya resmi kurumu temsil etmelidir.</li>
+                            <li><strong>Tam Profil:</strong> Hesabınızın bir profil fotoğrafı ve biyografisi bulunmalıdır.</li>
+                            <li><strong>Aktiflik:</strong> Son 30 günde platformda aktif etkileşimde bulunmuş olmanız gerekir.</li>
+                            <li><strong>Güvenilirlik:</strong> Topluluk kurallarına uyum sağlanmalıdır.</li>
+                        </ul>
+                    </div>
+
+                    <button
+                        className="settings-action-btn primary-btn"
+                        disabled={!passwordForm.selectedCategory}
+                        onClick={async () => {
+                            if (!passwordForm.selectedCategory) return;
+                            try {
+                                await axios.post('/api/users/request-verification', {
+                                    category: passwordForm.selectedCategory,
+                                });
+                                window.location.reload();
+                            } catch (err) {
+                                alert(err.response?.data?.message || 'Hata oluştu');
+                            }
+                        }}
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18">
+                            <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+                        </svg>
+                        Başvuruyu Gönder
+                    </button>
+                </div>
+            )}
         </div>
     );
 
@@ -1360,8 +1360,8 @@ const Settings = () => {
                 <div className="privacy-banner-text">
                     <h4>{privacy.isPrivate ? 'Hesabınız Korumalı' : 'Hesabınız Herkese Açık'}</h4>
                     <p>
-                        {privacy.isPrivate 
-                            ? 'Sadece onayladığınız arkadaşlarınız profil detaylarınızı ve gönderilerinizi görebilir.' 
+                        {privacy.isPrivate
+                            ? 'Sadece onayladığınız arkadaşlarınız profil detaylarınızı ve gönderilerinizi görebilir.'
                             : 'Tüm Oxypace kullanıcıları profilinizi inceleyebilir ve gönderilerinize erişebilir.'}
                     </p>
                 </div>

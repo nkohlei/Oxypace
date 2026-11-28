@@ -1268,8 +1268,54 @@ router.post('/portals/:id/alert', protect, requirePermission('canManagePortals')
     }
 });
 
+// @route   GET /api/admin/portal-alerts
+// @desc    Get all portal alerts across the entire platform (active + historical)
+// @access  Private/Admin
+router.get('/portal-alerts', protect, requirePermission('canManagePortals'), async (req, res) => {
+    try {
+        const Portal = await import('../models/Portal.js').then(m => m.default);
+        const portalsWithAlerts = await Portal.find({ 'alerts.0': { $exists: true } })
+            .select('name avatar lowResAvatar alerts')
+            .populate('alerts.issuedBy', 'username profile.displayName')
+            .lean();
+
+        const now = Date.now();
+        const items = [];
+        for (const p of portalsWithAlerts) {
+            for (const a of (p.alerts || [])) {
+                const expMs = a.expiresAt ? new Date(a.expiresAt).getTime() : 0;
+                const isExpired = !expMs || expMs <= now;
+                const isLive = Boolean(a.isActive && !isExpired);
+                items.push({
+                    _id: a._id,
+                    portalId: p._id,
+                    portalName: p.name,
+                    portalAvatar: p.lowResAvatar || p.avatar || '',
+                    message: a.message,
+                    createdAt: a.createdAt,
+                    expiresAt: a.expiresAt,
+                    isActive: Boolean(a.isActive),
+                    isExpired,
+                    isLive,
+                    issuedBy: a.issuedBy || null,
+                });
+            }
+        }
+
+        items.sort((a, b) => {
+            if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+            return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+        });
+
+        res.json(items);
+    } catch (error) {
+        console.error('Get all portal alerts error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+});
+
 // @route   DELETE /api/admin/portals/:id/alert/:alertId
-// @desc    Deactivate a portal alert before expiry
+// @desc    Deactivate or permanently delete a portal alert
 // @access  Private/Admin
 router.delete('/portals/:id/alert/:alertId', protect, requirePermission('canManagePortals'), async (req, res) => {
     try {
@@ -1285,10 +1331,27 @@ router.delete('/portals/:id/alert/:alertId', protect, requirePermission('canMana
             return res.status(404).json({ message: 'Uyarı bulunamadı' });
         }
 
-        alert.isActive = false;
+        if (req.query.permanent === 'true') {
+            portal.alerts.pull(req.params.alertId);
+        } else {
+            alert.isActive = false;
+        }
         await portal.save();
 
-        res.json({ message: 'Uyarı kaldırıldı' });
+        // Broadcast fresh active-only alerts to open portal sessions
+        const io = req.app.get('io');
+        if (io) {
+            const now = new Date();
+            const activeAlerts = (portal.alerts || []).filter(
+                (a) => a.isActive && a.expiresAt && new Date(a.expiresAt) > now
+            );
+            io.to(`portal:${portal._id}`).emit('portal_updated', {
+                _id: portal._id,
+                alerts: activeAlerts,
+            });
+        }
+
+        res.json({ message: req.query.permanent === 'true' ? 'Uyarı kalıcı olarak silindi' : 'Uyarı kaldırıldı' });
     } catch (error) {
         console.error('Deactivate portal alert error:', error);
         res.status(500).json({ message: 'Server error' });

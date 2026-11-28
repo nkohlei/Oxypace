@@ -994,8 +994,8 @@
 
 .close-notifications-btn {
     position: absolute;
-    top: 20px;
-    right: 20px;
+    top: 18px;
+    right: 18px;
     background: var(--bg-hover);
     border: none;
     width: 36px;
@@ -1008,6 +1008,15 @@
     color: var(--text-secondary);
     z-index: 10;
     transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease, transform 0.14s ease;
+}
+
+@media (max-width: 768px) {
+    .close-notifications-btn {
+        top: 14px !important;
+        right: 14px !important;
+        width: 34px !important;
+        height: 34px !important;
+    }
 }
 
 .close-notifications-btn:hover {

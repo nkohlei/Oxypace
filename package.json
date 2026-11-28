@@ -1,6 +1,6 @@
 {
     "name": "oxypace-backend",
-    "version": "2.6.6",
+    "version": "2.6.7",
     "description": "Oxypace - Modern Social & Portal Platform backend",
     "main": "server.js",
     "type": "module",

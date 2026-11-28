@@ -41,6 +41,59 @@ public class MainActivity extends BridgeActivity {
             ret.put("is3ButtonNav", sIs3ButtonNav);
             call.resolve(ret);
         }
+
+        @PluginMethod
+        public void setImmersiveFullscreen(PluginCall call) {
+            boolean enabled = call.getBoolean("enabled", false);
+            if (getActivity() != null) {
+                getActivity().runOnUiThread(() -> {
+                    try {
+                        android.view.Window window = getActivity().getWindow();
+                        if (window == null) return;
+                        android.view.View decorView = window.getDecorView();
+                        androidx.core.view.WindowInsetsControllerCompat controller =
+                                androidx.core.view.WindowCompat.getInsetsController(window, decorView);
+
+                        if (enabled) {
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                                android.view.WindowManager.LayoutParams lp = window.getAttributes();
+                                lp.layoutInDisplayCutoutMode =
+                                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                                window.setAttributes(lp);
+                            }
+                            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                            if (controller != null) {
+                                controller.setSystemBarsBehavior(
+                                        androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                                controller.hide(
+                                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                                | androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                            }
+                            decorView.setSystemUiVisibility(
+                                    android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                            | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                            | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                        } else {
+                            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                            if (controller != null) {
+                                controller.show(
+                                        androidx.core.view.WindowInsetsCompat.Type.statusBars()
+                                                | androidx.core.view.WindowInsetsCompat.Type.navigationBars());
+                            }
+                            decorView.setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_VISIBLE);
+                            if (getActivity() instanceof MainActivity) {
+                                ((MainActivity) getActivity()).checkAndApplySystemInsets();
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+            call.resolve();
+        }
     }
 
     @CapacitorPlugin(name = "CallManager")
@@ -990,7 +1043,7 @@ public class MainActivity extends BridgeActivity {
                     conn.setConnectTimeout(3500);
                     conn.setReadTimeout(5000);
                     conn.setInstanceFollowRedirects(true);
-                    conn.setRequestProperty("User-Agent", "OxypaceAndroid/2.6.6 (ProactivePreloader)");
+                    conn.setRequestProperty("User-Agent", "OxypaceAndroid/2.6.7 (ProactivePreloader)");
 
                     if (conn.getResponseCode() == 200) {
                         File tmpFile = new File(sCacheDir, key + ".tmp");
@@ -1671,25 +1724,14 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
         }
 
-        // Programmatically configure window to display over lock screen and turn screen
-        // on (Android 8.0 / 27+)
+        // Respect device security lockscreen: never bypass PIN/biometric keyguard for normal app usage
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(true);
-            try {
-                android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(
-                        Context.KEYGUARD_SERVICE);
-                if (km != null) {
-                    km.requestDismissKeyguard(this, null);
-                }
-            } catch (Exception ignored) {
-            }
+            setShowWhenLocked(false);
+            setTurnScreenOn(false);
         } else {
-            // Deprecated flags for older Android versions
-            getWindow().addFlags(
+            getWindow().clearFlags(
                     android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
                             android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON |
-                            android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON |
                             android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         }
 
@@ -2536,6 +2578,10 @@ public class MainActivity extends BridgeActivity {
             if (nm == null)
                 return;
 
+            // Clean up legacy PUBLIC lockscreen channels so Android respects user lockscreen privacy settings
+            try { nm.deleteNotificationChannel("oxypace_messages_v2"); } catch (Exception ignored) {}
+            try { nm.deleteNotificationChannel("oxypace_general_notifications"); } catch (Exception ignored) {}
+
             // 1. Voice & Video Call Invites Channel
             if (nm.getNotificationChannel(OxypaceMessagingService.VOICE_INVITE_CHANNEL_ID) == null) {
                 android.app.NotificationChannel callChannel = new android.app.NotificationChannel(
@@ -2546,7 +2592,7 @@ public class MainActivity extends BridgeActivity {
                 callChannel.enableLights(true);
                 callChannel.enableVibration(true);
                 callChannel.setVibrationPattern(new long[] { 0, 1000, 500, 1000 });
-                callChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+                callChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
                 callChannel.setBypassDnd(true);
 
                 android.net.Uri ringtoneUri = android.media.RingtoneManager
@@ -2559,10 +2605,10 @@ public class MainActivity extends BridgeActivity {
                 nm.createNotificationChannel(callChannel);
             }
 
-            // 2. Direct Messages Channel
-            if (nm.getNotificationChannel("oxypace_messages_v2") == null) {
+            // 2. Direct Messages & Portal Channel (VISIBILITY_PRIVATE respects OS lockscreen redaction)
+            if (nm.getNotificationChannel("oxypace_messages_v3") == null) {
                 android.app.NotificationChannel msgChannel = new android.app.NotificationChannel(
-                        "oxypace_messages_v2",
+                        "oxypace_messages_v3",
                         "Mesaj Bildirimleri",
                         android.app.NotificationManager.IMPORTANCE_HIGH);
                 msgChannel.setDescription("Kişisel ve grup mesaj bildirimleri");
@@ -2570,7 +2616,7 @@ public class MainActivity extends BridgeActivity {
                 msgChannel.enableVibration(true);
                 msgChannel.setVibrationPattern(new long[] { 0, 250, 200, 250 });
                 msgChannel.setShowBadge(true);
-                msgChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+                msgChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
 
                 android.net.Uri defaultSoundUri = android.media.RingtoneManager
                         .getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION);
@@ -2582,16 +2628,17 @@ public class MainActivity extends BridgeActivity {
                 nm.createNotificationChannel(msgChannel);
             }
 
-            // 3. General App Notifications Channel
-            if (nm.getNotificationChannel("oxypace_general_notifications") == null) {
+            // 3. General App Notifications Channel (VISIBILITY_PRIVATE)
+            if (nm.getNotificationChannel("oxypace_general_v2") == null) {
                 android.app.NotificationChannel generalChannel = new android.app.NotificationChannel(
-                        "oxypace_general_notifications",
+                        "oxypace_general_v2",
                         "Genel Bildirimler",
                         android.app.NotificationManager.IMPORTANCE_HIGH);
                 generalChannel.setDescription("Portal paylaşımları, alıntılar ve genel sistem bildirimleri");
                 generalChannel.enableLights(true);
                 generalChannel.enableVibration(true);
                 generalChannel.setShowBadge(true);
+                generalChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
 
                 android.net.Uri defaultSoundUri = android.media.RingtoneManager
                         .getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION);

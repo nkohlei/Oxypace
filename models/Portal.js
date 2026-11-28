@@ -32,6 +32,19 @@ const portalSchema = new mongoose.Schema(
                 ref: 'User',
             },
         ],
+        memberJoinDates: [
+            {
+                user: {
+                    type: mongoose.Schema.Types.ObjectId,
+                    ref: 'User',
+                    required: true,
+                },
+                joinedAt: {
+                    type: Date,
+                    default: Date.now,
+                },
+            },
+        ],
         blockedUsers: [
             {
                 type: mongoose.Schema.Types.ObjectId,

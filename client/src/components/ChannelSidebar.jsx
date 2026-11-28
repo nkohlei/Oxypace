@@ -363,18 +363,29 @@ const ChannelSidebar = ({
                         </div>
 
                         <div className="portal-header-actions">
-                            {(isMember || canManage) && (
-                                <button
-                                    className="portal-action-btn-circle"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onEdit && onEdit('notifications');
-                                    }}
-                                    title="Bildirim Ayarları"
-                                >
-                                    <Bell size={16} />
-                                </button>
-                            )}
+                            {(isMember || canManage) && (() => {
+                                const pendingJoinCount = canManage && Array.isArray(portal?.joinRequests)
+                                    ? portal.joinRequests.length
+                                    : 0;
+                                return (
+                                    <button
+                                        className="portal-action-btn-circle"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onEdit && onEdit('notifications');
+                                        }}
+                                        title={pendingJoinCount > 0 ? `Bildirim Ayarları (${pendingJoinCount} üyelik isteği)` : 'Bildirim Ayarları'}
+                                        style={{ position: 'relative' }}
+                                    >
+                                        <Bell size={16} />
+                                        {pendingJoinCount > 0 && (
+                                            <span className="portal-bell-badge" aria-label={`${pendingJoinCount} bekleyen üyelik isteği`}>
+                                                {pendingJoinCount > 9 ? '9+' : pendingJoinCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })()}
                             {isMember && (
                                 <button
                                     className="portal-action-btn-circle"

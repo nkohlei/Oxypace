@@ -526,9 +526,9 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             }
         }
 
-        wakeScreen();
-        String channelId = "oxypace_messages_v2";
+        String channelId = "oxypace_messages_v3";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try { nm.deleteNotificationChannel("oxypace_messages_v2"); } catch (Exception ignored) {}
             NotificationChannel channel = new NotificationChannel(
                 channelId, "Mesaj Bildirimleri", NotificationManager.IMPORTANCE_HIGH
             );
@@ -537,7 +537,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             channel.enableVibration(true);
             channel.setVibrationPattern(new long[]{0, 250, 200, 250});
             channel.setShowBadge(true);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
 
             Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
             AudioAttributes audioAttributes = new AudioAttributes.Builder()
@@ -717,7 +717,14 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             .setShowWhen(true)
             .setWhen(now)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                new NotificationCompat.Builder(this, channelId)
+                    .setSmallIcon(smallIcon)
+                    .setContentTitle("Oxypace")
+                    .setContentText("Yeni mesaj")
+                    .build()
+            )
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setDefaults(NotificationCompat.DEFAULT_ALL);
 
@@ -885,7 +892,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             .setAllowGeneratedReplies(true)
             .build();
 
-        String channelId = "oxypace_messages_v2";
+        String channelId = "oxypace_messages_v3";
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
             .setSmallIcon(smallIcon)
             .setSubText("Oxypace")
@@ -901,7 +908,14 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             .setShowWhen(true)
             .setWhen(now)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                new NotificationCompat.Builder(context, channelId)
+                    .setSmallIcon(smallIcon)
+                    .setContentTitle("Oxypace")
+                    .setContentText("Yeni mesaj")
+                    .build()
+            )
             .setCategory(NotificationCompat.CATEGORY_MESSAGE);
 
         if (partnerBmp != null) {
@@ -1078,17 +1092,19 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
         return bmp;
     }
     private void showStandardSystemNotification(String title, String body, String route, String imageUrl, String avatarUrl) {
-        String channelId = "oxypace_general_notifications";
+        String channelId = "oxypace_general_v2";
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm == null) return;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try { nm.deleteNotificationChannel("oxypace_general_notifications"); } catch (Exception ignored) {}
             NotificationChannel channel = new NotificationChannel(
                 channelId, "Genel Bildirimler", NotificationManager.IMPORTANCE_HIGH
             );
             channel.enableLights(true);
             channel.enableVibration(true);
             channel.setShowBadge(true);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
             AudioAttributes audioAttributes = new AudioAttributes.Builder()
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -1123,6 +1139,14 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             .setAutoCancel(true)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                new NotificationCompat.Builder(this, channelId)
+                    .setSmallIcon(getSafeSmallIcon())
+                    .setContentTitle("Oxypace")
+                    .setContentText("Yeni bildirim")
+                    .build()
+            )
             .setDefaults(NotificationCompat.DEFAULT_ALL);
 
         // If an image URL is present, download bitmap and apply BigPictureStyle
@@ -1172,7 +1196,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
         String portalName = getOrDefault(data, "portalName", "Oxypace").trim();
         String channelName = getOrDefault(data, "channelName", "genel").trim();
         String rawChannelId = getOrDefault(data, "channelId", "").trim();
-        if (rawChannelId.isEmpty() || "oxypace_messages_v2".equalsIgnoreCase(rawChannelId) || "oxypace_voice_invite_v2".equalsIgnoreCase(rawChannelId)) {
+        if (rawChannelId.isEmpty() || "oxypace_messages_v2".equalsIgnoreCase(rawChannelId) || "oxypace_messages_v3".equalsIgnoreCase(rawChannelId) || "oxypace_voice_invite_v2".equalsIgnoreCase(rawChannelId)) {
             rawChannelId = channelName.isEmpty() ? "general" : channelName;
         }
         String channelKey = portalId + "_" + rawChannelId;
@@ -1183,9 +1207,9 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             return;
         }
 
-        wakeScreen();
-        String notifChannelId = "oxypace_messages_v2";
+        String notifChannelId = "oxypace_messages_v3";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try { nm.deleteNotificationChannel("oxypace_messages_v2"); } catch (Exception ignored) {}
             NotificationChannel channel = nm.getNotificationChannel(notifChannelId);
             if (channel == null) {
                 channel = new NotificationChannel(
@@ -1196,7 +1220,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
                 channel.enableVibration(true);
                 channel.setVibrationPattern(new long[]{0, 250, 200, 250});
                 channel.setShowBadge(true);
-                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
 
                 Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
                 AudioAttributes audioAttributes = new AudioAttributes.Builder()
@@ -1486,7 +1510,14 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             .setDeleteIntent(createDismissPendingIntent(this, "portal_post", channelKey, notifId + 200000))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                new NotificationCompat.Builder(this, notifChannelId)
+                    .setSmallIcon(smallIcon)
+                    .setContentTitle("Oxypace")
+                    .setContentText("Yeni portal bildirimi")
+                    .build()
+            )
             .setDefaults(NotificationCompat.DEFAULT_ALL);
 
         if (!isAccumulated) {
@@ -2295,7 +2326,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             .setSubText("Oxypace")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setOngoing(false)   // Swipeable — user can dismiss without joining
             .setSound(ringtoneUri)
@@ -2354,7 +2385,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
                 channel.enableLights(true);
                 channel.enableVibration(true);
                 channel.setVibrationPattern(new long[]{0, 1000, 500, 1000});
-                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
                 channel.setBypassDnd(true);
 
                 android.net.Uri ringtoneUri = android.media.RingtoneManager.getDefaultUri(

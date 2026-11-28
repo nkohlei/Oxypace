@@ -11,7 +11,7 @@ import TimelineScrubPreview from './TimelineScrubPreview';
 import { HlsStreamResolverModalVol2 } from './HlsStreamResolverModalVol2';
 import { registerPlugin, Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
-import { lockPortrait, lockWatchPartyLandscape, toggleWatchPartyOrientation } from '../utils/orientationManager';
+import { lockPortrait, lockWatchPartyLandscape, toggleWatchPartyOrientation, setNativeImmersiveFullscreen } from '../utils/orientationManager';
 import './WatchPartyPlayer.css';
 
 const CallManager = registerPlugin('CallManager');
@@ -612,13 +612,17 @@ const WatchPartyPlayer = () => {
                 setIsEdgeHidden(false);
                 setIsUnifiedMenuOpen(false);
                 setIsLandscapeLocked(false);
-                if (Capacitor.isNativePlatform()) {
-                    try { StatusBar.show().catch(() => {}); } catch (_) {}
-                }
+                setNativeImmersiveFullscreen(false);
                 lockPortrait();
                 triggerControlsTemporary();
-            } else if (Capacitor.isNativePlatform()) {
-                try { StatusBar.hide().catch(() => {}); } catch (_) {}
+            } else {
+                setNativeImmersiveFullscreen(true);
+                // Re-enforce immersive mode after Android orientation layout settles
+                setTimeout(() => {
+                    if (document.fullscreenElement || document.webkitFullscreenElement) {
+                        setNativeImmersiveFullscreen(true);
+                    }
+                }, 260);
             }
         };
 
@@ -632,10 +636,8 @@ const WatchPartyPlayer = () => {
             document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
             document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
             document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
-            // Failsafe: if player unmounts while in landscape/fullscreen, always restore portrait & status bar
-            if (Capacitor.isNativePlatform()) {
-                try { StatusBar.show().catch(() => {}); } catch (_) {}
-            }
+            // Failsafe: if player unmounts while in landscape/fullscreen, always restore portrait & system bars
+            setNativeImmersiveFullscreen(false);
             lockPortrait();
         };
     }, []);
@@ -1857,25 +1859,23 @@ const WatchPartyPlayer = () => {
             const req = container.requestFullscreen || container.webkitRequestFullscreen || container.mozRequestFullScreen || container.msRequestFullscreen;
             if (req) {
                 req.call(container).then(async () => {
-                    if (Capacitor.isNativePlatform()) {
-                        try { StatusBar.hide().catch(() => {}); } catch (_) {}
-                    }
+                    await setNativeImmersiveFullscreen(true);
                     const locked = await lockWatchPartyLandscape();
                     if (locked) setIsLandscapeLocked(true);
+                    setTimeout(() => setNativeImmersiveFullscreen(true), 260);
                 }).catch(err => {
                     console.error("Error attempting to enable fullscreen:", err);
                 });
             }
         } else {
-            // Immediately restore portrait on exit (even if exitFullscreen rejects or fires late)
+            // Immediately restore portrait & system bars on exit
             setIsLandscapeLocked(false);
-            if (Capacitor.isNativePlatform()) {
-                try { StatusBar.show().catch(() => {}); } catch (_) {}
-            }
+            setNativeImmersiveFullscreen(false);
             lockPortrait();
             const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
             if (exit) {
                 exit.call(document).finally(() => {
+                    setNativeImmersiveFullscreen(false);
                     lockPortrait();
                 });
             }

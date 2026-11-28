@@ -359,6 +359,24 @@
     border-color: var(--text-tertiary);
 }
 
+.portal-bell-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 17px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--bg-secondary, #0d0d10);
+    pointer-events: none;
+}
+
 /* ── Channel items ── */
 .channel-item:hover {
     background-color: var(--bg-hover) !important;

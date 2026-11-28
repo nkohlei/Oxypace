@@ -153,7 +153,7 @@ export const sendPushNotification = async (tokens, payload) => {
         if (notifType === 'voice_invite') {
             channelId = 'oxypace_voice_invite_v2';
         } else {
-            channelId = 'oxypace_messages_v2';
+            channelId = 'oxypace_messages_v3';
         }
 
         // Custom-rendered notifications use OxypaceMessagingService.onMessageReceived()
@@ -192,7 +192,7 @@ export const sendPushNotification = async (tokens, payload) => {
                     notification: {
                         channelId: channelId,
                         priority: 'max',
-                        visibility: 'public',
+                        visibility: 'private',
                         sound: 'default',
                         defaultSound: true,
                         defaultVibrateTimings: true,

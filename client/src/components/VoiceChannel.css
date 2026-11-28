@@ -1060,7 +1060,7 @@ html.has-3button-nav .vc-controls {
         height: 15px !important;
     }
 
-    /* Mobile Portrait: Stack user windows vertically (üst üste) when Watch Party / Spotlight is OFF */
+    /* Mobile Portrait: Stack user windows vertically (üst üste) cleanly below top-right controls */
     .layout-dynamic .vc-grid,
     .vc-grid {
         display: flex !important;
@@ -1071,7 +1071,7 @@ html.has-3button-nav .vc-controls {
         max-width: 100% !important;
         height: 100% !important;
         gap: 12px !important;
-        padding: 60px 12px 90px 12px !important;
+        padding: max(84px, calc(var(--safe-area-top, 0px) + 64px)) 12px 92px 12px !important;
         box-sizing: border-box !important;
         overflow-y: auto !important;
     }
@@ -1081,8 +1081,8 @@ html.has-3button-nav .vc-controls {
         width: 100% !important;
         max-width: 480px !important;
         flex: 1 1 0 !important;
-        min-height: 140px !important;
-        max-height: calc((100dvh - 180px) / 2) !important;
+        min-height: 136px !important;
+        max-height: calc((100dvh - 210px) / 2) !important;
         border-radius: 14px !important;
         margin: 0 auto !important;
     }

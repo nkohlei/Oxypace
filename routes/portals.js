@@ -15,6 +15,7 @@ import { escapeRegex } from '../utils/security.js';
 import { invalidatePortalRuleCache } from '../sockets/voiceHandler.js';
 import logActivity from '../utils/auditLogger.js';
 import ActivityLog from '../models/ActivityLog.js';
+import { sendPushNotification } from '../services/pushService.js';
 
 function buildCompactPortalPayload(portalDoc) {
     if (!portalDoc) return null;
@@ -916,11 +917,86 @@ router.post('/:id/join', protect, mongoIdValidation('id'), async (req, res) => {
 
             portal.joinRequests.push(req.user._id);
             await portal.save();
+
+            // Notify portal owner & admins (in-app + live socket badge + FCM device push)
+            try {
+                const adminIdSet = new Set();
+                if (portal.owner) adminIdSet.add(String(portal.owner));
+                (portal.admins || []).forEach((a) => {
+                    if (a) adminIdSet.add(String(a));
+                });
+                adminIdSet.delete(String(req.user._id));
+                const recipientIds = Array.from(adminIdSet);
+
+                const requesterName = req.user.profile?.displayName || req.user.username || 'Bir kullanıcı';
+                const notifBody = `${requesterName} (@${req.user.username}) "${portal.name}" portalına üyelik isteği gönderdi.`;
+
+                const io = req.app.get('io');
+                if (io) {
+                    io.to(`portal:${portal._id}`).emit('portal_updated', {
+                        _id: portal._id,
+                        joinRequests: portal.joinRequests,
+                    });
+                }
+
+                if (recipientIds.length > 0) {
+                    const admins = await User.find({ _id: { $in: recipientIds } })
+                        .select('_id fcmTokens fcmToken settings portalNotificationSettings');
+
+                    const pushTokens = [];
+                    for (const adm of admins) {
+                        const createdNotif = await Notification.create({
+                            recipient: adm._id,
+                            sender: req.user._id,
+                            type: 'system',
+                            content: notifBody,
+                            link: `/portal/${portal._id}`,
+                        });
+                        if (io) {
+                            io.to(String(adm._id)).emit('new_notification', createdNotif);
+                        }
+
+                        const pushEnabled = adm.settings?.notifications?.push !== false;
+                        const portalPref = (adm.portalNotificationSettings || []).find(
+                            (s) => s.portal && String(s.portal) === String(portal._id)
+                        );
+                        if (pushEnabled && !portalPref?.isAllMuted) {
+                            if (Array.isArray(adm.fcmTokens) && adm.fcmTokens.length > 0) {
+                                adm.fcmTokens.forEach((t) => t && pushTokens.push(t));
+                            } else if (adm.fcmToken) {
+                                pushTokens.push(adm.fcmToken);
+                            }
+                        }
+                    }
+
+                    const uniqueTokens = [...new Set(pushTokens)];
+                    if (uniqueTokens.length > 0) {
+                        sendPushNotification(uniqueTokens, {
+                            title: `${portal.name} • Üyelik İsteği`,
+                            body: notifBody,
+                            data: {
+                                type: 'portal_join_request',
+                                portalId: String(portal._id),
+                                requesterId: String(req.user._id),
+                                route: `/portal/${portal._id}`,
+                                avatar: req.user.profile?.lowResAvatar || req.user.profile?.avatar || portal.lowResAvatar || portal.avatar || '',
+                            },
+                        }).catch((e) => console.warn('Join request push failed:', e?.message));
+                    }
+                }
+            } catch (notifyErr) {
+                console.warn('Join request notification error:', notifyErr?.message);
+            }
+
             return res.json({ message: 'Üyelik isteğiniz gönderildi', status: 'requested' });
         }
 
         // Public portal: Join immediately
         portal.members.push(req.user._id);
+        portal.memberJoinDates = (portal.memberJoinDates || []).filter(
+            (entry) => String(entry.user) !== String(req.user._id)
+        );
+        portal.memberJoinDates.push({ user: req.user._id, joinedAt: new Date() });
         await portal.save();
 
         await User.findByIdAndUpdate(req.user._id, {
@@ -1686,16 +1762,52 @@ router.get('/:id/notifications', protect, async (req, res) => {
 
         // Append admin-only data
         if (isUserAdmin) {
-            // Get recent members (last 10)
-            const recentMembers = validMembers
-                .slice(-10)
-                .reverse()
-                .map((member) => ({
+            const recentSlice = validMembers.slice(-10).reverse();
+            const joinDateMap = new Map();
+            (portal.memberJoinDates || []).forEach((entry) => {
+                if (entry?.user && entry?.joinedAt) {
+                    joinDateMap.set(String(entry.user), entry.joinedAt);
+                }
+            });
+
+            // Backfill missing join dates from ActivityLog (PORTAL_JOIN) before falling back to portal.createdAt
+            const missingIds = recentSlice
+                .map((m) => String(m._id))
+                .filter((uid) => !joinDateMap.has(uid));
+
+            if (missingIds.length > 0) {
+                try {
+                    const joinLogs = await ActivityLog.find({
+                        portal: portal._id,
+                        action: 'PORTAL_JOIN',
+                        user: { $in: missingIds },
+                    })
+                        .select('user createdAt')
+                        .sort({ createdAt: -1 })
+                        .lean();
+                    for (const log of joinLogs) {
+                        const uid = String(log.user);
+                        if (!joinDateMap.has(uid) && log.createdAt) {
+                            joinDateMap.set(uid, log.createdAt);
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            const recentMembers = recentSlice.map((member) => {
+                const uid = String(member._id);
+                const portalJoinedAt =
+                    joinDateMap.get(uid) ||
+                    (portal.createdAt && member.createdAt && new Date(portal.createdAt) > new Date(member.createdAt)
+                        ? portal.createdAt
+                        : (portal.createdAt || member.createdAt));
+                return {
                     _id: member._id,
                     username: member.username,
                     profile: member.profile,
-                    joinedAt: member.createdAt,
-                }));
+                    joinedAt: portalJoinedAt,
+                };
+            });
 
             // Get active alerts (non-expired, isActive)
             const now = new Date();
@@ -1800,9 +1912,15 @@ router.post('/:id/approve-member', protect, async (req, res) => {
             return res.status(400).json({ message: 'Bu kullanıcı için bekleyen istek yok' });
         }
 
-        // Remove from joinRequests and add to members
+        // Remove from joinRequests and add to members + record exact portal join date
         portal.joinRequests = portal.joinRequests.filter((r) => r.toString() !== userId);
-        portal.members.push(userId);
+        if (!portal.members.some((m) => m.toString() === String(userId))) {
+            portal.members.push(userId);
+        }
+        portal.memberJoinDates = (portal.memberJoinDates || []).filter(
+            (entry) => String(entry.user) !== String(userId)
+        );
+        portal.memberJoinDates.push({ user: userId, joinedAt: new Date() });
         await portal.save();
 
         // Update user's joinedPortals
@@ -1811,6 +1929,14 @@ router.post('/:id/approve-member', protect, async (req, res) => {
         });
 
         emitPortalMembership(userId, portal, 'joined');
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(`portal:${portal._id}`).emit('portal_updated', {
+                _id: portal._id,
+                joinRequests: portal.joinRequests,
+            });
+        }
 
         res.json({ message: 'Üyelik isteği onaylandı', userId });
     } catch (error) {
@@ -1847,6 +1973,14 @@ router.post('/:id/reject-member', protect, async (req, res) => {
         // Remove from joinRequests
         portal.joinRequests = portal.joinRequests.filter((r) => r.toString() !== userId);
         await portal.save();
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(`portal:${portal._id}`).emit('portal_updated', {
+                _id: portal._id,
+                joinRequests: portal.joinRequests,
+            });
+        }
 
         res.json({ message: 'Üyelik isteği reddedildi', userId });
     } catch (error) {

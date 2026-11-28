@@ -14,11 +14,22 @@ const PortalAlertBanner = ({ alerts = [] }) => {
     });
 
     const [dismissingId, setDismissingId] = useState(null);
+    const [nowMs, setNowMs] = useState(() => Date.now());
 
-    // Filter out dismissed alerts
-    const visibleAlerts = alerts.filter(
-        alert => !dismissedAlerts.includes(alert._id)
-    );
+    useEffect(() => {
+        const timer = setInterval(() => setNowMs(Date.now()), 30000);
+        return () => clearInterval(timer);
+    }, []);
+
+    // Strictly filter out dismissed, deactivated, or already-expired alerts
+    const visibleAlerts = (alerts || []).filter((alert) => {
+        if (!alert || !alert._id) return false;
+        if (alert.isActive === false) return false;
+        if (!alert.expiresAt) return false;
+        const expMs = new Date(alert.expiresAt).getTime();
+        if (Number.isNaN(expMs) || expMs <= nowMs) return false;
+        return !dismissedAlerts.includes(alert._id);
+    });
 
     const handleDismiss = (alertId) => {
         setDismissingId(alertId);

@@ -7,7 +7,7 @@ import axios from 'axios';
 // @capgo/capacitor-updater (which remains in root package.json for Android).
 const CapacitorUpdater = registerPlugin('CapacitorUpdater');
 
-export const CURRENT_OTA_VERSION = '2.6.6-ota.2';
+export const CURRENT_OTA_VERSION = '2.6.7-ota.1';
 
 let otaInitialized = false;
 let otaCheckInFlight = false;
@@ -39,7 +39,7 @@ export async function getVersionSummary() {
     if (!Capacitor.isNativePlatform()) {
         return {
             platform: 'web',
-            appVersion: '2.6.6',
+            appVersion: '2.6.7',
             versionCode: 0,
             otaVersion: CURRENT_OTA_VERSION,
             isOtaBundle: false,
@@ -51,8 +51,8 @@ export async function getVersionSummary() {
     ]);
     return {
         platform: 'android',
-        appVersion: appInfo?.version || '2.6.6',
-        versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 267,
+        appVersion: appInfo?.version || '2.6.7',
+        versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 268,
         otaVersion: bundleInfo.version,
         isOtaBundle: bundleInfo.isOtaBundle,
     };
@@ -169,8 +169,8 @@ async function reportOtaVersionToServer(otaVersion) {
         await axios.post(
             '/api/users/sync-version',
             {
-                appVersion: appInfo?.version || '2.6.6',
-                versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 267,
+                appVersion: appInfo?.version || '2.6.7',
+                versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 268,
                 platform: 'android',
                 otaVersion: String(otaVersion),
             },
@@ -208,8 +208,8 @@ export async function checkAndApplyOtaUpdate(force = false) {
             return { status: 'up_to_date', version: currentOtaVer };
         }
 
-        const nativeVerCode = Number(appInfo?.build || 267);
-        const minNativeCode = Number(data.otaMinNativeVersionCode || 267);
+        const nativeVerCode = Number(appInfo?.build || 268);
+        const minNativeCode = Number(data.otaMinNativeVersionCode || 268);
         const minSupportedNative = Number(data.minSupportedVersionCode || 0);
 
         if (nativeVerCode < minNativeCode || nativeVerCode < minSupportedNative) {

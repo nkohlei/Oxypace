@@ -2230,27 +2230,52 @@ const PortalDetailModal = ({
                                 </div>
                             </div>
 
-                            {/* Timed alerts / announcements list */}
-                            {activeAlerts.length > 0 && (
+                            {/* Timed alerts / announcements list (active + history) */}
+                            {Array.isArray(portal.alerts) && portal.alerts.length > 0 && (
                                 <div className="detail-section-card" style={{ border: '1px solid #333333', background: '#0e0e0e' }}>
-                                    <h4 className="detail-section-title" style={{ color: '#ffffff' }}>📢 Aktif Portal Uyarıları</h4>
+                                    <h4 className="detail-section-title" style={{ color: '#ffffff' }}>📢 Portal Uyarıları ({portal.alerts.length})</h4>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                        {activeAlerts.map(alert => (
-                                            <div key={alert._id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#161616', padding: '10px 14px', borderRadius: '8px', border: '1px solid #282828' }}>
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                                    <span style={{ fontSize: '13px', color: '#e0e0e0', lineHeight: '1.4' }}>{alert.message}</span>
-                                                    <span style={{ fontSize: '11px', color: '#888' }}>Bitiş: {new Date(alert.expiresAt).toLocaleString()}</span>
-                                                </div>
-                                                <button 
-                                                    type="button"
-                                                    onClick={() => handleRemoveAlert(portal._id, alert._id)}
-                                                    className="user-box-btn"
-                                                    style={{ color: '#ff4b4b' }}
-                                                >
-                                                    Kaldır
-                                                </button>
-                                            </div>
-                                        ))}
+                                        {[...portal.alerts]
+                                            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+                                            .map(alert => {
+                                                const isExpired = !alert.expiresAt || new Date(alert.expiresAt) <= new Date();
+                                                const isLive = alert.isActive !== false && !isExpired;
+                                                return (
+                                                    <div key={alert._id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', background: '#161616', padding: '10px 14px', borderRadius: '8px', border: '1px solid #282828', opacity: isLive ? 1 : 0.7 }}>
+                                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: 1 }}>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                                <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: isLive ? 'rgba(245,158,11,0.2)' : 'rgba(255,255,255,0.08)', color: isLive ? '#fbbf24' : '#a1a1aa' }}>
+                                                                    {isLive ? 'AKTİF' : (alert.isActive === false ? 'KALDIRILDI' : 'SÜRESİ DOLDU')}
+                                                                </span>
+                                                                <span style={{ fontSize: '11px', color: '#888' }}>
+                                                                    Bitiş: {alert.expiresAt ? new Date(alert.expiresAt).toLocaleString('tr-TR') : '-'}
+                                                                </span>
+                                                            </div>
+                                                            <span style={{ fontSize: '13px', color: '#e0e0e0', lineHeight: '1.4', wordBreak: 'break-word' }}>{alert.message}</span>
+                                                        </div>
+                                                        <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                                                            {isLive && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleRemoveAlert(portal._id, alert._id, false)}
+                                                                    className="user-box-btn"
+                                                                    style={{ color: '#fbbf24' }}
+                                                                >
+                                                                    Kaldır
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRemoveAlert(portal._id, alert._id, true)}
+                                                                className="user-box-btn"
+                                                                style={{ color: '#ff4b4b' }}
+                                                            >
+                                                                Sil
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
                                     </div>
                                 </div>
                             )}
@@ -3363,6 +3388,9 @@ const AdminDashboard = () => {
     const [userAccountTypeFilter, setUserAccountTypeFilter] = useState('all');
     const [portals, setPortals] = useState([]);
     const [searchTermPortal, setSearchTermPortal] = useState('');
+    const [portalAlertsOpen, setPortalAlertsOpen] = useState(false);
+    const [allPortalAlerts, setAllPortalAlerts] = useState([]);
+    const [loadingPortalAlerts, setLoadingPortalAlerts] = useState(false);
 
     // User Dossier (Şecere) State
     const [userDossierOpen, setUserDossierOpen] = useState(false);
@@ -5058,15 +5086,34 @@ const AdminDashboard = () => {
         }
     };
 
-    const handleRemoveAlert = async (portalId, alertId) => {
-        if (!window.confirm('Bu uyarıyı kaldırmak istediğinize emin misiniz?')) return;
+    const fetchAllPortalAlerts = async () => {
+        setLoadingPortalAlerts(true);
         try {
-            await axios.delete(`/api/admin/portals/${portalId}/alert/${alertId}`);
-            alert('Uyarı kaldırıldı.');
+            const { data } = await axios.get('/api/admin/portal-alerts');
+            setAllPortalAlerts(Array.isArray(data) ? data : []);
+        } catch (err) {
+            console.error('Portal alerts fetch error:', err);
+        } finally {
+            setLoadingPortalAlerts(false);
+        }
+    };
+
+    const handleRemoveAlert = async (portalId, alertId, permanent = false) => {
+        const msg = permanent
+            ? 'Bu uyarıyı kalıcı olarak silmek istediğinize emin misiniz?'
+            : 'Bu uyarıyı yayından kaldırmak istediğinize emin misiniz?';
+        if (!window.confirm(msg)) return;
+        try {
+            const url = `/api/admin/portals/${portalId}/alert/${alertId}${permanent ? '?permanent=true' : ''}`;
+            await axios.delete(url);
+            alert(permanent ? 'Uyarı kalıcı olarak silindi.' : 'Uyarı kaldırıldı.');
             fetchPortals(searchTermPortal);
+            if (portalAlertsOpen) fetchAllPortalAlerts();
             setDetailPortal(prev => {
                 if (prev && prev._id === portalId) {
-                    const updatedAlerts = (prev.alerts || []).map(a => a._id === alertId ? { ...a, isActive: false } : a);
+                    const updatedAlerts = permanent
+                        ? (prev.alerts || []).filter(a => a._id !== alertId)
+                        : (prev.alerts || []).map(a => a._id === alertId ? { ...a, isActive: false } : a);
                     return { ...prev, alerts: updatedAlerts };
                 }
                 return prev;
@@ -7850,14 +7897,88 @@ const AdminDashboard = () => {
                     ) : (
                         <div className="portals-section">
                             {getModuleAccess('portals').access === 'view' && renderViewModeBanner('Portallar')}
-                            <div className="users-search">
+                            <div className="users-search" style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                             <input
                                 type="text"
                                 placeholder="Portal ara (İsim veya açıklama)..."
                                 value={searchTermPortal}
                                 onChange={(e) => setSearchTermPortal(e.target.value)}
+                                style={{ flex: 1, minWidth: '200px' }}
                             />
+                            <button
+                                type="button"
+                                className="user-box-btn"
+                                onClick={() => {
+                                    const next = !portalAlertsOpen;
+                                    setPortalAlertsOpen(next);
+                                    if (next) fetchAllPortalAlerts();
+                                }}
+                                style={{
+                                    padding: '10px 14px',
+                                    whiteSpace: 'nowrap',
+                                    background: portalAlertsOpen ? '#ffffff' : '#16161a',
+                                    color: portalAlertsOpen ? '#050507' : '#f4f4f5',
+                                    border: '1px solid rgba(255,255,255,0.2)',
+                                }}
+                            >
+                                📢 Portal Uyarıları {allPortalAlerts.filter(a => a.isLive).length > 0 ? `(${allPortalAlerts.filter(a => a.isLive).length})` : ''}
+                            </button>
                         </div>
+
+                        {portalAlertsOpen && (
+                            <div style={{ marginBottom: '18px', padding: '16px', borderRadius: '12px', background: '#0e0e12', border: '1px solid rgba(255,255,255,0.14)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                                    <h4 style={{ margin: 0, fontSize: '14px', color: '#ffffff' }}>📢 Tüm Portal Uyarıları (Aktif & Geçmiş)</h4>
+                                    <button type="button" className="user-box-btn" onClick={fetchAllPortalAlerts} style={{ fontSize: '12px' }}>
+                                        Yenile
+                                    </button>
+                                </div>
+                                {loadingPortalAlerts ? (
+                                    <div style={{ color: '#a1a1aa', fontSize: '13px', padding: '12px 0' }}>Uyarılar yükleniyor...</div>
+                                ) : allPortalAlerts.length === 0 ? (
+                                    <div style={{ color: '#a1a1aa', fontSize: '13px', padding: '12px 0' }}>Hiçbir portalda yayınlanmış uyarı bulunmuyor.</div>
+                                ) : (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto' }}>
+                                        {allPortalAlerts.map((item) => (
+                                            <div key={`${item.portalId}-${item._id}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 14px', borderRadius: '8px', background: '#16161b', border: '1px solid rgba(255,255,255,0.08)', opacity: item.isLive ? 1 : 0.72 }}>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: 1 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                        <strong style={{ color: '#ffffff', fontSize: '13px' }}>{item.portalName}</strong>
+                                                        <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: item.isLive ? 'rgba(245,158,11,0.2)' : 'rgba(255,255,255,0.08)', color: item.isLive ? '#fbbf24' : '#a1a1aa' }}>
+                                                            {item.isLive ? 'AKTİF' : (!item.isActive ? 'KALDIRILDI' : 'SÜRESİ DOLDU')}
+                                                        </span>
+                                                        <span style={{ fontSize: '11px', color: '#888' }}>
+                                                            Bitiş: {item.expiresAt ? new Date(item.expiresAt).toLocaleString('tr-TR') : '-'}
+                                                        </span>
+                                                    </div>
+                                                    <span style={{ color: '#e4e4e7', fontSize: '13px', wordBreak: 'break-word' }}>{item.message}</span>
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                                                    {item.isLive && (
+                                                        <button
+                                                            type="button"
+                                                            className="user-box-btn"
+                                                            onClick={() => handleRemoveAlert(item.portalId, item._id, false)}
+                                                            style={{ color: '#fbbf24' }}
+                                                        >
+                                                            Kaldır
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        className="user-box-btn"
+                                                        onClick={() => handleRemoveAlert(item.portalId, item._id, true)}
+                                                        style={{ color: '#f87171' }}
+                                                    >
+                                                        Kalıcı Sil
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {loading && <div className="admin-loading">Portallar yükleniyor...</div>}
 

@@ -552,13 +552,20 @@ const Portal = () => {
 
         const handlePortalUpdatedRealtime = (portalPayload) => {
             if (!portalPayload?._id || String(portalPayload._id) !== String(id)) return;
+            const nowMs = Date.now();
+            const cleanPayload = { ...portalPayload };
+            if (Array.isArray(cleanPayload.alerts)) {
+                cleanPayload.alerts = cleanPayload.alerts.filter(
+                    (a) => a && a.isActive !== false && a.expiresAt && new Date(a.expiresAt).getTime() > nowMs
+                );
+            }
             setPortal((prev) => {
-                if (!prev) return portalPayload;
+                if (!prev) return cleanPayload;
                 const merged = {
                     ...prev,
-                    ...portalPayload,
-                    channels: Array.isArray(portalPayload.channels) && portalPayload.channels.length > 0
-                        ? portalPayload.channels
+                    ...cleanPayload,
+                    channels: Array.isArray(cleanPayload.channels) && cleanPayload.channels.length > 0
+                        ? cleanPayload.channels
                         : prev.channels,
                 };
                 setCached(`oxypace_portal_cache_${id}`, merged, { session: true, local: true });

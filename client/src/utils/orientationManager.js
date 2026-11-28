@@ -1,11 +1,40 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { StatusBar } from '@capacitor/status-bar';
 
 const NativeOrientation = Capacitor.isNativePlatform()
     ? registerPlugin('ScreenOrientationManager')
     : null;
 
+const NativeSystemBars = Capacitor.isNativePlatform()
+    ? registerPlugin('SystemBarManager')
+    : null;
+
 const getNativePlugin = () =>
     NativeOrientation || Capacitor.Plugins?.ScreenOrientationManager || null;
+
+const getSystemBarsPlugin = () =>
+    NativeSystemBars || Capacitor.Plugins?.SystemBarManager || null;
+
+/**
+ * Toggles true native Android immersive fullscreen (hides BOTH status bar & navigation bar
+ * with transient swipe behavior so top status bar never gets stuck during landscape movies).
+ */
+export const setNativeImmersiveFullscreen = async (enabled) => {
+    if (!Capacitor.isNativePlatform()) return;
+    const sysBars = getSystemBarsPlugin();
+    try {
+        if (enabled) {
+            await StatusBar.hide().catch(() => {});
+        } else {
+            await StatusBar.show().catch(() => {});
+        }
+    } catch (_) {}
+    if (sysBars?.setImmersiveFullscreen) {
+        try {
+            await sysBars.setImmersiveFullscreen({ enabled: Boolean(enabled) });
+        } catch (_) {}
+    }
+};
 
 /**
  * Strictly locks the screen back to portrait mode on native mobile apps
