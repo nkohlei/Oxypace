@@ -808,25 +808,25 @@ public class MainActivity extends BridgeActivity {
     public static class ScreenOrientationManager extends com.getcapacitor.Plugin {
         @PluginMethod
         public void setOrientation(PluginCall call) {
-            String orientation = call.getString("orientation", "unspecified");
+            String orientation = call.getString("orientation", "portrait");
             if (getActivity() != null) {
                 getActivity().runOnUiThread(() -> {
                     try {
                         if ("landscape".equalsIgnoreCase(orientation)) {
                             getActivity().setRequestedOrientation(
                                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-                        } else if ("portrait".equalsIgnoreCase(orientation)) {
+                        } else {
+                            // Strictly enforce portrait everywhere outside WatchParty fullscreen landscape
                             getActivity().setRequestedOrientation(
                                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                        } else {
-                            getActivity().setRequestedOrientation(
-                                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                         }
                     } catch (Exception ignored) {
                     }
                 });
             }
-            call.resolve();
+            JSObject ret = new JSObject();
+            ret.put("orientation", "landscape".equalsIgnoreCase(orientation) ? "landscape" : "portrait");
+            call.resolve(ret);
         }
 
         @PluginMethod
@@ -836,22 +836,29 @@ public class MainActivity extends BridgeActivity {
                     try {
                         int current = getActivity().getRequestedOrientation();
                         boolean isLandscape = (current == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                ||
-                                current == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE ||
-                                getActivity().getResources()
+                                || current == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                || getActivity().getResources()
                                         .getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
+                        String nextOrientation;
                         if (isLandscape) {
                             getActivity().setRequestedOrientation(
                                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                            nextOrientation = "portrait";
                         } else {
                             getActivity().setRequestedOrientation(
                                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                            nextOrientation = "landscape";
                         }
+                        JSObject ret = new JSObject();
+                        ret.put("orientation", nextOrientation);
+                        call.resolve(ret);
                     } catch (Exception ignored) {
+                        call.resolve();
                     }
                 });
+            } else {
+                call.resolve();
             }
-            call.resolve();
         }
     }
 
@@ -983,7 +990,7 @@ public class MainActivity extends BridgeActivity {
                     conn.setConnectTimeout(3500);
                     conn.setReadTimeout(5000);
                     conn.setInstanceFollowRedirects(true);
-                    conn.setRequestProperty("User-Agent", "OxypaceAndroid/2.6.5 (ProactivePreloader)");
+                    conn.setRequestProperty("User-Agent", "OxypaceAndroid/2.6.6 (ProactivePreloader)");
 
                     if (conn.getResponseCode() == 200) {
                         File tmpFile = new File(sCacheDir, key + ".tmp");
@@ -1613,6 +1620,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareTargetManager.class);
         registerPlugin(MediaControlsPlugin.class);
         super.onCreate(savedInstanceState);
+        try {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        } catch (Exception ignored) {
+        }
         bridgeInstance = getBridge();
         OtaBackgroundScheduler.schedulePeriodicChecks(getApplicationContext());
         handleShareIntent(getIntent());

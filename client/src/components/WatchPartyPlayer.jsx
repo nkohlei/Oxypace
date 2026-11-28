@@ -11,6 +11,7 @@ import TimelineScrubPreview from './TimelineScrubPreview';
 import { HlsStreamResolverModalVol2 } from './HlsStreamResolverModalVol2';
 import { registerPlugin, Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
+import { lockPortrait, lockWatchPartyLandscape, toggleWatchPartyOrientation } from '../utils/orientationManager';
 import './WatchPartyPlayer.css';
 
 const CallManager = registerPlugin('CallManager');
@@ -613,16 +614,11 @@ const WatchPartyPlayer = () => {
                 setIsLandscapeLocked(false);
                 if (Capacitor.isNativePlatform()) {
                     try { StatusBar.show().catch(() => {}); } catch (_) {}
-                    if (Capacitor.Plugins?.ScreenOrientationManager) {
-                        try {
-                            Capacitor.Plugins.ScreenOrientationManager.setOrientation({ orientation: 'unspecified' });
-                        } catch (_) {}
-                    }
                 }
-                if (typeof window !== 'undefined' && window.screen?.orientation?.unlock) {
-                    try { window.screen.orientation.unlock(); } catch (_) {}
-                }
+                lockPortrait();
                 triggerControlsTemporary();
+            } else if (Capacitor.isNativePlatform()) {
+                try { StatusBar.hide().catch(() => {}); } catch (_) {}
             }
         };
 
@@ -636,6 +632,11 @@ const WatchPartyPlayer = () => {
             document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
             document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
             document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
+            // Failsafe: if player unmounts while in landscape/fullscreen, always restore portrait & status bar
+            if (Capacitor.isNativePlatform()) {
+                try { StatusBar.show().catch(() => {}); } catch (_) {}
+            }
+            lockPortrait();
         };
     }, []);
 
@@ -1855,22 +1856,28 @@ const WatchPartyPlayer = () => {
         if (!fsEl) {
             const req = container.requestFullscreen || container.webkitRequestFullscreen || container.mozRequestFullScreen || container.msRequestFullscreen;
             if (req) {
-                req.call(container).then(() => {
-                    if (window.screen?.orientation?.lock) {
-                        window.screen.orientation.lock('landscape').catch(() => {});
+                req.call(container).then(async () => {
+                    if (Capacitor.isNativePlatform()) {
+                        try { StatusBar.hide().catch(() => {}); } catch (_) {}
                     }
+                    const locked = await lockWatchPartyLandscape();
+                    if (locked) setIsLandscapeLocked(true);
                 }).catch(err => {
                     console.error("Error attempting to enable fullscreen:", err);
                 });
             }
         } else {
+            // Immediately restore portrait on exit (even if exitFullscreen rejects or fires late)
+            setIsLandscapeLocked(false);
+            if (Capacitor.isNativePlatform()) {
+                try { StatusBar.show().catch(() => {}); } catch (_) {}
+            }
+            lockPortrait();
             const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
             if (exit) {
-                exit.call(document).then(() => {
-                    if (window.screen?.orientation?.unlock) {
-                        window.screen.orientation.unlock();
-                    }
-                }).catch(() => {});
+                exit.call(document).finally(() => {
+                    lockPortrait();
+                });
             }
         }
     };
@@ -1880,42 +1887,21 @@ const WatchPartyPlayer = () => {
     const handleRotateScreen = useCallback(async (e) => {
         if (e?.stopPropagation) e.stopPropagation();
 
-        // 1. Native Android (Capacitor ScreenOrientationManager plugin)
-        if (Capacitor.isNativePlatform() && Capacitor.Plugins?.ScreenOrientationManager) {
-            try {
-                await Capacitor.Plugins.ScreenOrientationManager.toggleOrientation();
-                setIsLandscapeLocked(prev => !prev);
-                return;
-            } catch (err) {
-                console.warn('Native orientation toggle error:', err);
-            }
+        // Only allow landscape orientation inside WatchParty fullscreen
+        const fsEl =
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement;
+        if (!isFullscreen && !fsEl) {
+            setIsLandscapeLocked(false);
+            await lockPortrait();
+            return;
         }
 
-        // 2. Standard Web Screen Orientation API (Mobile browsers)
-        if (typeof window !== 'undefined' && window.screen?.orientation) {
-            try {
-                const isCurrentlyLandscape = window.screen.orientation.type?.includes('landscape') || isLandscapeLocked;
-                if (isCurrentlyLandscape) {
-                    if (window.screen.orientation.lock) {
-                        await window.screen.orientation.lock('portrait').catch(() => {});
-                    } else if (window.screen.orientation.unlock) {
-                        window.screen.orientation.unlock();
-                    }
-                    setIsLandscapeLocked(false);
-                } else {
-                    if (window.screen.orientation.lock) {
-                        await window.screen.orientation.lock('landscape').catch(() => {});
-                    }
-                    setIsLandscapeLocked(true);
-                }
-                return;
-            } catch (err) {
-                console.warn('Web screen.orientation error:', err);
-            }
-        }
-
-        setIsLandscapeLocked(prev => !prev);
-    }, [isLandscapeLocked]);
+        const next = await toggleWatchPartyOrientation(isLandscapeLocked);
+        setIsLandscapeLocked(next === 'landscape');
+    }, [isLandscapeLocked, isFullscreen]);
 
     const formatTime = (secs) => {
         if (isNaN(secs) || secs === Infinity) return '00:00';

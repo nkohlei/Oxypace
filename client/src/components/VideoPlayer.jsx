@@ -1832,13 +1832,13 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
 
   const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
 
-  // Automatically restore screen orientation when exiting fullscreen
+  // Strictly enforce portrait on native mobile app whenever fullscreen ends
   useEffect(() => {
     if (!isFullscreen) {
       setIsLandscapeLocked(false);
-      if (Capacitor.isNativePlatform() && Capacitor.Plugins?.ScreenOrientationManager) {
+      if (Capacitor.isNativePlatform()) {
         try {
-          Capacitor.Plugins.ScreenOrientationManager.setOrientation({ orientation: 'unspecified' });
+          Capacitor.Plugins?.ScreenOrientationManager?.setOrientation({ orientation: 'portrait' });
         } catch (_) {}
       }
       if (typeof window !== 'undefined' && window.screen?.orientation?.unlock) {
@@ -1852,9 +1852,9 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   // Clean up orientation lock on unmount
   useEffect(() => {
     return () => {
-      if (Capacitor.isNativePlatform() && Capacitor.Plugins?.ScreenOrientationManager) {
+      if (Capacitor.isNativePlatform()) {
         try {
-          Capacitor.Plugins.ScreenOrientationManager.setOrientation({ orientation: 'unspecified' });
+          Capacitor.Plugins?.ScreenOrientationManager?.setOrientation({ orientation: 'portrait' });
         } catch (_) {}
       }
       if (typeof window !== 'undefined' && window.screen?.orientation?.unlock) {
@@ -1868,18 +1868,16 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   const handleRotateScreen = useCallback(async (e) => {
     if (e?.stopPropagation) e.stopPropagation();
 
-    // 1. Native Android (Capacitor ScreenOrientationManager plugin)
-    if (Capacitor.isNativePlatform() && Capacitor.Plugins?.ScreenOrientationManager) {
+    // Native mobile app is strictly portrait-only outside WatchParty fullscreen
+    if (Capacitor.isNativePlatform()) {
       try {
-        await Capacitor.Plugins.ScreenOrientationManager.toggleOrientation();
-        setIsLandscapeLocked(prev => !prev);
-        return;
-      } catch (err) {
-        console.warn('Native orientation toggle error:', err);
-      }
+        Capacitor.Plugins?.ScreenOrientationManager?.setOrientation({ orientation: 'portrait' });
+      } catch (_) {}
+      setIsLandscapeLocked(false);
+      return;
     }
 
-    // 2. Standard Web Screen Orientation API (Mobile browsers)
+    // Standard Web Screen Orientation API (Mobile browsers)
     if (typeof window !== 'undefined' && window.screen?.orientation) {
       try {
         const isCurrentlyLandscape = window.screen.orientation.type?.includes('landscape') || isLandscapeLocked;
@@ -2287,7 +2285,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
               </>
             )}
 
-            {isFullscreen && (
+            {isFullscreen && !Capacitor.isNativePlatform() && (
               <button 
                 type="button"
                 className="native-rotate-btn" 

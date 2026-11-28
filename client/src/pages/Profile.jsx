@@ -878,6 +878,24 @@ const Profile = () => {
         });
     };
 
+    const handleUpdateComposeAttachment = (draftId, nextFile) => {
+        if (!nextFile) return;
+        setComposeAttachments((prev) =>
+            prev.map((d) => {
+                if (d.id !== draftId) return d;
+                revokeAttachmentDraft(d);
+                return {
+                    ...d,
+                    file: nextFile,
+                    previewUrl: URL.createObjectURL(nextFile),
+                    name: nextFile.name || d.name,
+                    size: nextFile.size || d.size,
+                    mimeType: nextFile.type || d.mimeType,
+                };
+            })
+        );
+    };
+
     const handleClearComposeAttachments = () => {
         setComposeAttachments((prev) => {
             prev.forEach(revokeAttachmentDraft);
@@ -1765,6 +1783,7 @@ const Profile = () => {
                                                                         attachments={composeAttachments}
                                                                         detectedYouTube={composeDetectedYouTube}
                                                                         onRemoveAttachment={handleRemoveComposeAttachment}
+                                                                        onUpdateAttachment={handleUpdateComposeAttachment}
                                                                         onClearAll={handleClearComposeAttachments}
                                                                     />
                                                                     {error && (

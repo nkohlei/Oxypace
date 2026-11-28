@@ -95,9 +95,24 @@ const GlobalVideoPIP = lazyWithRetry(() => import('./components/GlobalVideoPIP')
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { initPerformanceMode } from './utils/performanceMode';
+import { lockPortrait } from './utils/orientationManager';
 if (typeof document !== 'undefined') {
     if (Capacitor.isNativePlatform()) {
         document.body.classList.add('native-app');
+        lockPortrait();
+        const ensurePortraitOutsideFullscreen = () => {
+            const fsEl =
+                document.fullscreenElement ||
+                document.webkitFullscreenElement ||
+                document.mozFullScreenElement ||
+                document.msFullscreenElement;
+            if (!fsEl) {
+                lockPortrait();
+            }
+        };
+        window.addEventListener('popstate', ensurePortraitOutsideFullscreen);
+        document.addEventListener('fullscreenchange', ensurePortraitOutsideFullscreen);
+        document.addEventListener('webkitfullscreenchange', ensurePortraitOutsideFullscreen);
     }
     initPerformanceMode();
 }

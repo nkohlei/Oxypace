@@ -9,6 +9,7 @@ import { getActiveOtaVersion } from '../utils/otaUpdater';
 
 const SocketContext = createContext();
 const OnlineUsersContext = createContext([]);
+const UserLastActiveContext = createContext({});
 
 export const useSocket = () => {
     const context = useContext(SocketContext);
@@ -19,11 +20,14 @@ export const useSocket = () => {
 };
 
 export const useOnlineUsers = () => useContext(OnlineUsersContext);
+export const useUserLastActiveMap = () => useContext(UserLastActiveContext);
 
 export const SocketProvider = ({ children }) => {
     const [socket, setSocket] = useState(null);
     const [connected, setConnected] = useState(false);
     const [onlineUsers, setOnlineUsers] = useState([]);
+    const [lastActiveMap, setLastActiveMap] = useState({});
+    const prevOnlineSetRef = useRef(new Set());
     const { user, isAuthenticated, updateUser } = useAuth();
     const navigate = useNavigate();
     const navigateRef = useRef(navigate);
@@ -109,8 +113,8 @@ export const SocketProvider = ({ children }) => {
                         getActiveOtaVersion().catch(() => null),
                     ]).then(([info, otaVersion]) => {
                         newSocket.emit('sync_app_version', {
-                            appVersion: info?.version || '2.6.5',
-                            versionCode: info?.build ? parseInt(info.build, 10) : 266,
+                            appVersion: info?.version || '2.6.6',
+                            versionCode: info?.build ? parseInt(info.build, 10) : 267,
                             platform: 'android',
                             ...(otaVersion ? { otaVersion } : {}),
                         });
@@ -135,25 +139,75 @@ export const SocketProvider = ({ children }) => {
             setConnected(false);
         });
 
+        const applyOnlineUsersSnapshot = (users) => {
+            if (!Array.isArray(users)) return;
+            const nextList = users.map(String);
+            const nextSet = new Set(nextList);
+            const prevSet = prevOnlineSetRef.current;
+
+            // Anyone who just dropped off the online set gets an immediate live lastActive timestamp
+            const justWentOffline = [];
+            prevSet.forEach((uid) => {
+                if (!nextSet.has(uid)) justWentOffline.push(uid);
+            });
+            prevOnlineSetRef.current = nextSet;
+
+            setOnlineUsers(nextList);
+            if (justWentOffline.length > 0) {
+                const nowIso = new Date().toISOString();
+                setLastActiveMap((prev) => {
+                    const updated = { ...prev };
+                    for (const uid of justWentOffline) {
+                        updated[uid] = nowIso;
+                    }
+                    return updated;
+                });
+            }
+        };
+
         newSocket.on('getOnlineUsers', (users) => {
-            if (Array.isArray(users)) {
-                setOnlineUsers(users.map(String));
+            applyOnlineUsersSnapshot(users);
+        });
+
+        newSocket.on('members_presence_snapshot', ({ onlineUsers: snapOnline, lastActiveMap: snapLast } = {}) => {
+            if (Array.isArray(snapOnline)) {
+                applyOnlineUsersSnapshot(snapOnline);
+            }
+            if (snapLast && typeof snapLast === 'object') {
+                setLastActiveMap((prev) => {
+                    let changed = false;
+                    const next = { ...prev };
+                    for (const [uid, ts] of Object.entries(snapLast)) {
+                        if (!ts) continue;
+                        const prevMs = prev[uid] ? new Date(prev[uid]).getTime() : 0;
+                        const nextMs = new Date(ts).getTime();
+                        if (!Number.isNaN(nextMs) && nextMs >= prevMs) {
+                            next[uid] = ts;
+                            changed = true;
+                        }
+                    }
+                    return changed ? next : prev;
+                });
             }
         });
 
-        newSocket.on('user_status_change', ({ userId, status }) => {
+        newSocket.on('user_status_change', ({ userId, status, lastActive }) => {
             if (!userId) return;
             const strId = String(userId);
             setOnlineUsers(prev => {
                 const list = Array.isArray(prev) ? prev : [];
                 const exists = list.includes(strId);
                 if (status === 'online') {
+                    prevOnlineSetRef.current.add(strId);
                     return exists ? prev : [...list, strId];
                 } else if (status === 'offline') {
+                    prevOnlineSetRef.current.delete(strId);
                     return exists ? list.filter(id => id !== strId) : prev;
                 }
                 return prev;
             });
+            const ts = lastActive || new Date().toISOString();
+            setLastActiveMap((prev) => ({ ...prev, [strId]: ts }));
         });
 
         newSocket.on('maintenance_toggle', ({ active }) => {
@@ -374,7 +428,9 @@ export const SocketProvider = ({ children }) => {
     return (
         <SocketContext.Provider value={socketValue}>
             <OnlineUsersContext.Provider value={effectiveOnlineUsers}>
-                {children}
+                <UserLastActiveContext.Provider value={lastActiveMap}>
+                    {children}
+                </UserLastActiveContext.Provider>
             </OnlineUsersContext.Provider>
         </SocketContext.Provider>
     );

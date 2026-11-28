@@ -351,6 +351,28 @@ export const initializeSocket = (io) => {
             socket.emit('getOnlineUsers', list);
         });
 
+        // Request live authoritative presence snapshot (online set + lastActive timestamps) for a member list
+        socket.on('get_members_presence', async ({ userIds } = {}) => {
+            try {
+                const onlineUsers = await getOnlineUserIds();
+                const validIds = Array.isArray(userIds)
+                    ? [...new Set(userIds.map(String).filter((uid) => /^[a-fA-F0-9]{24}$/.test(uid)))].slice(0, 500)
+                    : [];
+                const lastActiveMap = {};
+                if (validIds.length > 0) {
+                    const docs = await User.find({ _id: { $in: validIds } }).select('_id lastActive').lean();
+                    for (const doc of docs) {
+                        if (doc?._id && doc.lastActive) {
+                            lastActiveMap[String(doc._id)] = doc.lastActive;
+                        }
+                    }
+                }
+                socket.emit('members_presence_snapshot', { onlineUsers, lastActiveMap });
+            } catch (err) {
+                console.warn('[Presence] get_members_presence failed:', err?.message);
+            }
+        });
+
         // Mobile / Web background state notification
         socket.on('app_background', async () => {
             const userId = socket.data?.userId || userSockets.get(socket.id);

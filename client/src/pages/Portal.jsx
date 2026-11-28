@@ -873,6 +873,24 @@ const Portal = () => {
         });
     };
 
+    const handleUpdateAttachmentDraft = (draftId, nextFile) => {
+        if (!nextFile) return;
+        setAttachmentDrafts((prev) =>
+            prev.map((d) => {
+                if (d.id !== draftId) return d;
+                revokeAttachmentDraft(d);
+                return {
+                    ...d,
+                    file: nextFile,
+                    previewUrl: URL.createObjectURL(nextFile),
+                    name: nextFile.name || d.name,
+                    size: nextFile.size || d.size,
+                    mimeType: nextFile.type || d.mimeType,
+                };
+            })
+        );
+    };
+
     const handleClearAttachmentDrafts = () => {
         setAttachmentDrafts((prev) => {
             prev.forEach(revokeAttachmentDraft);
@@ -2462,6 +2480,7 @@ const Portal = () => {
                                                                             attachments={attachmentDrafts}
                                                                             detectedYouTube={detectedYouTube}
                                                                             onRemoveAttachment={handleRemoveAttachmentDraft}
+                                                                            onUpdateAttachment={handleUpdateAttachmentDraft}
                                                                             onClearAll={handleClearAttachmentDrafts}
                                                                         />
                                                                     )}

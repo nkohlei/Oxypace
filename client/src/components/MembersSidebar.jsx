@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, memo } from 'react';
-import { useOnlineUsers } from '../context/SocketContext';
+import { useSocket, useOnlineUsers, useUserLastActiveMap } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { Link } from 'react-router-dom';
@@ -35,22 +35,62 @@ const extractId = (v) => {
     return id ? String(id) : null;
 };
 
-const getLastActiveMs = (m) => {
-    if (!m?.lastActive) return 0;
-    const t = new Date(m.lastActive).getTime();
+const getLastActiveMs = (dateVal) => {
+    if (!dateVal) return 0;
+    const t = new Date(dateVal).getTime();
     return Number.isNaN(t) ? 0 : t;
 };
 
 const MembersSidebar = ({ members = [], onClose }) => {
+    const { socket, connected } = useSocket();
     const onlineUsers = useOnlineUsers();
+    const lastActiveMap = useUserLastActiveMap();
     const { user: currentUser } = useAuth();
     const [, setTick] = useState(0);
 
-    // 60 saniyelik periyodik tetikleyici ile son aktiflik sürelerini canlı tut
+    const memberIdsKey = useMemo(() => {
+        const ids = (members || [])
+            .map((m) => extractId(m))
+            .filter(Boolean);
+        return ids.join(',');
+    }, [members]);
+
+    // Sync live authoritative presence immediately on open, on reconnect, on foreground resume, and periodically
+    useEffect(() => {
+        if (!socket || !connected) return;
+        const userIds = memberIdsKey ? memberIdsKey.split(',').filter(Boolean) : [];
+
+        const requestLiveSnapshot = () => {
+            if (!socket.connected) return;
+            socket.emit('get_online_users');
+            if (userIds.length > 0) {
+                socket.emit('get_members_presence', { userIds });
+            }
+        };
+
+        requestLiveSnapshot();
+
+        const syncInterval = setInterval(requestLiveSnapshot, 20000);
+        const onResume = () => {
+            if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+                requestLiveSnapshot();
+            }
+        };
+        document.addEventListener('visibilitychange', onResume);
+        window.addEventListener('focus', onResume);
+
+        return () => {
+            clearInterval(syncInterval);
+            document.removeEventListener('visibilitychange', onResume);
+            window.removeEventListener('focus', onResume);
+        };
+    }, [socket, connected, memberIdsKey]);
+
+    // 15 saniyelik periyodik tetikleyici ile son aktiflik sürelerini canlı tut
     useEffect(() => {
         const timer = setInterval(() => {
             setTick((t) => t + 1);
-        }, 60000);
+        }, 15000);
         return () => clearInterval(timer);
     }, []);
 
@@ -58,7 +98,7 @@ const MembersSidebar = ({ members = [], onClose }) => {
         const onlineSet = new Set((onlineUsers || []).map((id) => String(id)));
         const currentUserId = currentUser?._id ? String(currentUser._id) : null;
         const showMyOnline = currentUser?.settings?.privacy?.showOnlineStatus !== false;
-        if (currentUserId && showMyOnline) {
+        if (currentUserId && showMyOnline && connected) {
             onlineSet.add(currentUserId);
         } else if (currentUserId && !showMyOnline) {
             onlineSet.delete(currentUserId);
@@ -70,7 +110,12 @@ const MembersSidebar = ({ members = [], onClose }) => {
             .map((m) => {
                 const id = extractId(m);
                 const isOnline = Boolean(id && onlineSet.has(id));
-                return { member: m, id, isOnline, lastActiveMs: getLastActiveMs(m) };
+                const liveTs = id && lastActiveMap ? lastActiveMap[id] : null;
+                const propMs = getLastActiveMs(m.lastActive);
+                const liveMs = getLastActiveMs(liveTs);
+                const bestMs = Math.max(propMs, liveMs);
+                const effectiveLastActive = liveMs >= propMs && liveTs ? liveTs : m.lastActive;
+                return { member: m, id, isOnline, lastActiveMs: bestMs, effectiveLastActive };
             })
             .sort((a, b) => {
                 // 1. Active (online) users always on top
@@ -86,7 +131,7 @@ const MembersSidebar = ({ members = [], onClose }) => {
                 const nameB = b.member.profile?.displayName || b.member.username || '';
                 return nameA.localeCompare(nameB, 'tr');
             });
-    }, [members, onlineUsers, currentUser?._id, currentUser?.settings?.privacy?.showOnlineStatus]);
+    }, [members, onlineUsers, lastActiveMap, connected, currentUser?._id, currentUser?.settings?.privacy?.showOnlineStatus]);
 
     return (
         <aside className="members-sidebar custom-scrollbar" aria-label="Üyeler">
@@ -103,11 +148,11 @@ const MembersSidebar = ({ members = [], onClose }) => {
             </div>
 
             <div className="members-list">
-                {sortedMembers.map(({ member, id, isOnline }, index) => {
+                {sortedMembers.map(({ member, id, isOnline, effectiveLastActive }, index) => {
                     const username = member.username || 'Unknown';
                     const avatar = member.profile?.lowResAvatar || member.profile?.avatar || member.avatar;
                     const displayName = member.profile?.displayName || username;
-                    const lastActiveLabel = !isOnline && member.lastActive ? formatTimeAgo(member.lastActive) : '';
+                    const lastActiveLabel = !isOnline && effectiveLastActive ? formatTimeAgo(effectiveLastActive) : '';
 
                     return (
                         <Link

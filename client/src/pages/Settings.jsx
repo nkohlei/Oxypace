@@ -65,12 +65,12 @@ const Settings = () => {
     };
     const [versionInfo, setVersionInfo] = useState({
         platform: Capacitor.isNativePlatform() ? 'android' : 'web',
-        appVersion: '2.6.5',
-        versionCode: Capacitor.isNativePlatform() ? 266 : 0,
+        appVersion: '2.6.6',
+        versionCode: Capacitor.isNativePlatform() ? 267 : 0,
         otaVersion: CURRENT_OTA_VERSION,
         hasOtaUpdate: false,
         hasApkUpdate: false,
-        latestAppVersion: '2.6.5',
+        latestAppVersion: '2.6.6',
         latestOtaVersion: CURRENT_OTA_VERSION,
         checked: false,
         downloadUrl: 'https://api.oxypace.com.tr/downloads/oxypace.apk',

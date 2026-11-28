@@ -141,6 +141,24 @@ const CreatePost = () => {
         });
     };
 
+    const handleUpdateAttachment = (draftId, nextFile) => {
+        if (!nextFile) return;
+        setAttachmentDrafts((prev) =>
+            prev.map((d) => {
+                if (d.id !== draftId) return d;
+                revokeAttachmentDraft(d);
+                return {
+                    ...d,
+                    file: nextFile,
+                    previewUrl: URL.createObjectURL(nextFile),
+                    name: nextFile.name || d.name,
+                    size: nextFile.size || d.size,
+                    mimeType: nextFile.type || d.mimeType,
+                };
+            })
+        );
+    };
+
     const handleClearAttachments = () => {
         attachmentDrafts.forEach(revokeAttachmentDraft);
         setAttachmentDrafts([]);
@@ -373,6 +391,7 @@ const CreatePost = () => {
                                 attachments={attachmentDrafts}
                                 detectedYouTube={detectedYouTube}
                                 onRemoveAttachment={handleRemoveAttachment}
+                                onUpdateAttachment={handleUpdateAttachment}
                                 onClearAll={attachmentDrafts.length > 1 ? handleClearAttachments : undefined}
                             />
                         )}

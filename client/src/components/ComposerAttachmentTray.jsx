@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { X, FileText, Folder, Music, Mic, Video, Youtube } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X, FileText, Folder, Music, Mic, Video, Youtube, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../utils/mediaAttachments';
+import PhotoEditorModal from './PhotoEditorModal';
 import './ComposerAttachmentTray.css';
 
 const AudioDraftChip = ({ att, onRemoveAttachment }) => {
@@ -78,8 +80,23 @@ const ComposerAttachmentTray = ({
     attachments = [],
     detectedYouTube = null,
     onRemoveAttachment,
+    onUpdateAttachment,
     onClearAll,
 }) => {
+    const [previewId, setPreviewId] = useState(null);
+    const [editingId, setEditingId] = useState(null);
+
+    const previewAtt = previewId ? attachments.find((a) => a.id === previewId) || null : null;
+    const editingAtt = editingId ? attachments.find((a) => a.id === editingId) || null : null;
+
+    useEffect(() => {
+        if (!previewAtt && previewId) setPreviewId(null);
+    }, [previewAtt, previewId]);
+
+    useEffect(() => {
+        if (!editingAtt && editingId) setEditingId(null);
+    }, [editingAtt, editingId]);
+
     if (attachments.length === 0 && !detectedYouTube) return null;
 
     return (
@@ -108,13 +125,29 @@ const ComposerAttachmentTray = ({
                     {attachments.map((att) => {
                         if (att.kind === 'image' || att.kind === 'gif') {
                             return (
-                                <div key={att.id} className="cat-thumb-card">
+                                <div
+                                    key={att.id}
+                                    className="cat-thumb-card is-clickable"
+                                    onClick={() => setPreviewId(att.id)}
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            setPreviewId(att.id);
+                                        }
+                                    }}
+                                    title="Önizle"
+                                >
                                     <img src={att.previewUrl} alt={att.name} className="cat-thumb-img" />
                                     {att.kind === 'gif' && <span className="cat-corner-badge">GIF</span>}
                                     <button
                                         type="button"
                                         className="cat-remove-btn"
-                                        onClick={() => onRemoveAttachment?.(att.id)}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onRemoveAttachment?.(att.id);
+                                        }}
                                         title="Kaldır"
                                     >
                                         <X size={13} strokeWidth={2.4} />
@@ -208,6 +241,82 @@ const ComposerAttachmentTray = ({
                         </button>
                     )}
                 </div>
+            )}
+
+            {previewAtt && !editingAtt && typeof document !== 'undefined' && document.body && createPortal(
+                <div
+                    className="cat-preview-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Görsel Önizleme"
+                    onClick={() => setPreviewId(null)}
+                >
+                    <div className="cat-preview-topbar" onClick={(e) => e.stopPropagation()}>
+                        <button
+                            type="button"
+                            className="cat-preview-btn"
+                            onClick={() => setPreviewId(null)}
+                            title="Kapat"
+                            aria-label="Kapat"
+                        >
+                            <X size={20} strokeWidth={2.2} />
+                        </button>
+
+                        <span className="cat-preview-meta">
+                            {previewAtt.badge || 'GÖRSEL'} • {formatFileSize(previewAtt.size)}
+                        </span>
+
+                        <div className="cat-preview-actions">
+                            {previewAtt.kind === 'image' && onUpdateAttachment && (
+                                <button
+                                    type="button"
+                                    className="cat-preview-btn is-primary"
+                                    onClick={() => setEditingId(previewAtt.id)}
+                                    title="Düzenle"
+                                    aria-label="Görseli Düzenle"
+                                >
+                                    <SlidersHorizontal size={18} strokeWidth={2.2} />
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className="cat-preview-btn"
+                                onClick={() => {
+                                    const targetId = previewAtt.id;
+                                    setPreviewId(null);
+                                    onRemoveAttachment?.(targetId);
+                                }}
+                                title="Kaldır"
+                                aria-label="Görseli Kaldır"
+                            >
+                                <Trash2 size={18} strokeWidth={2} />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="cat-preview-stage" onClick={(e) => e.stopPropagation()}>
+                        <img
+                            src={previewAtt.previewUrl}
+                            alt={previewAtt.name}
+                            className="cat-preview-img"
+                        />
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {editingAtt && editingAtt.kind === 'image' && (
+                <PhotoEditorModal
+                    file={editingAtt.file}
+                    imageUrl={editingAtt.previewUrl}
+                    onCancel={() => setEditingId(null)}
+                    onSave={(editedFile) => {
+                        const targetId = editingAtt.id;
+                        setEditingId(null);
+                        setPreviewId(null);
+                        onUpdateAttachment?.(targetId, editedFile);
+                    }}
+                />
             )}
         </div>
     );

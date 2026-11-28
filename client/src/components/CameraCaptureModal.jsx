@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, SwitchCamera, Mic, MicOff, RotateCcw, Check, Camera, Video, FolderOpen } from 'lucide-react';
+import { X, SwitchCamera, Mic, MicOff, RotateCcw, Check, Camera, Video, FolderOpen, SlidersHorizontal } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../utils/mediaAttachments';
 import { normalizeImageFileForBrowser } from '../utils/heicHelper';
+import PhotoEditorModal from './PhotoEditorModal';
 import './CameraCaptureModal.css';
 
 const pickSupportedVideoMime = () => {
@@ -30,6 +31,7 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
     const [recordingSeconds, setRecordingSeconds] = useState(0);
     const [errorMsg, setErrorMsg] = useState('');
     const [capturedItem, setCapturedItem] = useState(null); // { file, url, kind: 'image' | 'video' }
+    const [isEditingPhoto, setIsEditingPhoto] = useState(false);
 
     const videoRef = useRef(null);
     const streamRef = useRef(null);
@@ -471,12 +473,25 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
                         <div className="cam-review-actions">
                             <button
                                 type="button"
-                                className="cam-retake-btn"
+                                className={capturedItem.kind === 'image' ? 'cam-review-icon-btn' : 'cam-retake-btn'}
                                 onClick={handleRetake}
+                                title="Yeniden Çek"
+                                aria-label="Yeniden Çek"
                             >
-                                <RotateCcw size={16} strokeWidth={2} />
-                                <span>Yeniden Çek</span>
+                                <RotateCcw size={18} strokeWidth={2.1} />
+                                {capturedItem.kind !== 'image' && <span>Yeniden Çek</span>}
                             </button>
+                            {capturedItem.kind === 'image' && (
+                                <button
+                                    type="button"
+                                    className="cam-review-icon-btn"
+                                    onClick={() => setIsEditingPhoto(true)}
+                                    title="Düzenle"
+                                    aria-label="Fotoğrafı Düzenle"
+                                >
+                                    <SlidersHorizontal size={18} strokeWidth={2.1} />
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 className="cam-attach-btn"
@@ -548,6 +563,22 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
                     )}
                 </footer>
             </div>
+            {isEditingPhoto && capturedItem?.kind === 'image' && (
+                <PhotoEditorModal
+                    file={capturedItem.file}
+                    imageUrl={capturedItem.url}
+                    onCancel={() => setIsEditingPhoto(false)}
+                    onSave={(editedFile) => {
+                        setIsEditingPhoto(false);
+                        if (capturedItem?.url) {
+                            try { URL.revokeObjectURL(capturedItem.url); } catch (_) {}
+                        }
+                        setCapturedItem(null);
+                        onCapture?.(editedFile);
+                        onClose?.();
+                    }}
+                />
+            )}
         </div>
     );
 };
