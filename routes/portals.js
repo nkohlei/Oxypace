@@ -566,9 +566,9 @@ router.get('/map', optionalProtect, async (req, res) => {
 router.get('/:id', optionalProtect, mongoIdValidation('id'), async (req, res) => {
     try {
         const portal = await Portal.findById(req.params.id)
-            .populate('owner', 'username profile.displayName profile.avatar profile.lowResAvatar isDeleted isBot')
-            .populate('admins', 'username profile.displayName profile.avatar profile.lowResAvatar isDeleted isBot')
-            .populate('members', 'username profile.displayName profile.avatar profile.lowResAvatar lastActive isDeleted isBot')
+            .populate('owner', 'username profile.displayName profile.avatar profile.lowResAvatar verificationBadge customBadge isDeleted isBot')
+            .populate('admins', 'username profile.displayName profile.avatar profile.lowResAvatar verificationBadge customBadge isDeleted isBot')
+            .populate('members', 'username profile.displayName profile.avatar profile.lowResAvatar verificationBadge customBadge lastActive isDeleted isBot')
             .populate('allowedUsers', 'username profile.displayName profile.avatar profile.lowResAvatar isDeleted isBot');
 
         if (!portal) {

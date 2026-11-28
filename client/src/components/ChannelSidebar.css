@@ -361,20 +361,34 @@
 
 .portal-bell-badge {
     position: absolute;
-    top: -4px;
-    right: -4px;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 4px;
+    top: -3px;
+    right: -3px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3.5px;
     border-radius: 9999px;
     background: #ef4444;
     color: #ffffff;
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 800;
-    line-height: 17px;
-    text-align: center;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     box-shadow: 0 0 0 2px var(--bg-secondary, #0d0d10);
     pointer-events: none;
+}
+
+@media (max-width: 768px) {
+    .portal-bell-badge {
+        top: -2px;
+        right: -2px;
+        min-width: 14px;
+        height: 14px;
+        padding: 0 3px;
+        font-size: 8.5px;
+    }
 }
 
 /* ── Channel items ── */

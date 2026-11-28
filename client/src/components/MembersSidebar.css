@@ -191,7 +191,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
+}
+
+.member-name-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
 }
 
 .member-name {
@@ -201,6 +210,35 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+    .members-sidebar {
+        width: 204px;
+        max-width: 64vw;
+    }
+
+    .members-header-top {
+        padding: 9px 10px 9px 12px;
+    }
+
+    .members-list {
+        padding: 5px 6px 14px 6px;
+    }
+
+    .member-item {
+        gap: 8px;
+        padding: 5px 6px;
+    }
+
+    .member-avatar-wrapper {
+        width: 28px;
+        height: 28px;
+    }
+
+    .member-name {
+        font-size: 12.5px;
+    }
 }
 
 .member-item.is-offline .member-name {

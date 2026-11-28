@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
+import UserBadges from './UserBadges';
 import './MembersSidebar.css';
 
 const formatTimeAgo = (date) => {
@@ -181,9 +182,12 @@ const MembersSidebar = ({ members = [], onClose }) => {
                             </div>
 
                             <div className="member-info">
-                                <span className={`member-name ${isOnline ? 'is-online' : ''}`}>
-                                    {displayName}
-                                </span>
+                                <div className="member-name-row">
+                                    <span className={`member-name ${isOnline ? 'is-online' : ''}`}>
+                                        {displayName}
+                                    </span>
+                                    <UserBadges user={member} size={14} />
+                                </div>
                                 {lastActiveLabel && (
                                     <span className="member-last-active">{lastActiveLabel}</span>
                                 )}

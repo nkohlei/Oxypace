@@ -194,6 +194,10 @@
     background: rgba(0, 0, 0, 0.06) !important;
 }
 
+.psm-mobile-tab-count {
+    display: none;
+}
+
 .settings-title {
     font-size: 1.2rem;
     font-weight: 800;
@@ -1559,16 +1563,19 @@
     }
 
     .settings-content {
-        padding: 16px 14px calc(24px + max(var(--safe-area-bottom, 0px), env(safe-area-inset-bottom, 0px))) !important;
+        padding: 12px 14px calc(24px + max(var(--safe-area-bottom, 0px), env(safe-area-inset-bottom, 0px))) !important;
     }
 
     .close-settings-btn {
         display: none !important;
     }
 
+    .psm-mobile-tab-count {
+        display: inline;
+    }
+
     .settings-title {
-        font-size: 1.08rem;
-        margin-bottom: 14px;
+        display: none !important;
     }
 
     .images-grid {

@@ -189,6 +189,12 @@ const PortalSettingsModal = ({
     };
 
     useEffect(() => {
+        if (isAdmin && portal?._id) {
+            fetchPortalBots();
+        }
+    }, [portal._id, isAdmin]);
+
+    useEffect(() => {
         if (activeTab === 'bots' && isAdmin) {
             fetchPortalBots();
         }
@@ -959,7 +965,9 @@ const PortalSettingsModal = ({
                         title="Üyeler"
                     >
                         <Users size={20} strokeWidth={2} style={{ minWidth: '20px' }} />
-                        <span className="tab-label">Üyeler</span>
+                        <span className="tab-label">
+                            Üyeler<span className="psm-mobile-tab-count">({(portal.members || []).length})</span>
+                        </span>
                     </div>
                     <div
                         className={`settings-tab ${activeTab === 'banned' ? 'active' : ''}`}
@@ -967,7 +975,9 @@ const PortalSettingsModal = ({
                         title="Engellenenler"
                     >
                         <Ban size={20} strokeWidth={2} style={{ minWidth: '20px' }} />
-                        <span className="tab-label">Engellenenler</span>
+                        <span className="tab-label">
+                            Engellenenler<span className="psm-mobile-tab-count">({blockedUsers.length || (portal.blockedUsers || []).length})</span>
+                        </span>
                     </div>
 
                     <div
@@ -986,7 +996,9 @@ const PortalSettingsModal = ({
                             title="Portal Botları"
                         >
                             <Bot size={20} strokeWidth={2} style={{ minWidth: '20px' }} />
-                            <span className="tab-label">Portal Botları</span>
+                            <span className="tab-label">
+                                Portal Botları<span className="psm-mobile-tab-count">({portalBots.length})</span>
+                            </span>
                         </div>
                     )}
                     {isAdmin && (

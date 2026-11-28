@@ -923,19 +923,21 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                                         </div>
                                     </>
                                 )}
-                                <div
-                                    className="menu-item delete-item"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setShowMenu(false);
-                                        handleMenuAction('report');
-                                    }}
-                                >
-                                    <div className="menu-item-icon">
-                                        <Flag size={17} />
+                                {!isOwnPost && (
+                                    <div
+                                        className="menu-item delete-item"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setShowMenu(false);
+                                            handleMenuAction('report');
+                                        }}
+                                    >
+                                        <div className="menu-item-icon">
+                                            <Flag size={16} />
+                                        </div>
+                                        <span className="menu-item-label">Bildir</span>
                                     </div>
-                                    <span className="menu-item-label">Bildir</span>
-                                </div>
+                                )}
                             </div>,
                             document.body
                         )}
@@ -1147,19 +1149,20 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
 
             {/* Delete Modal */}
             {showDeleteConfirm && createPortal(
-                <div className="delete-confirm-overlay" onClick={(e) => e.stopPropagation()}
+                <div className="delete-confirm-overlay" onClick={() => setShowDeleteConfirm(false)}
                     role="dialog" aria-label="Gönderi silme onayı" aria-modal="true">
-                    <div className="delete-confirm-modal">
-                        <h3>Gönderin Silinecek!</h3>
-                        <p>Emin misin?</p>
+                    <div className="delete-confirm-modal" onClick={(e) => e.stopPropagation()}>
+                        <h3>Gönderiyi Sil</h3>
+                        <p>Bu gönderi kalıcı olarak silinecek. Emin misin?</p>
                         <div className="confirm-buttons">
                             <button
+                                type="button"
                                 className="confirm-btn btn-cancel"
                                 onClick={() => setShowDeleteConfirm(false)}
                             >
                                 İptal
                             </button>
-                            <button className="confirm-btn btn-delete" onClick={handleDelete}>
+                            <button type="button" className="confirm-btn btn-delete" onClick={handleDelete}>
                                 Sil
                             </button>
                         </div>
