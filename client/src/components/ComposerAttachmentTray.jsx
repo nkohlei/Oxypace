@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, FileText, Folder, Music, Mic, Video, Youtube, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { X, FileText, Folder, Music, Mic, Video, Youtube, Pencil, Trash2 } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../utils/mediaAttachments';
 import PhotoEditorModal from './PhotoEditorModal';
 import './ComposerAttachmentTray.css';
@@ -148,9 +148,10 @@ const ComposerAttachmentTray = ({
                                             e.stopPropagation();
                                             onRemoveAttachment?.(att.id);
                                         }}
-                                        title="Kaldır"
+                                        title="Sil"
+                                        aria-label="Görseli Sil"
                                     >
-                                        <X size={13} strokeWidth={2.4} />
+                                        <Trash2 size={13} strokeWidth={2.2} />
                                     </button>
                                 </div>
                             );
@@ -248,58 +249,55 @@ const ComposerAttachmentTray = ({
                     className="cat-preview-overlay"
                     role="dialog"
                     aria-modal="true"
-                    aria-label="Görsel Önizleme"
+                    aria-label="Fotoğraf Önizleme"
                     onClick={() => setPreviewId(null)}
                 >
-                    <div className="cat-preview-topbar" onClick={(e) => e.stopPropagation()}>
-                        <button
-                            type="button"
-                            className="cat-preview-btn"
-                            onClick={() => setPreviewId(null)}
-                            title="Kapat"
-                            aria-label="Kapat"
-                        >
-                            <X size={20} strokeWidth={2.2} />
-                        </button>
-
-                        <span className="cat-preview-meta">
-                            {previewAtt.badge || 'GÖRSEL'} • {formatFileSize(previewAtt.size)}
-                        </span>
-
-                        <div className="cat-preview-actions">
-                            {previewAtt.kind === 'image' && onUpdateAttachment && (
-                                <button
-                                    type="button"
-                                    className="cat-preview-btn is-primary"
-                                    onClick={() => setEditingId(previewAtt.id)}
-                                    title="Düzenle"
-                                    aria-label="Görseli Düzenle"
-                                >
-                                    <SlidersHorizontal size={18} strokeWidth={2.2} />
-                                </button>
-                            )}
+                    <div className="cat-preview-shell" onClick={(e) => e.stopPropagation()}>
+                        <header className="cat-preview-topbar">
                             <button
                                 type="button"
-                                className="cat-preview-btn"
-                                onClick={() => {
-                                    const targetId = previewAtt.id;
-                                    setPreviewId(null);
-                                    onRemoveAttachment?.(targetId);
-                                }}
-                                title="Kaldır"
-                                aria-label="Görseli Kaldır"
+                                className="cat-preview-close-btn"
+                                onClick={() => setPreviewId(null)}
+                                title="Kapat"
+                                aria-label="Kapat"
                             >
-                                <Trash2 size={18} strokeWidth={2} />
+                                <X size={20} strokeWidth={2} />
                             </button>
-                        </div>
-                    </div>
 
-                    <div className="cat-preview-stage" onClick={(e) => e.stopPropagation()}>
-                        <img
-                            src={previewAtt.previewUrl}
-                            alt={previewAtt.name}
-                            className="cat-preview-img"
-                        />
+                            <div className="cat-preview-status-pill">
+                                <span className="cat-preview-status-dot" />
+                                <span className="cat-preview-status-text">FOTOĞRAF ÖNİZLEME</span>
+                            </div>
+
+                            <div className="cat-preview-topbar-spacer" aria-hidden="true" />
+                        </header>
+
+                        <main className="cat-preview-stage">
+                            <div className="cat-preview-frame">
+                                <img
+                                    src={previewAtt.previewUrl}
+                                    alt={previewAtt.name}
+                                    className="cat-preview-img"
+                                />
+                                <div className="cat-preview-meta-chip">
+                                    {previewAtt.badge || 'JPEG'} • {formatFileSize(previewAtt.size)}
+                                </div>
+                            </div>
+                        </main>
+
+                        {previewAtt.kind === 'image' && onUpdateAttachment && (
+                            <footer className="cat-preview-dock">
+                                <button
+                                    type="button"
+                                    className="cat-preview-edit-btn"
+                                    onClick={() => setEditingId(previewAtt.id)}
+                                    aria-label="Görseli Düzenle"
+                                >
+                                    <Pencil size={16} strokeWidth={2.1} />
+                                    <span>Düzenle</span>
+                                </button>
+                            </footer>
+                        )}
                     </div>
                 </div>,
                 document.body

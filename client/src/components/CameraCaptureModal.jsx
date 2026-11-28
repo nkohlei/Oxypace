@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, SwitchCamera, Mic, MicOff, RotateCcw, Check, Camera, Video, FolderOpen, SlidersHorizontal } from 'lucide-react';
+import { X, SwitchCamera, Mic, MicOff, RotateCcw, Check, Camera, Video, FolderOpen, Pencil } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../utils/mediaAttachments';
 import { normalizeImageFileForBrowser } from '../utils/heicHelper';
 import PhotoEditorModal from './PhotoEditorModal';
@@ -295,6 +295,7 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
     };
 
     const handleRetake = () => {
+        setIsEditingPhoto(false);
         clearCapturedPreview();
         setRecordingSeconds(0);
         startCamera(facingMode, mode, withAudio);
@@ -302,6 +303,7 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
 
     const handleConfirm = () => {
         if (!capturedItem?.file) return;
+        setIsEditingPhoto(false);
         const capturedFile = capturedItem.file;
         stopStream();
         clearCapturedPreview();
@@ -418,6 +420,17 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
                             <div className="cam-preview-meta-chip">
                                 {capturedItem.kind === 'video' ? 'Video' : 'JPEG'} • {formatFileSize(capturedItem.file.size)}
                             </div>
+                            {capturedItem.kind === 'image' && (
+                                <button
+                                    type="button"
+                                    className="cam-preview-edit-btn"
+                                    onClick={() => setIsEditingPhoto(true)}
+                                    aria-label="Fotoğrafı Düzenle"
+                                >
+                                    <Pencil size={15} strokeWidth={2.1} />
+                                    <span>Düzenle</span>
+                                </button>
+                            )}
                         </div>
                     ) : errorMsg ? (
                         <div className="cam-error-card">
@@ -473,25 +486,13 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
                         <div className="cam-review-actions">
                             <button
                                 type="button"
-                                className={capturedItem.kind === 'image' ? 'cam-review-icon-btn' : 'cam-retake-btn'}
+                                className="cam-retake-btn"
                                 onClick={handleRetake}
-                                title="Yeniden Çek"
-                                aria-label="Yeniden Çek"
+                                aria-label="Sıfırla"
                             >
-                                <RotateCcw size={18} strokeWidth={2.1} />
-                                {capturedItem.kind !== 'image' && <span>Yeniden Çek</span>}
+                                <RotateCcw size={16} strokeWidth={2.1} />
+                                <span>Sıfırla</span>
                             </button>
-                            {capturedItem.kind === 'image' && (
-                                <button
-                                    type="button"
-                                    className="cam-review-icon-btn"
-                                    onClick={() => setIsEditingPhoto(true)}
-                                    title="Düzenle"
-                                    aria-label="Fotoğrafı Düzenle"
-                                >
-                                    <SlidersHorizontal size={18} strokeWidth={2.1} />
-                                </button>
-                            )}
                             <button
                                 type="button"
                                 className="cam-attach-btn"

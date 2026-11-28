@@ -192,6 +192,30 @@
     letter-spacing: 0.06em;
 }
 
+.cam-preview-edit-btn {
+    position: absolute;
+    bottom: 12px;
+    right: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: 8px !important;
+    background: rgba(14, 14, 18, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 3;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cam-preview-edit-btn:hover {
+    background: #1f1f26;
+    border-color: rgba(255, 255, 255, 0.45);
+}
+
 .cam-error-card {
     max-width: 380px;
     width: 100%;
