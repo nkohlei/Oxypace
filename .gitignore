@@ -41,9 +41,14 @@ blog/node_modules/
 blog/.next/
 blog/out/
 
-# Scratch & temp
+# Scratch, local agent rules & sensitive local signing files
 scratch/
+.agent/
 blog/.git/
+android/keystore.properties
+*.keystore
+*.jks
+public/downloads/
 
 client/src/blog_app/
 stream-resolver/node_modules/

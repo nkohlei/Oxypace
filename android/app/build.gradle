@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace "com.oxypace.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -22,10 +28,10 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file("my-release-key.keystore")
-            storePassword "oxypace123"
-            keyAlias "alias_name"
-            keyPassword "oxypace123"
+            storeFile file(keystoreProperties['storeFile'] ?: System.getenv("OXYPACE_STORE_FILE") ?: "my-release-key.keystore")
+            storePassword keystoreProperties['storePassword'] ?: System.getenv("OXYPACE_STORE_PASSWORD") ?: ""
+            keyAlias keystoreProperties['keyAlias'] ?: System.getenv("OXYPACE_KEY_ALIAS") ?: "alias_name"
+            keyPassword keystoreProperties['keyPassword'] ?: System.getenv("OXYPACE_KEY_PASSWORD") ?: ""
             v1SigningEnabled true
             v2SigningEnabled true
             enableV3Signing = true

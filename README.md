@@ -1,272 +1,89 @@
-# GlobalMessage - Social Media Platform
+# Oxypace
 
-A modern, real-time social media platform built with React, Node.js, Express, MongoDB, and Socket.IO.
+**Real-time community, messaging, and live voice/video platform** spanning Web, Android, and Desktop.
 
-## ✨ Features
-
-- 📧 **Email Registration** with verification
-- 🔐 **Google OAuth** authentication
-- 👤 **User Profiles** with editable information
-- 📝 **Post Creation** with text, images, and GIFs
-- 🌍 **Global Feed** with real-time updates
-- 💬 **Private Messaging** with real-time delivery
-- 🔍 **User Search** functionality
-- 🎨 **Modern UI** with eye-comfortable dark theme
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Node.js (v16 or higher)
-- MongoDB (running locally or MongoDB Atlas)
-- Gmail account (for email verification) or other SMTP service
-- Google Cloud Project (for Google OAuth)
-
-### Installation
-
-1. **Clone and navigate to the project**
-
-    ```bash
-    cd globalmessage2
-    ```
-
-2. **Install backend dependencies**
-
-    ```bash
-    npm install
-    ```
-
-3. **Install frontend dependencies**
-
-    ```bash
-    cd client
-    npm install
-    cd ..
-    ```
-
-4. **Set up environment variables**
-
-    Copy `.env.example` to `.env`:
-
-    ```bash
-    copy .env.example .env
-    ```
-
-    Edit `.env` and configure:
-    - **MongoDB**: Set `MONGODB_URI` (default: `mongodb://localhost:27017/globalmessage`)
-    - **JWT Secret**: Change `JWT_SECRET` to a random string
-    - **Email Service**: Configure Gmail or other SMTP service
-    - **Google OAuth**: Add your Google Client ID and Secret (see below)
-
-### Email Configuration (Gmail)
-
-1. Go to your Google Account settings
-2. Enable 2-Factor Authentication
-3. Generate an "App Password" for Gmail
-4. Use this app password in the `.env` file:
-    ```
-    EMAIL_USER=your-email@gmail.com
-    EMAIL_PASSWORD=your-16-character-app-password
-    ```
-
-### Google OAuth Setup
-
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a new project or select existing one
-3. Enable "Google+ API"
-4. Go to "Credentials" → "Create Credentials" → "OAuth 2.0 Client ID"
-5. Configure OAuth consent screen
-6. Create OAuth Client ID:
-    - Application type: Web application
-    - Authorized redirect URIs: `http://localhost:5000/api/auth/google/callback`
-7. Copy Client ID and Client Secret to `.env`:
-    ```
-    GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-    GOOGLE_CLIENT_SECRET=your-client-secret
-    ```
-
-### Start MongoDB
-
-Make sure MongoDB is running:
-
-```bash
-# If using local MongoDB
-mongod
-```
-
-Or use MongoDB Atlas (cloud) and update `MONGODB_URI` in `.env`
-
-### Run the Application
-
-1. **Start the backend server** (from project root):
-
-    ```bash
-    npm run dev
-    ```
-
-2. **Start the frontend** (in a new terminal):
-
-    ```bash
-    cd client
-    npm run dev
-    ```
-
-3. **Open your browser** and navigate to:
-    ```
-    http://localhost:5173
-    ```
-
-## 📁 Project Structure
-
-```
-globalmessage2/
-├── config/           # Configuration files (DB, email, passport)
-├── models/           # MongoDB models (User, Post, Message)
-├── routes/           # API routes (auth, users, posts, messages)
-├── middleware/       # Authentication middleware
-├── sockets/          # Socket.IO event handlers
-├── uploads/          # Uploaded media files
-├── client/           # React frontend
-│   ├── src/
-│   │   ├── components/   # Reusable components
-│   │   ├── context/      # React context providers
-│   │   ├── pages/        # Page components
-│   │   └── index.css     # Global styles
-│   └── package.json
-├── server.js         # Express server entry point
-└── package.json
-```
-
-## 🎯 Usage
-
-### Registration & Login
-
-1. **Email Registration**:
-    - Go to `/register`
-    - Enter email, username, and password
-    - Check your email for verification link
-    - Click the link to verify your account
-    - Login with your credentials
-
-2. **Google OAuth**:
-    - Click "Continue with Google" on login/register page
-    - Authorize the application
-    - You'll be automatically logged in
-
-### Creating Posts
-
-1. Navigate to "Create" tab
-2. Write your message
-3. Optionally upload an image or GIF
-4. Click "Post"
-5. Your post appears on the global feed in real-time
-
-### Messaging
-
-1. Go to "Search" tab
-2. Search for a username
-3. Click on a user to start messaging
-4. Messages are delivered in real-time
-
-### Profile Management
-
-1. Click on your avatar or go to "Profile"
-2. Click "Edit Profile"
-3. Update display name, bio, or avatar URL
-4. Save changes
-
-## 🛠️ Tech Stack
-
-### Backend
-
-- **Node.js** & **Express** - Server framework
-- **MongoDB** & **Mongoose** - Database
-- **Socket.IO** - Real-time communication
-- **JWT** - Authentication
-- **Passport.js** - Google OAuth
-- **Multer** - File uploads
-- **Nodemailer** - Email verification
-- **bcryptjs** - Password hashing
-
-### Frontend
-
-- **React** - UI library
-- **Vite** - Build tool
-- **React Router** - Routing
-- **Axios** - HTTP client
-- **Socket.IO Client** - Real-time updates
-
-## 🎨 Design Features
-
-- Eye-comfortable dark theme
-- Glassmorphism effects
-- Smooth animations and transitions
-- Responsive design
-- Modern gradient accents
-- Custom scrollbars
-
-## 📝 API Endpoints
-
-### Authentication
-
-- `POST /api/auth/register` - Register new user
-- `GET /api/auth/verify-email` - Verify email
-- `POST /api/auth/login` - Login
-- `GET /api/auth/google` - Google OAuth
-- `GET /api/auth/google/callback` - OAuth callback
-
-### Users
-
-- `GET /api/users/me` - Get current user
-- `PUT /api/users/me` - Update profile
-- `GET /api/users/search` - Search users
-- `GET /api/users/:username` - Get user by username
-
-### Posts
-
-- `POST /api/posts` - Create post
-- `GET /api/posts` - Get all posts
-- `DELETE /api/posts/:id` - Delete post
-
-### Messages
-
-- `POST /api/messages` - Send message
-- `GET /api/messages/conversations` - Get conversations
-- `GET /api/messages/:userId` - Get messages with user
-
-## 🔧 Troubleshooting
-
-### MongoDB Connection Error
-
-- Make sure MongoDB is running
-- Check `MONGODB_URI` in `.env`
-- Try using MongoDB Atlas for cloud database
-
-### Email Not Sending
-
-- Verify Gmail App Password is correct
-- Check EMAIL\_\* variables in `.env`
-- The app will still work without email (verification won't function)
-
-### Google OAuth Not Working
-
-- Verify redirect URI matches exactly
-- Check Client ID and Secret in `.env`
-- Make sure Google+ API is enabled
-
-### Port Already in Use
-
-- Change `PORT` in `.env` (backend)
-- Change port in `client/vite.config.js` (frontend)
-
-## 📄 License
-
-MIT License - feel free to use this project for learning or personal use.
-
-## 🤝 Contributing
-
-This is a demonstration project. Feel free to fork and modify as needed!
+Live: [oxypace.com.tr](https://oxypace.com.tr)
 
 ---
 
-Built with ❤️ using modern web technologies
+## Overview
+
+Oxypace combines portal-based communities, rich media feeds, real-time direct messaging, and LiveKit-powered audio/video rooms inside a fast monochrome interface. Designed for smooth cross-device performance, it pairs a React/Vite web frontend and Capacitor native Android application with a clustered Node.js + Socket.IO + MongoDB backend.
+
+## Core Features
+
+- **Portals & Channels** — Public, private (approval-based), and restricted communities with text, media, voice, and conference channels, custom badges, moderation controls, and real-time member presence.
+- **Rich Media Feed & Built-in Photo Studio** — Multi-attachment posts (images, videos, audio with cover palette extraction, PDFs, folders), adaptive HLS/MP4 playback, camera capture, and an integrated canvas photo editor (crop, rotate, draw/annotate, mosaic censor, text overlays, and filters).
+- **Real-Time Direct Messaging** — Instant 1-on-1 chat via Socket.IO + Redis adapter, typing indicators, read receipts, media attachments, reactions, and inline native Android quick-reply notifications.
+- **Live Voice & Video Rooms** — WebRTC audio/video rooms powered by LiveKit, screen sharing with system audio capture on Android, Picture-in-Picture (PiP), and synchronized Watch Party playback.
+- **Cross-Platform Delivery** — Web (Netlify + Next.js editorial blog), native Android app (Capacitor + FCM push notifications + OTA live updates), and Electron desktop wrapper.
+- **Media & Performance Pipeline** — Server-side Sharp WebP optimization, Cloudflare R2 object storage served over a custom CDN, RAM-first client caching, and native Android disk image caching.
+
+## Tech Stack
+
+| Layer | Technologies |
+| --- | --- |
+| **Web Client** | React, Vite, React Router, Zustand, Lucide Icons, HLS.js |
+| **Mobile (Android)** | Capacitor 8, Java native plugins, Firebase Cloud Messaging, Capgo OTA Updater |
+| **Editorial Blog** | Next.js |
+| **Backend & Real-Time** | Node.js (ESM), Express, Socket.IO, Redis Adapter, LiveKit SDK, PM2 Cluster |
+| **Database & Storage** | MongoDB (Mongoose), Cloudflare R2, Sharp, FFmpeg |
+
+## Project Structure
+
+```text
+.
+├── client/          # React + Vite SPA (Web & Capacitor mobile builds)
+├── blog/            # Next.js editorial frontend
+├── android/         # Native Android project & custom Capacitor plugins
+├── desktop/         # Electron desktop wrapper
+├── routes/          # Express REST API routes
+├── models/          # Mongoose schemas
+├── services/        # Push notifications, presence, media & portal services
+├── sockets/         # Socket.IO handlers & LiveKit voice room signaling
+├── middleware/      # Auth, validation, upload & security middleware
+├── utils/           # Media optimization, R2 config, audit logging
+└── server.js        # Backend entry point
+```
+
+## Local Development
+
+### Prerequisites
+
+- Node.js `20.x`
+- MongoDB (local or Atlas)
+- Redis (optional for single-node dev, required for multi-worker cluster)
+- Cloudflare R2 / S3-compatible bucket (optional for media uploads)
+
+### Setup
+
+1. **Install dependencies:**
+   ```bash
+   npm install
+   npm install --prefix client --legacy-peer-deps
+   ```
+
+2. **Configure environment variables:**
+   Copy `.env.example` to `.env` in the repository root and fill in your credentials (`MONGODB_URI`, `JWT_SECRET`, `R2_*`, `LIVEKIT_*`, `GOOGLE_*`, `FIREBASE_*`).
+
+3. **Run backend and frontend:**
+   ```bash
+   # Terminal 1 — API & Socket.IO server
+   npm run dev
+
+   # Terminal 2 — React client
+   npm run dev --prefix client
+   ```
+
+4. **Android signing (local builds):**
+   Create `android/keystore.properties` (gitignored) with:
+   ```properties
+   storeFile=my-release-key.keystore
+   storePassword=YOUR_STORE_PASSWORD
+   keyAlias=YOUR_KEY_ALIAS
+   keyPassword=YOUR_KEY_PASSWORD
+   ```
+
+## Author
+
+Built and maintained by **Bilal Yılmaz** ([@nkohlei](https://github.com/nkohlei)).
