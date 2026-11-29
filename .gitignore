@@ -44,6 +44,12 @@ blog/out/
 # Scratch, local agent rules & sensitive local signing files
 scratch/
 .agent/
+.agents/
+tmp/
+portals_dump.json
+replace_icons*.py
+test_pop.*
+normalize_db_channels.mjs
 blog/.git/
 android/keystore.properties
 *.keystore
