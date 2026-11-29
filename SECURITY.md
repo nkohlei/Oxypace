@@ -2,20 +2,27 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Security updates and patches are actively maintained for the latest release of Oxypace (Web, API, and Android):
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| Version | Supported |
+| --- | --- |
+| `2.6.x` (Current) | :white_check_mark: |
+| `< 2.6.0` | :x: |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+If you discover a security vulnerability in Oxypace (web client, API backend, real-time messaging, or Android application), please report it responsibly rather than opening a public issue:
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+1. **GitHub Security Advisories (Preferred):** Use the **Security → Advisories → Report a vulnerability** option on this repository.
+2. **Direct Contact:** Reach out via [oxypace.com.tr](https://oxypace.com.tr) or through the maintainer's GitHub profile ([@nkohlei](https://github.com/nkohlei)).
+
+Please include:
+- A clear description of the issue and potential impact.
+- Reproduction steps or a proof-of-concept.
+- Affected platform/component (Web, API, Android, or LiveKit/Socket.IO).
+
+## Response Process
+
+- Reports are acknowledged as quickly as possible (typically within 48 hours).
+- Confirmed vulnerabilities are prioritized and patched via backend updates, web deployment, or Android OTA/APK releases.
+- Please allow reasonable time for remediation before any public disclosure.
