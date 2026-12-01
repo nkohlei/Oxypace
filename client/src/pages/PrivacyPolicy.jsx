@@ -1,123 +1,198 @@
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
+import { Shield, Mail } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import InfoPage from '../components/InfoPage';
 
 const PrivacyPolicy = () => {
-    const effectiveDate = "9 Şubat 2026";
+    const effectiveDate = '2 Aralık 2026';
 
     return (
         <div className="app-wrapper">
             <Helmet>
                 <title>Gizlilik Politikası | Oxypace</title>
-                <meta name="description" content="Oxypace Gizlilik Politikası. Verilerinizi nasıl topladığımızı, kullandığımızı ve koruduğumuzu öğrenin. KVKK ve GDPR uyumlu şeffaf bilgilendirme." />
+                <meta
+                    name="description"
+                    content="Oxypace Gizlilik Politikası. Web, Android ve masaüstü platformlarında kişisel verilerinizin nasıl işlendiğini, korunduğunu ve KVKK / GDPR haklarınızı öğrenin."
+                />
             </Helmet>
 
             <Navbar />
 
             <InfoPage title="Gizlilik Politikası">
                 <div className="legal-body">
-                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginBottom: '30px' }}>Son Güncelleme: {effectiveDate}</p>
+                    <div className="legal-meta-bar">
+                        <span className="legal-badge">
+                            <Shield size={13} />
+                            KVKK &amp; GDPR Uyumlu
+                        </span>
+                        <span className="legal-updated">Son Güncelleme: {effectiveDate}</span>
+                    </div>
 
-                    <section style={{ marginBottom: '30px' }}>
+                    <p className="legal-intro">
+                        Oxypace olarak kullanıcı gizliliğini ve veri güvenliğini temel önceliğimiz kabul ediyoruz. Bu
+                        Gizlilik Politikası; web sitemiz (<strong>oxypace.com.tr</strong>), Android uygulamamız ve
+                        masaüstü istemcimiz üzerinden sunduğumuz portal, mesajlaşma, canlı ses/görüntü odaları ve
+                        medya hizmetleri kapsamında verilerinizin nasıl toplandığını, saklandığını ve korunduğunu açık
+                        ve şeffaf biçimde açıklar.
+                    </p>
+
+                    <section className="legal-section">
+                        <div className="legal-section-header">
+                            <span className="legal-section-num">01</span>
+                            <h2>Topladığımız Veriler</h2>
+                        </div>
+                        <h3>Hesap ve Profil Bilgileri</h3>
+                        <ul className="legal-list">
+                            <li>
+                                <strong>Kimlik ve Giriş Bilgileri:</strong> Kullanıcı adı, görünen ad, e-posta adresi,
+                                güvenli şekilde özetlenmiş (hash) parola ve tercih etmeniz halinde Google ile giriş
+                                doğrulama bilgileri.
+                            </li>
+                            <li>
+                                <strong>Profil ve Sosyal İçerikler:</strong> Profil ve kapak görselleri, biyografi,
+                                rozetler, portallarda paylaştığınız gönderiler, yorumlar, medya ekleri ve doğrudan
+                                mesajlar.
+                            </li>
+                        </ul>
+                        <h3>Teknik, Cihaz ve Bildirim Verileri</h3>
+                        <ul className="legal-list">
+                            <li>
+                                <strong>Oturum ve Güvenlik Kayıtları:</strong> IP adresi, cihaz modeli, işletim
+                                sistemi, uygulama/OTA sürüm bilgisi ve yetkisiz erişim girişimlerine karşı güvenlik
+                                kayıtları.
+                            </li>
+                            <li>
+                                <strong>Anlık Bildirim Belirteçleri:</strong> Mobil ve web bildirimlerini iletebilmek
+                                için Firebase Cloud Messaging (FCM) cihaz belirteçleri; kilit ekranında mesaj
+                                içeriklerinin gizli tutulması desteklenir.
+                            </li>
+                        </ul>
+                    </section>
+
+                    <section className="legal-section">
+                        <div className="legal-section-header">
+                            <span className="legal-section-num">02</span>
+                            <h2>Canlı Ses, Görüntü Odaları ve Watch Party</h2>
+                        </div>
                         <p>
-                            Oxypace ("biz", "bizim" veya "Şirket") olarak gizliliğinize derin bir saygı duyuyoruz.
-                            Bu Gizlilik Politikası, web sitemizi (https://oxypace.com.tr) ve hizmetlerimizi kullandığınızda
-                            kişisel verilerinizin nasıl toplandığını, işlendiğini, paylaşıldığını ve korunduğunu şeffaf bir şekilde açıklamaktadır.
+                            Portallardaki canlı sesli/görüntülü odalar ve ekran paylaşımı <strong>LiveKit WebRTC</strong>{' '}
+                            altyapısı üzerinden gerçek zamanlı olarak iletilir. Ses, kamera ve ekran paylaşımı akışları
+                            yalnızca ilgili odadaki katılımcılar arasında anlık olarak aktarılır ve Oxypace sunucularında
+                            kalıcı olarak kaydedilmez.
                         </p>
+                    </section>
+
+                    <section className="legal-section">
+                        <div className="legal-section-header">
+                            <span className="legal-section-num">03</span>
+                            <h2>Verilerin Kullanım Amaçları</h2>
+                        </div>
+                        <ul className="legal-list">
+                            <li>
+                                <strong>Hizmetin İşletilmesi:</strong> Hesap oluşturma, kimlik doğrulama, portal
+                                yönetimi, anlık mesajlaşma ve canlı iletişim özelliklerinin sağlanması.
+                            </li>
+                            <li>
+                                <strong>Güvenlik ve Moderasyon:</strong> Hesap güvenliği, spam/kötüye kullanımın
+                                önlenmesi, IP engelleme ve topluluk kurallarının uygulanması.
+                            </li>
+                            <li>
+                                <strong>Performans ve Güncellemeler:</strong> Mobil uygulama canlı paket (OTA)
+                                güncellemelerinin, hata düzeltmelerinin ve performans iyileştirmelerinin ulaştırılması.
+                            </li>
+                            <li>
+                                <strong>İletişim ve Destek:</strong> Şifre sıfırlama kodları, kritik güvenlik
+                                bildirimleri ve destek taleplerinize yanıt verilmesi.
+                            </li>
+                        </ul>
+                    </section>
+
+                    <section className="legal-section">
+                        <div className="legal-section-header">
+                            <span className="legal-section-num">04</span>
+                            <h2>Altyapı Sağlayıcıları ve Veri Paylaşımı</h2>
+                        </div>
                         <p>
-                            Hizmetimizi kullanarak, bu politikada belirtilen veri uygulamalarını kabul etmiş olursunuz.
+                            Kişisel verileriniz hiçbir koşulda üçüncü taraflara satılmaz veya reklam amaçlı
+                            kiralanmaz. Veriler yalnızca hizmetin çalışması için zorunlu olan altyapı ortaklarıyla
+                            sınırlı olarak işlenir:
                         </p>
-                    </section>
-
-                    <section style={{ marginBottom: '30px' }}>
-                        <h2 style={{ color: '#38bdf8', fontSize: '1.5rem', marginBottom: '15px' }}>1. Topladığımız Bilgiler</h2>
-                        <p>Hizmetlerimizi sunabilmek için aşağıdaki veri türlerini topluyoruz:</p>
-
-                        <h3 style={{ fontSize: '1.1rem', color: 'var(--text-primary)', marginTop: '15px' }}>A. Bize Doğrudan Sağladığınız Bilgiler</h3>
-                        <ul style={{ listStyleType: 'disc', paddingLeft: '20px', color: 'var(--text-secondary)' }}>
-                            <li><strong>Hesap Bilgileri:</strong> Kayıt olurken sağladığınız kullanıcı adı, e-posta adresi ve şifre (şifrelenmiş olarak).</li>
-                            <li><strong>Profil Bilgileri:</strong> Profil fotoğrafınız, biyografiniz, kapak fotoğrafınız ve profilinizde paylaşmayı seçtiğiniz diğer bilgiler.</li>
-                            <li><strong>İçerik:</strong> Oluşturduğunuz gönderiler (postlar), yorumlar, mesajlar ve diğer paylaşımlar.</li>
-                            <li><strong>İletişim:</strong> Bize destek talebi gönderirken sağladığınız bilgiler.</li>
-                        </ul>
-
-                        <h3 style={{ fontSize: '1.1rem', color: 'var(--text-primary)', marginTop: '15px' }}>B. Otomatik Olarak Toplanan Bilgiler</h3>
-                        <ul style={{ listStyleType: 'disc', paddingLeft: '20px', color: 'var(--text-secondary)' }}>
-                            <li><strong>Cihaz ve Bağlantı Bilgileri:</strong> IP adresi, tarayıcı türü, işletim sistemi, cihaz modeli.</li>
-                            <li><strong>Kullanım Verileri:</strong> Hangi sayfaları ziyaret ettiğiniz, etkileşimleriniz, tıklama verileri ve oturum süreleri.</li>
-                            <li><strong>Çerezler ve Takip Teknolojileri:</strong> Oturumunuzu açık tutmak ve tercihlerinizi hatırlamak için çerezler kullanırız.</li>
+                        <ul className="legal-list">
+                            <li>
+                                <strong>Sunucu ve Barındırma:</strong> Oracle Cloud Infrastructure (API &amp; gerçek
+                                zamanlı servisler) ve Netlify (web arayüzü).
+                            </li>
+                            <li>
+                                <strong>Veritabanı ve Medya Depolama:</strong> MongoDB Atlas (uygulama verileri) ve
+                                Cloudflare R2 (yüklenen fotoğraf, video ve ek dosyalar).
+                            </li>
+                            <li>
+                                <strong>Gerçek Zamanlı İletişim ve Bildirimler:</strong> LiveKit (ses/görüntü odaları)
+                                ve Google Firebase / FCM (cihaz bildirimleri).
+                            </li>
+                            <li>
+                                <strong>Yasal Yükümlülükler:</strong> Yetkili yargı mercileri veya yürürlükteki mevzuat
+                                gereği zorunlu tutulan haller.
+                            </li>
                         </ul>
                     </section>
 
-                    <section style={{ marginBottom: '30px' }}>
-                        <h2 style={{ color: '#38bdf8', fontSize: '1.5rem', marginBottom: '15px' }}>2. Verilerinizi Nasıl Kullanıyoruz?</h2>
-                        <p>Topladığımız bilgileri aşağıdaki amaçlarla işliyoruz:</p>
-                        <ul style={{ listStyleType: 'disc', paddingLeft: '20px', color: 'var(--text-secondary)' }}>
-                            <li><strong>Hizmet Sunumu:</strong> Hesabınızı oluşturmak, giriş yapmanızı sağlamak ve platformu çalıştırmak.</li>
-                            <li><strong>Kişiselleştirme:</strong> Size ilgi alanlarınıza uygun içerikler (portallar, gönderiler) önermek.</li>
-                            <li><strong>İletişim:</strong> Hizmet güncellemeleri, güvenlik uyarıları ve destek yanıtları göndermek.</li>
-                            <li><strong>Güvenlik:</strong> Hesabınızı yetkisiz erişimlere karşı korumak, spam ve kötüye kullanımı önlemek.</li>
-                            <li><strong>Yasal Uyumluluk:</strong> Yasal yükümlülüklerimizi yerine getirmek.</li>
-                        </ul>
-                    </section>
-
-                    <section style={{ marginBottom: '30px' }}>
-                        <h2 style={{ color: '#38bdf8', fontSize: '1.5rem', marginBottom: '15px' }}>3. Verilerin Paylaşımı ve Üçüncü Taraflar</h2>
-                        <p>Kişisel verilerinizi asla üçüncü taraflara satmayız. Verilerinizi yalnızca aşağıdaki durumlarda paylaşırız:</p>
-                        <ul style={{ listStyleType: 'disc', paddingLeft: '20px', color: 'var(--text-secondary)' }}>
-                            <li><strong>Hizmet Sağlayıcılar:</strong> Hosting (Netlify), veritabanı (MongoDB Atlas), depolama (Cloudflare R2) ve analiz (Google Analytics) hizmeti aldğimiz güvenilir ortaklar.</li>
-                            <li><strong>Yasal Zorunluluklar:</strong> Mahkeme emri veya yasal bir talep olması durumunda resmi makamlarla paylaşılabilir.</li>
-                            <li><strong>Rızanız Dahilinde:</strong> Açık izniniz olduğu durumlarda (örneğin Google ile giriş yaparken).</li>
-                        </ul>
-                    </section>
-
-                    <section style={{ marginBottom: '30px' }}>
-                        <h2 style={{ color: '#38bdf8', fontSize: '1.5rem', marginBottom: '15px' }}>4. Çerez Politikası</h2>
+                    <section className="legal-section">
+                        <div className="legal-section-header">
+                            <span className="legal-section-num">05</span>
+                            <h2>Çerezler ve Yerel Depolama</h2>
+                        </div>
                         <p>
-                            Çerezler, tarayıcınızda saklanan küçük metin dosyalarıdır. Oxypace'de çerezleri şu amaçlarla kullanırız:
-                        </p>
-                        <ul style={{ listStyleType: 'disc', paddingLeft: '20px', color: 'var(--text-secondary)' }}>
-                            <li><strong>Zorunlu Çerezler:</strong> Siteye giriş yapabilmeniz ve güvenli gezinebilmeniz için gereklidir (Oturum tokenları).</li>
-                            <li><strong>Tercih Çerezleri:</strong> Dil, tema (Koyu/Açık mod) gibi tercihlerinizi hatırlar.</li>
-                            <li><strong>Analitik Çerezler:</strong> Site trafiğini analiz ederek performansı iyileştirmemize yardımcı olur.</li>
-                        </ul>
-                        <p style={{ marginTop: '10px', fontSize: '0.9rem', color: 'var(--text-tertiary)' }}>
-                            Tarayıcı ayarlarınızdan çerezleri istediğiniz zaman engelleyebilirsiniz, ancak bu durumda sitenin bazı özellikleri (giriş yapma gibi) çalışmayabilir.
+                            Oturum güvenliği, koyu/açık tema tercihi, performans modu, video oynatma ayarları ve hızlı
+                            sayfa yüklemesi için zorunlu çerezler ve tarayıcı/cihaz yerel depolaması (localStorage)
+                            kullanılır. Tarayıcı veya cihaz ayarlarınızdan depolama verilerini temizleyebilirsiniz;
+                            ancak zorunlu oturum verilerinin silinmesi hesabınızdan çıkış yapılmasına neden olur.
                         </p>
                     </section>
 
-                    <section style={{ marginBottom: '30px' }}>
-                        <h2 style={{ color: '#38bdf8', fontSize: '1.5rem', marginBottom: '15px' }}>5. Kullanıcı Haklarınız (KVKK & GDPR)</h2>
-                        <p>Kişisel verileriniz üzerinde aşağıdaki haklara sahipsiniz:</p>
-                        <ul style={{ listStyleType: 'disc', paddingLeft: '20px', color: 'var(--text-secondary)' }}>
-                            <li><strong>Erişim Hakkı:</strong> Hakkınızda tuttuğumuz verilerin bir kopyasını talep etme.</li>
-                            <li><strong>Düzeltme Hakkı:</strong> Yanlış veya eksik bilgilerin düzeltilmesini isteme.</li>
-                            <li><strong>Silme Hakkı (Unutulma Hakkı):</strong> Hesabınızı ve verilerinizi tamamen silmemizi talep etme.</li>
-                            <li><strong>İtiraz Hakkı:</strong> Verilerinizin işlenmesine itiraz etme.</li>
-                        </ul>
-                        <p style={{ marginTop: '10px' }}>Bu haklarınızı kullanmak için bizimle iletişime geçebilirsiniz.</p>
-                    </section>
-
-                    <section style={{ marginBottom: '30px' }}>
-                        <h2 style={{ color: '#38bdf8', fontSize: '1.5rem', marginBottom: '15px' }}>6. Veri Güvenliği</h2>
+                    <section className="legal-section">
+                        <div className="legal-section-header">
+                            <span className="legal-section-num">06</span>
+                            <h2>Veri Güvenliği, Saklama ve Haklarınız</h2>
+                        </div>
                         <p>
-                            Verilerinizi korumak için endüstri standardı güvenlik önlemleri alıyoruz (SSL şifreleme, güvenli sunucular, erişim kısıtlamaları).
-                            Ancak internet üzerinden yapılan hiçbir veri iletiminin %100 güvenli olduğunu garanti edemeyiz.
+                            Tüm veri iletişimi HTTPS/TLS şifrelemesi ile korunur; parolalar tek yönlü kriptografik
+                            özetleme ile saklanır ve yönetici yetkileri rol bazlı erişim kontrolüyle sınırlandırılır.
+                            6698 sayılı KVKK ve GDPR kapsamında şu haklara sahipsiniz:
                         </p>
+                        <ul className="legal-list">
+                            <li>Verilerinizin işlenip işlenmediğini öğrenme ve bilgi talep etme,</li>
+                            <li>Eksik veya hatalı profil/hesap bilgilerinin düzeltilmesini isteme,</li>
+                            <li>
+                                Hesabınızın ve ilişkili kişisel verilerinizin silinmesini (Ayarlar → Tehlikeli Alan
+                                veya e-posta yoluyla) talep etme,
+                            </li>
+                            <li>Veri işleme faaliyetlerine itiraz etme.</li>
+                        </ul>
                     </section>
 
-                    <section style={{ marginBottom: '30px' }}>
-                        <h2 style={{ color: '#38bdf8', fontSize: '1.5rem', marginBottom: '15px' }}>7. İletişim</h2>
+                    <section className="legal-section">
+                        <div className="legal-section-header">
+                            <span className="legal-section-num">07</span>
+                            <h2>İletişim</h2>
+                        </div>
                         <p>
-                            Bu Gizlilik Politikası hakkında sorularınız, talepleriniz veya endişeleriniz varsa, bizimle istediğiniz zaman iletişime geçebilirsiniz:
+                            Gizlilik politikamız, veri talepleriniz veya güvenlik bildirimleriniz için bizimle doğrudan
+                            iletişime geçebilirsiniz:
                         </p>
-                        <div style={{ background: 'rgba(56, 189, 248, 0.05)', padding: '20px', borderRadius: '12px', marginTop: '15px', borderLeft: '4px solid #38bdf8' }}>
-                            <p><strong>E-posta:</strong> <a href="mailto:support@oxypace.com" style={{ color: '#38bdf8', textDecoration: 'none' }}>support@oxypace.com</a></p>
+                        <div className="legal-contact-card">
+                            <div className="legal-contact-row">
+                                <Mail size={15} />
+                                <span>E-posta:</span>
+                                <a href="mailto:nqohlei@gmail.com" className="legal-contact-link">
+                                    nqohlei@gmail.com
+                                </a>
+                            </div>
                         </div>
                     </section>
 
-                    <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: '40px', textAlign: 'center' }}>
+                    <p className="legal-footer-note">
                         &copy; {new Date().getFullYear()} Oxypace. Tüm hakları saklıdır.
                     </p>
                 </div>

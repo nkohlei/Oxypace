@@ -4,7 +4,7 @@ import axios from 'axios';
 import {
     Eye, EyeOff, ShieldCheck, KeyRound, Lock, CheckCircle2, AlertTriangle,
     Hourglass, ChevronDown, Sliders, Type, MoveVertical, RotateCcw,
-    Sparkles, Film, Grid, Check, RefreshCw, Tv, Volume2, Shield, Zap, Info, Download
+    Sparkles, Film, Grid, Check, RefreshCw, Tv, Volume2, Shield, Zap, Info, Download, Video
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
@@ -867,7 +867,7 @@ const Settings = () => {
                     onClick={() => setActiveMenu('video')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'video' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'video' ? 'var(--bg-hover)' : 'transparent' }}
                 >
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 7a2 2 0 0 0-2.45-1.45L11 8 1 5a2 2 0 0 0-2 2v12a2 2 0 0 0 2.45 1.45L11 16l10 3a2 2 0 0 0 2-2V7z"></path></svg>
+                    <Video size={20} />
                     <span style={{ fontWeight: 500 }}>Video Ayarları</span>
                 </div>
 

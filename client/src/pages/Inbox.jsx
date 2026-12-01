@@ -1449,12 +1449,16 @@ const Inbox = () => {
                                     />
                                     <div className="chat-header-details">
                                         <span className="chat-header-name">
-                                            {selectedUser.profile?.displayName || selectedUser.username}
-                                            <UserBadges user={selectedUser} size={18} />
+                                            <span className="chat-header-name-text">
+                                                {selectedUser.profile?.displayName || selectedUser.username}
+                                            </span>
+                                            <span className="chat-header-badges">
+                                                <UserBadges user={selectedUser} size={18} />
+                                            </span>
                                         </span>
                                         {selectedUser.username && (
                                             <span className="chat-header-joined">
-                                                @{selectedUser.username}
+                                                <span className="chat-header-handle">@{selectedUser.username}</span>
                                                 {isCurrentChatMuted && (
                                                     <span className="chat-header-pill" title="Bildirimler sessiz">
                                                         <BellOff size={11} />
