@@ -431,7 +431,8 @@ app.post('/api/webhook/deploy', express.json(), (req, res) => {
     isDeploying = true;
     // Arka planda git fetch + reset ve pm2 reload çalıştır
     setTimeout(() => {
-        const deployCmd = 'mkdir -p /tmp/oxypace-dl-backup && cp -f public/downloads/oxypace.apk public/downloads/bundle.zip /tmp/oxypace-dl-backup/ 2>/dev/null || true && OLD_HEAD=$(git rev-parse HEAD) && git fetch --depth=1 origin main && git reset --hard origin/main && mkdir -p public/downloads && cp -f /tmp/oxypace-dl-backup/* public/downloads/ 2>/dev/null || true && rm -rf /tmp/oxypace-dl-backup && git gc --prune=now --quiet && if ! git diff --quiet $OLD_HEAD HEAD -- package.json; then NODE_OPTIONS="--max-old-space-size=256" npm install --omit=dev --no-audit --no-fund; fi && (pm2 reload oxypace-backend || pm2 restart all)';
+        // public/downloads/* is gitignored and uploaded atomically (tmp -> mv); never cp it during webhook deploys
+        const deployCmd = 'OLD_HEAD=$(git rev-parse HEAD) && git fetch --depth=1 origin main && git reset --hard origin/main && mkdir -p public/downloads && git gc --prune=now --quiet && if ! git diff --quiet $OLD_HEAD HEAD -- package.json; then NODE_OPTIONS="--max-old-space-size=256" npm install --omit=dev --no-audit --no-fund; fi && (pm2 reload oxypace-backend || pm2 restart all)';
         exec(deployCmd, { cwd: '/home/ubuntu/app', env: process.env }, (err, stdout, stderr) => {
             isDeploying = false;
             if (err) {
@@ -544,6 +545,7 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 
 // App version check endpoint (public) - used by clients on startup/resume for APK & OTA checks
 app.get('/api/app/version', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
     const otaChecksum = getOtaBundleChecksum();
     res.json({
         ...APP_VERSION_CONFIG,
@@ -553,9 +555,11 @@ app.get('/api/app/version', (req, res) => {
 
 // Capgo CapacitorUpdater native & HeadlessUpdateWorker check endpoint
 app.post('/api/app/ota-check', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
     const body = req.body || {};
     const clientVerCode = parseInt(body.version_code, 10) || 0;
     const clientBundleName = String(body.version_name || 'builtin').trim();
+    const clientVersionBuild = String(body.version_build || '').trim();
     const latestOta = String(APP_VERSION_CONFIG.otaVersion || '').trim();
     const builtinOta = String(APP_VERSION_CONFIG.builtinOtaVersion || '').trim();
     const minNativeCode = Number(APP_VERSION_CONFIG.otaMinNativeVersionCode || APP_VERSION_CONFIG.versionCode || 0);
@@ -565,7 +569,7 @@ app.post('/api/app/ota-check', (req, res) => {
         return res.json({ kind: 'up_to_date', message: 'Native update required before OTA' });
     }
 
-    if (clientBundleName === latestOta) {
+    if (clientBundleName === latestOta || clientVersionBuild === latestOta) {
         return res.json({ kind: 'up_to_date', message: 'Already on latest OTA bundle' });
     }
 
