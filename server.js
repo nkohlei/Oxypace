@@ -42,6 +42,7 @@ import ogRoutes from './routes/og.js';
 import hlsProxyRoutes from './routes/hlsProxy.js';
 import { initFirebase } from './utils/firebase.js';
 import { seedTanitimPortalOnBoot } from './services/tanitimService.js';
+import { broadcastOtaUpdateIfNeeded } from './services/otaNotifyService.js';
 import logActivity from './utils/auditLogger.js';
 
 // Initialize Firebase Admin SDK for FCM push notifications
@@ -989,6 +990,13 @@ httpServer.listen(PORT, async () => {
                 await seedTanitimPortalOnBoot();
             } catch (seedErr) {
                 console.error('⚠️ seedTanitimPortalOnBoot error:', seedErr.message);
+            }
+            if (process.env.NODE_ENV === 'production' || process.env.AUTO_OTA_NOTIFY === 'true') {
+                try {
+                    await broadcastOtaUpdateIfNeeded({ source: 'auto-boot' });
+                } catch (otaErr) {
+                    console.error('⚠️ broadcastOtaUpdateIfNeeded error:', otaErr.message);
+                }
             }
             startBotLoop(io, () => isPrimaryLeader);
 
