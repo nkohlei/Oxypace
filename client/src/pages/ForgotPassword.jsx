@@ -1,7 +1,31 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { MailCheck } from 'lucide-react';
 import axios from 'axios';
 import './Auth.css';
+
+const localizeForgotMessage = (raw) => {
+    if (!raw || typeof raw !== 'string') {
+        return 'Bu e-posta adresine kayıtlı bir hesap varsa şifre sıfırlama kodu gönderildi.';
+    }
+    const lower = raw.toLowerCase();
+    if (lower.includes('reset code has been sent') || lower.includes('if an account exists')) {
+        return 'Bu e-posta adresine kayıtlı bir hesap varsa şifre sıfırlama kodu gönderildi.';
+    }
+    if (lower.includes('error sending email')) {
+        return 'E-posta gönderilirken bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.';
+    }
+    if (lower.includes('server error')) {
+        return 'Sunucu hatası oluştu. Lütfen tekrar deneyin.';
+    }
+    if (lower.includes('valid email') || lower.includes('invalid email')) {
+        return 'Lütfen geçerli bir e-posta adresi girin.';
+    }
+    if (lower.includes('too many')) {
+        return 'Çok fazla şifre sıfırlama isteği gönderdiniz. Lütfen 1 saat sonra tekrar deneyin.';
+    }
+    return raw;
+};
 
 const ForgotPassword = () => {
     const [email, setEmail] = useState('');
@@ -16,10 +40,11 @@ const ForgotPassword = () => {
         setLoading(true);
 
         try {
-            const response = await axios.post('/api/auth/forgot-password', { email });
-            setMessage(response.data.message);
+            const response = await axios.post('/api/auth/forgot-password', { email: email.trim() });
+            setMessage(localizeForgotMessage(response.data?.message));
         } catch (err) {
-            setError(err.response?.data?.message || 'Bir hata oluştu. Lütfen tekrar deneyin.');
+            const rawErr = err.response?.data?.errors?.[0]?.message || err.response?.data?.message;
+            setError(rawErr ? localizeForgotMessage(rawErr) : 'Bir hata oluştu. Lütfen tekrar deneyin.');
         } finally {
             setLoading(false);
         }
@@ -39,21 +64,51 @@ const ForgotPassword = () => {
         <div className="auth-container">
             <div className="auth-card fade-in">
                 <div className="auth-logo">
-                    <img src="/oxypace-text-logo1.webp" alt="oxypace" className="logo-text" width="200" height="46" decoding="async" />
+                    <img
+                        src="/oxypace-text-logo1.webp"
+                        alt="Oxypace"
+                        className="logo-text"
+                        width="156"
+                        height="36"
+                        decoding="async"
+                    />
                 </div>
 
                 <div className="auth-header">
-                    <h1>Şifrenizi mi Unuttunuz?</h1>
-                    <p>E-posta adresinizi girin, size bir sıfırlama kodu gönderelim.</p>
+                    <h1>{message ? 'Sıfırlama Kodu Gönderildi' : 'Şifrenizi mi Unuttunuz?'}</h1>
+                    <p>
+                        {message
+                            ? 'E-posta adresinize gönderilen 6 haneli kodla şifrenizi yenileyebilirsiniz.'
+                            : 'E-posta adresinizi girin, size bir sıfırlama kodu gönderelim.'}
+                    </p>
                 </div>
 
                 {message ? (
-                    <div className="success-message" style={{ textAlign: 'center' }}>
-                        <p>{message}</p>
-                        <br />
-                        <Link to="/reset-password" className="btn btn-primary">
-                            Kodu Girin
+                    <div className="auth-success-panel">
+                        <div className="auth-success-icon" aria-hidden="true">
+                            <MailCheck size={22} />
+                        </div>
+                        <div className="success-message">{message}</div>
+                        <p className="auth-success-hint">
+                            Gelen kutunuzu ve gereksiz (spam) klasörünü kontrol edin. Kod 15 dakika boyunca geçerlidir.
+                        </p>
+                        <Link
+                            to="/reset-password"
+                            state={{ email: email.trim() }}
+                            className="btn btn-primary"
+                        >
+                            Kodu Gir ve Şifreyi Sıfırla
                         </Link>
+                        <button
+                            type="button"
+                            className="auth-secondary-btn"
+                            onClick={() => {
+                                setMessage('');
+                                setError('');
+                            }}
+                        >
+                            Farklı E-posta ile Tekrar Dene
+                        </button>
                     </div>
                 ) : (
                     <form onSubmit={handleSubmit} className="auth-form">
@@ -63,6 +118,7 @@ const ForgotPassword = () => {
                                 type="email"
                                 id="email"
                                 placeholder="ornek@email.com"
+                                autoComplete="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 required

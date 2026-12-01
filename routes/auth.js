@@ -805,7 +805,7 @@ router.post('/forgot-password', passwordResetLimiter, passwordResetValidation, a
         if (!user) {
             // Security: Don't reveal if user exists
             return res.json({
-                message: 'If an account exists with this email, a reset code has been sent.',
+                message: 'Bu e-posta adresine kayıtlı bir hesap varsa şifre sıfırlama kodu gönderildi.',
             });
         }
 
@@ -821,17 +821,17 @@ router.post('/forgot-password', passwordResetLimiter, passwordResetValidation, a
         try {
             await sendPasswordResetEmail(user.email, user.username, resetCode);
             res.json({
-                message: 'If an account exists with this email, a reset code has been sent.',
+                message: 'Bu e-posta adresine kayıtlı bir hesap varsa şifre sıfırlama kodu gönderildi.',
             });
         } catch (emailError) {
             user.resetPasswordToken = undefined;
             user.resetPasswordExpires = undefined;
             await user.save();
-            return res.status(500).json({ message: 'Error sending email' });
+            return res.status(500).json({ message: 'E-posta gönderilirken bir hata oluştu. Lütfen tekrar deneyin.' });
         }
     } catch (error) {
         console.error('Forgot password error:', error);
-        res.status(500).json({ message: 'Server error' });
+        res.status(500).json({ message: 'Sunucu hatası oluştu. Lütfen tekrar deneyin.' });
     }
 });
 
@@ -843,11 +843,11 @@ router.post('/reset-password', newPasswordValidation, async (req, res) => {
         const { email, code, newPassword } = req.body;
 
         if (!email || !code || !newPassword) {
-            return res.status(400).json({ message: 'Please provide all fields' });
+            return res.status(400).json({ message: 'Lütfen tüm alanları eksiksiz doldurun.' });
         }
 
-        if (newPassword.length < 6) {
-            return res.status(400).json({ message: 'Password must be at least 6 characters' });
+        if (newPassword.length < 8) {
+            return res.status(400).json({ message: 'Şifre en az 8 karakter olmalıdır.' });
         }
 
         const user = await User.findOne({
@@ -857,7 +857,7 @@ router.post('/reset-password', newPasswordValidation, async (req, res) => {
         });
 
         if (!user) {
-            return res.status(400).json({ message: 'Invalid or expired reset code' });
+            return res.status(400).json({ message: 'Sıfırlama kodu geçersiz veya süresi dolmuş.' });
         }
 
         // Set new password
@@ -877,10 +877,10 @@ router.post('/reset-password', newPasswordValidation, async (req, res) => {
             details: { email: user.email }
         });
 
-        res.json({ message: 'Password has been reset successfully' });
+        res.json({ message: 'Şifreniz başarıyla sıfırlandı.' });
     } catch (error) {
         console.error('Reset password error:', error);
-        res.status(500).json({ message: 'Server error' });
+        res.status(500).json({ message: 'Sunucu hatası oluştu. Lütfen tekrar deneyin.' });
     }
 });
 
