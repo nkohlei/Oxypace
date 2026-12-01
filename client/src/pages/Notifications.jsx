@@ -186,7 +186,10 @@ const Notifications = () => {
     };
 
     const handleOpenSystemNotification = async (notif) => {
-        setSelectedSystemNotif(notif);
+        const directLink = typeof notif?.link === 'string' && notif.link.startsWith('/') ? notif.link : null;
+        if (!directLink) {
+            setSelectedSystemNotif(notif);
+        }
         if (!notif.read && !isGhost) {
             try {
                 await axios.put(`/api/notifications/${notif._id}/read`);
@@ -200,6 +203,9 @@ const Notifications = () => {
             } catch (err) {
                 console.error('Failed to mark notification as read:', err);
             }
+        }
+        if (directLink) {
+            navigate(directLink);
         }
     };
 

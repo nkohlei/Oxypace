@@ -3295,25 +3295,22 @@ router.get('/app-versions', protect, requirePermission('canManageUsers'), async 
 });
 
 // @route   POST /api/admin/ota/broadcast
-// @desc    Trigger silent background OTA check across compatible Android devices via FCM + Socket
+// @desc    Notify all active users (in-app + FCM push) about the latest OTA update, linking directly to Settings -> Sürüm Bilgisi
 // @access  Private/Admin
 router.post('/ota/broadcast', protect, requirePermission('canManageUsers'), async (req, res) => {
     try {
-        const minNativeCode = Number(APP_VERSION_CONFIG.otaMinNativeVersionCode || APP_VERSION_CONFIG.versionCode || 262);
         const targetOtaVersion = String(APP_VERSION_CONFIG.otaVersion || '');
+        const notifContent = `Yeni Oxypace güncellemesi (${targetOtaVersion}) yayınlandı. İndirmek için dokunun.`;
+        const notifLink = '/settings?section=version';
 
-        const eligibleUsers = await User.find({
+        const activeUsers = await User.find({
             isDeleted: { $ne: true },
-            appPlatform: 'android',
-            versionCode: { $gte: minNativeCode },
-            $or: [
-                { fcmTokens: { $exists: true, $ne: [] } },
-                { fcmToken: { $exists: true, $nin: ['', null] } },
-            ],
-        }).select('fcmTokens fcmToken').lean();
+        }).select('_id fcmTokens fcmToken').lean();
 
         const tokenSet = new Set();
-        for (const u of eligibleUsers) {
+        const userIds = [];
+        for (const u of activeUsers) {
+            userIds.push(u._id);
             if (Array.isArray(u.fcmTokens)) {
                 for (const t of u.fcmTokens) {
                     if (t && typeof t === 'string' && t.trim()) tokenSet.add(t.trim());
@@ -3324,15 +3321,47 @@ router.post('/ota/broadcast', protect, requirePermission('canManageUsers'), asyn
             }
         }
 
+        // Deduplicate in-app notifications for this exact OTA version
+        const existingNotifs = await Notification.find({
+            type: 'system',
+            link: notifLink,
+            content: notifContent,
+        }).select('recipient').lean();
+        const alreadyNotified = new Set(existingNotifs.map((n) => String(n.recipient)));
+
+        const docsToInsert = userIds
+            .filter((id) => !alreadyNotified.has(String(id)))
+            .map((id) => ({
+                recipient: id,
+                type: 'system',
+                content: notifContent,
+                link: notifLink,
+                read: false,
+            }));
+
+        if (docsToInsert.length > 0) {
+            await Notification.insertMany(docsToInsert, { ordered: false }).catch(() => {});
+        }
+
         const allTokens = Array.from(tokenSet);
         let successCount = 0;
         let failureCount = 0;
 
         if (allTokens.length > 0) {
-            const { sendSilentOtaPush } = await import('../services/pushService.js');
+            const { sendPushNotification } = await import('../services/pushService.js');
             for (let i = 0; i < allTokens.length; i += 500) {
                 const batch = allTokens.slice(i, i + 500);
-                const resp = await sendSilentOtaPush(batch, targetOtaVersion);
+                const resp = await sendPushNotification(batch, {
+                    title: 'Yeni Oxypace Güncellemesi',
+                    body: `Oxypace ${targetOtaVersion} hazır! İndirmek için dokunun.`,
+                    data: {
+                        type: 'app_update',
+                        targetUserId: 'all',
+                        url: notifLink,
+                        route: notifLink,
+                        otaVersion: targetOtaVersion,
+                    },
+                });
                 successCount += resp?.successCount || 0;
                 failureCount += resp?.failureCount || 0;
             }
@@ -3340,20 +3369,21 @@ router.post('/ota/broadcast', protect, requirePermission('canManageUsers'), asyn
 
         const io = req.app.get('io');
         if (io) {
-            io.emit('ota_update_available', { otaVersion: targetOtaVersion });
+            io.emit('ota_update_available', { otaVersion: targetOtaVersion, url: notifLink });
         }
 
         res.json({
             success: true,
             otaVersion: targetOtaVersion,
+            inAppSent: docsToInsert.length,
             targetDevices: allTokens.length,
             successCount,
             failureCount,
-            message: `${allTokens.length} Android cihaza arka plan OTA güncelleme sinyali gönderildi (${successCount} başarılı).`,
+            message: `${docsToInsert.length} kullanıcıya uygulama içi, ${allTokens.length} cihaza push güncelleme bildirimi gönderildi (${successCount} başarılı).`,
         });
     } catch (err) {
         console.error('ota broadcast error:', err);
-        res.status(500).json({ message: 'Arka plan OTA yayını gönderilemedi.' });
+        res.status(500).json({ message: 'Güncelleme bildirimi gönderilemedi.' });
     }
 });
 

@@ -2886,4 +2886,140 @@ input:checked + .slider::before {
 .version-status-note {
     font-size: 12px;
     color: var(--text-secondary);
+}
+
+.version-download-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.version-progress-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.version-progress-ring {
+    transform: rotate(-90deg);
+    flex-shrink: 0;
+}
+
+.version-progress-ring.indeterminate {
+    animation: versionRingSpin 1s linear infinite;
+}
+
+@keyframes versionRingSpin {
+    from { transform: rotate(-90deg); }
+    to { transform: rotate(270deg); }
+}
+
+.version-progress-track {
+    stroke: var(--border-subtle);
+}
+
+.version-progress-fill {
+    stroke: var(--text-primary);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.22s ease-out;
+}
+
+.version-progress-pct {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    min-width: 34px;
+}
+
+/* Minimal Monochrome OTA Restart Modal */
+.version-restart-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 99999;
+}
+
+.version-restart-modal {
+    width: 100%;
+    max-width: 320px;
+    background: var(--bg-secondary, #12141a);
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+    border-radius: 16px;
+    padding: 22px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.version-restart-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+    color: var(--text-primary, #ffffff);
+}
+
+.version-restart-title {
+    margin: 2px 0 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary, #ffffff);
+}
+
+.version-restart-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-secondary, rgba(255, 255, 255, 0.68));
+}
+
+.version-restart-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.version-restart-primary {
+    width: 100%;
+    padding: 11px 16px;
+    border-radius: 10px;
+    border: none;
+    background: var(--text-primary, #ffffff);
+    color: var(--bg-primary, #050505);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.version-restart-secondary {
+    width: 100%;
+    padding: 9px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.16));
+    background: transparent;
+    color: var(--text-secondary, rgba(255, 255, 255, 0.78));
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.version-restart-primary:disabled,
+.version-restart-secondary:disabled {
+    opacity: 0.55;
+    cursor: wait;
 }

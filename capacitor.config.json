@@ -20,9 +20,10 @@
       "splashImmersive": true
     },
     "CapacitorUpdater": {
-      "autoUpdate": "atBackground",
+      "autoUpdate": "off",
       "updateUrl": "https://api.oxypace.com.tr/api/app/ota-check",
       "statsUrl": "",
+      "responseTimeout": 120,
       "resetWhenUpdate": true
     }
   }

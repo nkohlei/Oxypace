@@ -7,12 +7,32 @@ import axios from 'axios';
 // @capgo/capacitor-updater (which remains in root package.json for Android).
 const CapacitorUpdater = registerPlugin('CapacitorUpdater');
 
-export const CURRENT_OTA_VERSION = '2.6.7-ota.3';
+export const CURRENT_OTA_VERSION = '2.6.7-ota.4';
 
 let otaInitialized = false;
-let otaCheckInFlight = false;
-let lastOtaCheckAt = 0;
-const OTA_THROTTLE_MS = 60 * 1000;
+let otaDownloadInFlight = false;
+
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function localizeOtaError(raw) {
+    const msg = String(raw || '').toLowerCase();
+    if (!msg) return 'Güncelleme indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+    if (msg.includes('checksum')) {
+        return 'İndirilen paket doğrulanamadı. Lütfen tekrar deneyin.';
+    }
+    if (msg.includes('timeout') || msg.includes('timed out') || msg.includes('econnreset')) {
+        return 'Bağlantı zaman aşımına uğradı. Daha stabil bir ağda tekrar deneyin.';
+    }
+    if (msg.includes('failed to download') || msg.includes('network') || msg.includes('unable to resolve host')) {
+        return 'Güncelleme paketi indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
+    }
+    if (msg.includes('space') || msg.includes('enospc')) {
+        return 'Cihazda yeterli depolama alanı yok.';
+    }
+    return 'Güncelleme sırasında bir sorun oluştu. Lütfen tekrar deneyin.';
+}
 
 async function getActiveBundleInfo() {
     if (!Capacitor.isNativePlatform()) {
@@ -153,14 +173,6 @@ function showOtaUpdatedToast(versionText) {
     } catch (_) {}
 }
 
-function isVoiceCallActive() {
-    try {
-        if (typeof window !== 'undefined' && (window.__oxypaceVoiceActive || window.__isOxypaceVoiceActive)) return true;
-        if (typeof document !== 'undefined' && document.querySelector('.vc-container')) return true;
-    } catch (_) {}
-    return false;
-}
-
 async function reportOtaVersionToServer(otaVersion) {
     try {
         const authToken = localStorage.getItem('token');
@@ -179,26 +191,80 @@ async function reportOtaVersionToServer(otaVersion) {
     } catch (_) {}
 }
 
-let otaPushListenerRegistered = false;
+async function cleanupFailedBundlesForVersion(targetVersion) {
+    try {
+        const listRes = await CapacitorUpdater.list().catch(() => null);
+        const bundles = Array.isArray(listRes?.bundles) ? listRes.bundles : [];
+        for (const b of bundles) {
+            if (
+                b?.id &&
+                b.id !== 'builtin' &&
+                (b.status === 'error' || (String(b?.version || '') === String(targetVersion) && b.status !== 'success' && b.status !== 'pending' && b.status !== 'downloading'))
+            ) {
+                await CapacitorUpdater.delete({ id: b.id }).catch(() => {});
+            }
+        }
+    } catch (_) {}
+}
 
-export async function checkAndApplyOtaUpdate(force = false) {
+async function waitForInFlightNativeDownload(targetVersion, onProgress) {
+    const deadline = Date.now() + 180_000;
+    while (Date.now() < deadline) {
+        await sleep(1200);
+        const listRes = await CapacitorUpdater.list().catch(() => null);
+        const bundles = Array.isArray(listRes?.bundles) ? listRes.bundles : [];
+        const matched = bundles.find((b) => String(b?.version || '') === String(targetVersion));
+        if (!matched) return null;
+        if (matched.status === 'success' || matched.status === 'pending') {
+            if (onProgress) onProgress(100);
+            return matched;
+        }
+        if (matched.status === 'error') {
+            await CapacitorUpdater.delete({ id: matched.id }).catch(() => {});
+            return null;
+        }
+    }
+    return null;
+}
+
+/**
+ * Interactive OTA download with live percentage callbacks, automatic retry,
+ * stale-bundle cleanup, and non-disruptive completion (returns ready bundle
+ * so the UI can display a minimal restart confirmation modal).
+ */
+export async function downloadOtaUpdate({ onProgress } = {}) {
     if (!Capacitor.isNativePlatform()) {
-        return { status: 'skipped', message: 'Web platformu' };
+        return { status: 'skipped', message: 'Yalnızca Android uygulamasında desteklenir.' };
     }
-    if (otaCheckInFlight) {
-        return { status: 'downloading', message: 'Kontrol devam ediyor...' };
-    }
-    const now = Date.now();
-    if (!force && now - lastOtaCheckAt < OTA_THROTTLE_MS) {
-        return { status: 'skipped', message: 'Yakın zamanda kontrol edildi' };
+    if (otaDownloadInFlight) {
+        return { status: 'downloading', message: 'İndirme zaten devam ediyor...' };
     }
 
-    otaCheckInFlight = true;
-    lastOtaCheckAt = now;
+    otaDownloadInFlight = true;
+    let progressHandle = null;
+
+    const emitProgress = (val) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+        if (typeof onProgress === 'function') {
+            try {
+                onProgress(clamped);
+            } catch (_) {}
+        }
+    };
 
     try {
+        emitProgress(0);
+
+        try {
+            progressHandle = await CapacitorUpdater.addListener('download', (evt) => {
+                if (evt && typeof evt.percent === 'number') {
+                    emitProgress(evt.percent);
+                }
+            });
+        } catch (_) {}
+
         const [{ data }, appInfo, currentOtaVer, listRes] = await Promise.all([
-            axios.get('/api/app/version', { timeout: 10000 }),
+            axios.get('/api/app/version', { timeout: 12000 }),
             CapacitorApp.getInfo().catch(() => null),
             getActiveOtaVersion(),
             CapacitorUpdater.list().catch(() => null),
@@ -213,66 +279,127 @@ export async function checkAndApplyOtaUpdate(force = false) {
         const minSupportedNative = Number(data.minSupportedVersionCode || 0);
 
         if (nativeVerCode < minNativeCode || nativeVerCode < minSupportedNative) {
-            return { status: 'skipped', message: 'APK güncellemesi gerekli' };
+            return { status: 'apk_required', message: 'Bu güncelleme için yeni APK sürümü gerekiyor.' };
         }
 
-        if (String(data.otaVersion) === String(currentOtaVer)) {
+        const targetVersion = String(data.otaVersion);
+        if (targetVersion === String(currentOtaVer)) {
             return { status: 'up_to_date', version: currentOtaVer };
         }
 
         const existingBundles = Array.isArray(listRes?.bundles) ? listRes.bundles : [];
-        const matchedBundle = existingBundles.find((b) => String(b?.version || '') === String(data.otaVersion));
-
-        if (matchedBundle?.status === 'downloading') {
-            console.log(`[OTA] Native background download already in progress for ${data.otaVersion}`);
-            return { status: 'downloading', version: String(data.otaVersion) };
-        }
+        const matchedBundle = existingBundles.find((b) => String(b?.version || '') === targetVersion);
 
         let targetBundle = null;
         if (matchedBundle && (matchedBundle.status === 'success' || matchedBundle.status === 'pending')) {
-            console.log(`[OTA] Using already-downloaded background bundle ${data.otaVersion}`);
+            emitProgress(100);
             targetBundle = matchedBundle;
-        } else {
-            if (!data.otaChecksum) {
-                console.warn('[OTA] Skipping download: server did not return otaChecksum');
-                return { status: 'error', message: 'Checksum eksik' };
-            }
-            console.log(`[OTA] Downloading live bundle ${data.otaVersion} from ${data.otaBundleUrl}...`);
-            targetBundle = await CapacitorUpdater.download({
-                url: data.otaBundleUrl,
-                version: String(data.otaVersion),
-                checksum: String(data.otaChecksum),
-            });
+        } else if (matchedBundle && matchedBundle.status === 'downloading') {
+            targetBundle = await waitForInFlightNativeDownload(targetVersion, emitProgress);
         }
 
-        if (targetBundle?.id) {
-            localStorage.setItem('oxypace_ota_version', String(data.otaVersion));
-            await reportOtaVersionToServer(data.otaVersion);
-            if (isVoiceCallActive()) {
-                localStorage.setItem('oxypace_pending_ota_toast', String(data.otaVersion));
-                await CapacitorUpdater.next(targetBundle);
-                console.log(`[OTA] Queued bundle ${data.otaVersion} for next restart (active call protected).`);
-                return { status: 'queued', version: String(data.otaVersion) };
-            } else {
-                localStorage.setItem('oxypace_pending_ota_toast', String(data.otaVersion));
-                await CapacitorUpdater.set(targetBundle);
-                console.log(`[OTA] Applied live bundle ${data.otaVersion} cleanly.`);
-                return { status: 'applied', version: String(data.otaVersion) };
+        if (!targetBundle) {
+            if (!data.otaChecksum) {
+                return { status: 'error', message: 'Güncelleme doğrulama bilgisi alınamadı. Lütfen tekrar deneyin.' };
+            }
+
+            let lastErr = null;
+            const maxAttempts = 3;
+
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                await cleanupFailedBundlesForVersion(targetVersion);
+                const sep = data.otaBundleUrl.includes('?') ? '&' : '?';
+                const downloadUrl = attempt === 1
+                    ? data.otaBundleUrl
+                    : `${data.otaBundleUrl}${sep}v=${encodeURIComponent(targetVersion)}&try=${attempt}`;
+
+                try {
+                    const downloaded = await CapacitorUpdater.download({
+                        url: downloadUrl,
+                        version: targetVersion,
+                        checksum: String(data.otaChecksum),
+                    });
+                    if (downloaded?.id && downloaded.status !== 'error') {
+                        targetBundle = downloaded;
+                        emitProgress(100);
+                        break;
+                    }
+                    lastErr = new Error('Download returned error status');
+                } catch (err) {
+                    lastErr = err;
+                    console.warn(`[OTA] Attempt ${attempt}/${maxAttempts} failed:`, err?.message || err);
+                    if (attempt < maxAttempts) {
+                        emitProgress(0);
+                        await sleep(1500 * attempt);
+                    }
+                }
+            }
+
+            if (!targetBundle) {
+                return { status: 'error', message: localizeOtaError(lastErr?.message || lastErr) };
             }
         }
-        return { status: 'up_to_date', version: currentOtaVer };
+
+        localStorage.setItem('oxypace_ota_version', targetVersion);
+        await reportOtaVersionToServer(targetVersion);
+
+        return {
+            status: 'ready',
+            bundle: targetBundle,
+            version: targetVersion,
+        };
     } catch (err) {
-        console.warn('[OTA] Live update check skipped/failed:', err?.message || err);
-        return { status: 'error', message: err?.message || 'Kontrol başarısız' };
+        console.warn('[OTA] Download error:', err?.message || err);
+        return { status: 'error', message: localizeOtaError(err?.message || err) };
     } finally {
-        otaCheckInFlight = false;
+        if (progressHandle && typeof progressHandle.remove === 'function') {
+            try {
+                await progressHandle.remove();
+            } catch (_) {}
+        }
+        otaDownloadInFlight = false;
     }
 }
 
+export async function applyReadyOtaBundle(bundle, version) {
+    if (!Capacitor.isNativePlatform() || !bundle?.id) return false;
+    try {
+        if (version) {
+            localStorage.setItem('oxypace_pending_ota_toast', String(version));
+            localStorage.setItem('oxypace_ota_version', String(version));
+        }
+        await CapacitorUpdater.set(bundle);
+        return true;
+    } catch (err) {
+        console.warn('[OTA] Failed to apply bundle:', err?.message || err);
+        return false;
+    }
+}
+
+export async function deferReadyOtaBundle(bundle, version) {
+    if (!Capacitor.isNativePlatform() || !bundle?.id) return false;
+    try {
+        if (version) {
+            localStorage.setItem('oxypace_pending_ota_toast', String(version));
+        }
+        await CapacitorUpdater.next(bundle);
+        return true;
+    } catch (err) {
+        console.warn('[OTA] Failed to queue bundle for next launch:', err?.message || err);
+        return false;
+    }
+}
+
+// Backwards-compatible alias
+export async function checkAndApplyOtaUpdate(force = false, options = {}) {
+    return downloadOtaUpdate(options);
+}
+
 /**
- * Self-hosted OTA live-update bootstrapper using @capgo/capacitor-updater.
- * Must call notifyAppReady() unconditionally on every native boot to confirm
- * bundle health and prevent automatic rollback.
+ * Self-hosted OTA bootstrapper using @capgo/capacitor-updater.
+ * Calls notifyAppReady() unconditionally on native boot to confirm bundle
+ * health and prevent rollback. Does NOT force-download or force-reload
+ * unexpectedly during active user sessions.
  */
 export async function initOtaUpdater() {
     if (!Capacitor.isNativePlatform() || otaInitialized) return;
@@ -284,7 +411,6 @@ export async function initOtaUpdater() {
         console.warn('[OTA] notifyAppReady error:', err?.message || err);
     }
 
-    // Report active/headless-installed OTA bundle version and notify user if freshly updated
     try {
         const bundleInfo = await getActiveBundleInfo();
         if (bundleInfo?.version) {
@@ -304,25 +430,5 @@ export async function initOtaUpdater() {
                 localStorage.setItem('oxypace_last_seen_ota', bundleInfo.version);
             }
         }
-    } catch (_) {}
-
-    if (!otaPushListenerRegistered && typeof window !== 'undefined') {
-        otaPushListenerRegistered = true;
-        window.addEventListener('oxypace:ota_push', () => {
-            checkAndApplyOtaUpdate(true);
-        });
-    }
-
-    // Slight delay lets native atBackground/headless updater settle without double-download race
-    setTimeout(() => {
-        checkAndApplyOtaUpdate(true);
-    }, 3500);
-
-    try {
-        CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-            if (isActive) {
-                checkAndApplyOtaUpdate(false);
-            }
-        });
     } catch (_) {}
 }

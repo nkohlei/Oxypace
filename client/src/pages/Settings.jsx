@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import {
     Eye, EyeOff, ShieldCheck, KeyRound, Lock, CheckCircle2, AlertTriangle,
@@ -13,7 +13,7 @@ import Badge from '../components/Badge';
 import UserBadges from '../components/UserBadges';
 import { getImageUrl } from '../utils/imageUtils';
 import { Capacitor } from '@capacitor/core';
-import { getVersionSummary, checkAndApplyOtaUpdate, checkOtaAvailability, CURRENT_OTA_VERSION } from '../utils/otaUpdater';
+import { getVersionSummary, downloadOtaUpdate, applyReadyOtaBundle, deferReadyOtaBundle, checkOtaAvailability, CURRENT_OTA_VERSION } from '../utils/otaUpdater';
 import { getPerformanceMode, applyPerformanceMode, detectLowEndDevice } from '../utils/performanceMode';
 import '../components/InfoPage.css';
 import './Settings.css';
@@ -22,9 +22,27 @@ const Settings = () => {
     const { logout, user, updateUser, loading: authLoading } = useAuth();
     const { socket } = useSocket();
     const navigate = useNavigate();
+    const location = useLocation();
 
     // Navigation State
-    const [activeMenu, setActiveMenu] = useState('main'); // main, account, notifications, privacy, verification
+    const [activeMenu, setActiveMenu] = useState(() => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const sec = params.get('section') || params.get('tab');
+            if (sec) return sec;
+        } catch (_) {}
+        return 'main';
+    }); // main, account, notifications, privacy, verification, version
+
+    useEffect(() => {
+        try {
+            const params = new URLSearchParams(location.search);
+            const sec = params.get('section') || params.get('tab') || location.state?.section || location.state?.menu;
+            if (sec && sec !== activeMenu) {
+                setActiveMenu(sec);
+            }
+        } catch (_) {}
+    }, [location.search, location.state]);
 
     // Settings State
     const [notifications, setNotifications] = useState({
@@ -76,7 +94,8 @@ const Settings = () => {
         downloadUrl: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
         changelog: '',
     });
-    const [otaCheckState, setOtaCheckState] = useState({ checking: false, label: '' });
+    const [otaCheckState, setOtaCheckState] = useState({ checking: false, percent: 0, label: '' });
+    const [otaReadyPrompt, setOtaReadyPrompt] = useState(null); // { bundle, version, applying: false }
     const contentScrollRef = useRef(null);
     const videoMutationSeqRef = useRef(0);
     const lastLocalVideoEditRef = useRef(0);
@@ -106,21 +125,49 @@ const Settings = () => {
 
     const handleDownloadOtaUpdate = async () => {
         if (otaCheckState.checking) return;
-        setOtaCheckState({ checking: true, label: 'İndiriliyor...' });
-        const res = await checkAndApplyOtaUpdate(true);
+        setOtaCheckState({ checking: true, percent: 0, label: 'Güncelleme indiriliyor...' });
+        const res = await downloadOtaUpdate({
+            onProgress: (pct) => {
+                setOtaCheckState((prev) => ({
+                    ...prev,
+                    checking: true,
+                    percent: pct,
+                    label: pct >= 90 ? 'Paket hazırlanıyor...' : 'Güncelleme indiriliyor...',
+                }));
+            },
+        });
         if (res?.status === 'up_to_date') {
-            setOtaCheckState({ checking: false, label: 'Uygulama güncel.' });
+            setOtaCheckState({ checking: false, percent: 0, label: 'Uygulama güncel.' });
             setVersionInfo((prev) => ({ ...prev, hasOtaUpdate: false }));
+        } else if (res?.status === 'ready' && res?.bundle) {
+            setOtaCheckState({ checking: false, percent: 100, label: 'Güncelleme indirildi ve kuruluma hazır.' });
+            setOtaReadyPrompt({ bundle: res.bundle, version: res.version || versionInfo.latestOtaVersion, applying: false });
         } else if (res?.status === 'downloading') {
-            setOtaCheckState({ checking: false, label: 'İndirme devam ediyor...' });
-        } else if (res?.status === 'applied' || res?.status === 'queued') {
-            setOtaCheckState({ checking: false, label: 'Güncelleme uygulanıyor...' });
+            setOtaCheckState((prev) => ({ ...prev, checking: false, label: 'İndirme zaten devam ediyor...' }));
         } else {
-            setOtaCheckState({ checking: false, label: res?.message || 'Güncelleme başlatılamadı.' });
+            setOtaCheckState({ checking: false, percent: 0, label: res?.message || 'Güncelleme indirilemedi. Lütfen tekrar deneyin.' });
         }
         checkOtaAvailability().then((info) => {
             if (info) setVersionInfo((prev) => ({ ...prev, ...info }));
         }).catch(() => { });
+    };
+
+    const handleRestartForOta = async () => {
+        if (!otaReadyPrompt?.bundle || otaReadyPrompt.applying) return;
+        setOtaReadyPrompt((prev) => prev ? { ...prev, applying: true } : prev);
+        const ok = await applyReadyOtaBundle(otaReadyPrompt.bundle, otaReadyPrompt.version);
+        if (!ok) {
+            setOtaReadyPrompt(null);
+            setOtaCheckState({ checking: false, percent: 0, label: 'Yeniden başlatma tamamlanamadı. Uygulamayı kapatıp tekrar açın.' });
+        }
+    };
+
+    const handleDeferOtaRestart = async () => {
+        if (otaReadyPrompt?.bundle) {
+            await deferReadyOtaBundle(otaReadyPrompt.bundle, otaReadyPrompt.version);
+        }
+        setOtaReadyPrompt(null);
+        setOtaCheckState({ checking: false, percent: 100, label: 'Güncelleme hazır. Uygulamayı bir sonraki açışınızda etkinleşecek.' });
     };
 
     const handleLiveRoomQualityChange = (mode) => {
@@ -1964,18 +2011,86 @@ const Settings = () => {
                                     <p className="version-update-notes">{versionInfo.changelog}</p>
                                 )}
                             </div>
-                            <button
-                                type="button"
-                                className="version-download-btn"
-                                onClick={handleDownloadOtaUpdate}
-                                disabled={otaCheckState.checking}
-                            >
-                                <Download size={15} />
-                                <span>{otaCheckState.checking ? 'İndiriliyor...' : 'Güncellemeyi İndir ve Yükle'}</span>
-                            </button>
+                            <div className="version-download-row">
+                                <button
+                                    type="button"
+                                    className="version-download-btn"
+                                    onClick={handleDownloadOtaUpdate}
+                                    disabled={otaCheckState.checking}
+                                >
+                                    <Download size={15} />
+                                    <span>{otaCheckState.checking ? 'İndiriliyor...' : 'Güncellemeyi İndir ve Yükle'}</span>
+                                </button>
+                                {otaCheckState.checking && (
+                                    <div className="version-progress-indicator" aria-live="polite">
+                                        <svg
+                                            className={`version-progress-ring ${otaCheckState.percent === 0 ? 'indeterminate' : ''}`}
+                                            viewBox="0 0 36 36"
+                                            width="30"
+                                            height="30"
+                                        >
+                                            <circle
+                                                className="version-progress-track"
+                                                cx="18"
+                                                cy="18"
+                                                r="14"
+                                                fill="none"
+                                                strokeWidth="3"
+                                            />
+                                            <circle
+                                                className="version-progress-fill"
+                                                cx="18"
+                                                cy="18"
+                                                r="14"
+                                                fill="none"
+                                                strokeWidth="3"
+                                                strokeDasharray={2 * Math.PI * 14}
+                                                strokeDashoffset={
+                                                    2 * Math.PI * 14 * (1 - (otaCheckState.percent > 0 ? otaCheckState.percent : 18) / 100)
+                                                }
+                                            />
+                                        </svg>
+                                        <span className="version-progress-pct">%{otaCheckState.percent}</span>
+                                    </div>
+                                )}
+                            </div>
                             {otaCheckState.label && (
                                 <span className="version-status-note">{otaCheckState.label}</span>
                             )}
+                        </div>
+                    )}
+
+                    {otaReadyPrompt && (
+                        <div className="version-restart-backdrop" role="dialog" aria-modal="true" aria-labelledby="ota-ready-title">
+                            <div className="version-restart-modal">
+                                <div className="version-restart-icon" aria-hidden="true">
+                                    <RefreshCw size={20} />
+                                </div>
+                                <h4 id="ota-ready-title" className="version-restart-title">
+                                    Güncelleme Hazır
+                                </h4>
+                                <p className="version-restart-desc">
+                                    Oxypace <strong>{otaReadyPrompt.version}</strong> indirildi. Yeni sürümün etkinleşmesi için uygulamanın yeniden başlatılması gerekiyor.
+                                </p>
+                                <div className="version-restart-actions">
+                                    <button
+                                        type="button"
+                                        className="version-restart-primary"
+                                        onClick={handleRestartForOta}
+                                        disabled={otaReadyPrompt.applying}
+                                    >
+                                        {otaReadyPrompt.applying ? 'Yeniden Başlatılıyor...' : 'Şimdi Yeniden Başlat'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="version-restart-secondary"
+                                        onClick={handleDeferOtaRestart}
+                                        disabled={otaReadyPrompt.applying}
+                                    >
+                                        Daha Sonra
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     )}
 
