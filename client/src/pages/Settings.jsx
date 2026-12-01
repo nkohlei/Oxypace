@@ -15,6 +15,13 @@ import { getImageUrl } from '../utils/imageUtils';
 import { Capacitor } from '@capacitor/core';
 import { getVersionSummary, downloadOtaUpdate, applyReadyOtaBundle, deferReadyOtaBundle, checkOtaAvailability, CURRENT_OTA_VERSION } from '../utils/otaUpdater';
 import { getPerformanceMode, applyPerformanceMode, detectLowEndDevice } from '../utils/performanceMode';
+import {
+    UI_SCALE_OPTIONS,
+    FONT_SCALE_OPTIONS,
+    getDisplayScaleSettings,
+    applyDisplayScale,
+    resetDisplayScale,
+} from '../utils/displayScale';
 import '../components/InfoPage.css';
 import './Settings.css';
 
@@ -81,6 +88,24 @@ const Settings = () => {
         setPerfMode(res.mode);
         setPerfModeApplied(res.isLite);
     };
+
+    // UI Scale & Text Size State
+    const [displayScale, setDisplayScale] = useState(() => getDisplayScaleSettings());
+
+    const handleUiScaleChange = (nextUiScale) => {
+        const applied = applyDisplayScale({ uiScale: nextUiScale });
+        setDisplayScale(applied);
+    };
+
+    const handleFontScaleChange = (nextFontScale) => {
+        const applied = applyDisplayScale({ fontScale: nextFontScale });
+        setDisplayScale(applied);
+    };
+
+    const handleResetDisplayScale = () => {
+        const applied = resetDisplayScale();
+        setDisplayScale(applied);
+    };
     const [versionInfo, setVersionInfo] = useState({
         platform: Capacitor.isNativePlatform() ? 'android' : 'web',
         appVersion: '2.6.7',
@@ -96,6 +121,68 @@ const Settings = () => {
     });
     const [otaCheckState, setOtaCheckState] = useState({ checking: false, percent: 0, label: '' });
     const [otaReadyPrompt, setOtaReadyPrompt] = useState(null); // { bundle, version, applying: false }
+    const otaTargetPctRef = useRef(0);
+    const otaDisplayPctRef = useRef(0);
+    const otaRafRef = useRef(null);
+    const otaLastStepAtRef = useRef(0);
+
+    const stopOtaProgressAnimator = () => {
+        if (otaRafRef.current) {
+            cancelAnimationFrame(otaRafRef.current);
+            otaRafRef.current = null;
+        }
+    };
+
+    const startOtaProgressAnimator = () => {
+        stopOtaProgressAnimator();
+        otaTargetPctRef.current = 1;
+        otaDisplayPctRef.current = 1;
+        otaLastStepAtRef.current = performance.now();
+
+        const tick = (now) => {
+            const current = otaDisplayPctRef.current;
+            const target = otaTargetPctRef.current;
+            const elapsed = now - otaLastStepAtRef.current;
+
+            if (current < target) {
+                // Smooth 1% increments at high FPS (~28ms per 1% step, faster when catching up to 100%)
+                const stepInterval = target >= 100 ? 14 : (target - current > 12 ? 22 : 34);
+                if (elapsed >= stepInterval) {
+                    const next = Math.min(target, current + 1);
+                    otaDisplayPctRef.current = next;
+                    otaLastStepAtRef.current = now;
+                    setOtaCheckState((prev) => ({
+                        ...prev,
+                        percent: next,
+                        label: next >= 90 ? 'Paket hazırlanıyor...' : 'Güncelleme indiriliyor...',
+                    }));
+                }
+            } else if (current < 94 && elapsed >= 480) {
+                // Gentle monotonic 1% trickle between coarse native 10% WorkManager events
+                const next = current + 1;
+                otaDisplayPctRef.current = next;
+                otaTargetPctRef.current = next;
+                otaLastStepAtRef.current = now;
+                setOtaCheckState((prev) => ({
+                    ...prev,
+                    percent: next,
+                    label: next >= 90 ? 'Paket hazırlanıyor...' : 'Güncelleme indiriliyor...',
+                }));
+            }
+
+            if (otaDisplayPctRef.current < 100 || otaTargetPctRef.current < 100) {
+                otaRafRef.current = requestAnimationFrame(tick);
+            } else {
+                otaRafRef.current = null;
+            }
+        };
+
+        otaRafRef.current = requestAnimationFrame(tick);
+    };
+
+    useEffect(() => {
+        return () => stopOtaProgressAnimator();
+    }, []);
     const contentScrollRef = useRef(null);
     const videoMutationSeqRef = useRef(0);
     const lastLocalVideoEditRef = useRef(0);
@@ -125,26 +212,35 @@ const Settings = () => {
 
     const handleDownloadOtaUpdate = async () => {
         if (otaCheckState.checking) return;
-        setOtaCheckState({ checking: true, percent: 0, label: 'Güncelleme indiriliyor...' });
+        setOtaCheckState({ checking: true, percent: 1, label: 'Güncelleme indiriliyor...' });
+        startOtaProgressAnimator();
         const res = await downloadOtaUpdate({
             onProgress: (pct) => {
-                setOtaCheckState((prev) => ({
-                    ...prev,
-                    checking: true,
-                    percent: pct,
-                    label: pct >= 90 ? 'Paket hazırlanıyor...' : 'Güncelleme indiriliyor...',
-                }));
+                // Strictly monotonic target — never allow backward jump
+                if (pct > otaTargetPctRef.current) {
+                    otaTargetPctRef.current = Math.min(98, pct);
+                }
             },
         });
         if (res?.status === 'up_to_date') {
+            stopOtaProgressAnimator();
             setOtaCheckState({ checking: false, percent: 0, label: 'Uygulama güncel.' });
             setVersionInfo((prev) => ({ ...prev, hasOtaUpdate: false }));
         } else if (res?.status === 'ready' && res?.bundle) {
+            // Smoothly finish stepping up to 100% before popping the minimal restart modal
+            otaTargetPctRef.current = 100;
+            const remaining = Math.max(0, 100 - otaDisplayPctRef.current);
+            const finishDelay = Math.min(550, remaining * 16 + 80);
+            await new Promise((r) => setTimeout(r, finishDelay));
+            stopOtaProgressAnimator();
+            otaDisplayPctRef.current = 100;
             setOtaCheckState({ checking: false, percent: 100, label: 'Güncelleme indirildi ve kuruluma hazır.' });
             setOtaReadyPrompt({ bundle: res.bundle, version: res.version || versionInfo.latestOtaVersion, applying: false });
         } else if (res?.status === 'downloading') {
+            stopOtaProgressAnimator();
             setOtaCheckState((prev) => ({ ...prev, checking: false, label: 'İndirme zaten devam ediyor...' }));
         } else {
+            stopOtaProgressAnimator();
             setOtaCheckState({ checking: false, percent: 0, label: res?.message || 'Güncelleme indirilemedi. Lütfen tekrar deneyin.' });
         }
         checkOtaAvailability().then((info) => {
@@ -403,14 +499,27 @@ const Settings = () => {
 
     // Extract query params to open specific section
     useLayoutEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        const section = params.get('section');
-        if (section && ['account', 'verification', 'devices', 'privacy', 'notifications'].includes(section)) {
+        const params = new URLSearchParams(location.search);
+        const section = params.get('section') || params.get('tab');
+        const validSections = [
+            'account',
+            'verification',
+            'devices',
+            'privacy',
+            'notifications',
+            'video',
+            'live_rooms',
+            'performance',
+            'display',
+            'version',
+            'danger',
+        ];
+        if (section && validSections.includes(section)) {
             setActiveMenu(section);
-        } else {
+        } else if (!location.state?.section && !location.state?.menu) {
             setActiveMenu('main');
         }
-    }, [window.location.search]);
+    }, [location.search, location.state]);
 
     useEffect(() => {
         fetchSettings();
@@ -881,6 +990,15 @@ const Settings = () => {
                 </div>
 
                 <div
+                    className={`channel-item ${activeMenu === 'display' ? 'active' : ''}`}
+                    onClick={() => setActiveMenu('display')}
+                    style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'display' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'display' ? 'var(--bg-hover)' : 'transparent' }}
+                >
+                    <Type size={20} />
+                    <span style={{ fontWeight: 500 }}>Görünüm ve Boyut</span>
+                </div>
+
+                <div
                     className={`channel-item ${activeMenu === 'performance' ? 'active' : ''}`}
                     onClick={() => setActiveMenu('performance')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'performance' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'performance' ? 'var(--bg-hover)' : 'transparent' }}
@@ -988,6 +1106,10 @@ const Settings = () => {
             case 'live_rooms':
                 title = "Canlı Oda Ayarları";
                 content = renderLiveRoomsMenu();
+                break;
+            case 'display':
+                title = "Görünüm ve Boyut";
+                content = renderDisplayMenu();
                 break;
             case 'performance':
                 title = "Performans ve Akıcılık";
@@ -1962,6 +2084,108 @@ const Settings = () => {
             </div>
         </div>
     );
+
+    const renderDisplayMenu = () => {
+        const isDefaultScale = displayScale.uiScale === 1.0 && displayScale.fontScale === 1.0;
+        const activeUiOpt = UI_SCALE_OPTIONS.find((o) => o.value === displayScale.uiScale) || UI_SCALE_OPTIONS[2];
+        const activeFontOpt = FONT_SCALE_OPTIONS.find((o) => o.value === displayScale.fontScale) || FONT_SCALE_OPTIONS[2];
+
+        return (
+            <div className="submenu-content">
+                {/* Live Preview */}
+                <div className="settings-group-container">
+                    <h3 className="settings-group-title">Canlı Önizleme</h3>
+                    <div className="settings-card display-scale-preview-card">
+                        <div className="display-preview-row">
+                            <div className="display-preview-avatar">O</div>
+                            <div className="display-preview-body">
+                                <div className="display-preview-header">
+                                    <span className="display-preview-name">Oxypace</span>
+                                    <span className="display-preview-time">Şimdi</span>
+                                </div>
+                                <p
+                                    className="display-preview-text"
+                                    style={{ fontSize: `${(14.5 * displayScale.fontScale).toFixed(1)}px` }}
+                                >
+                                    Arayüz ve yazı boyutunu kendi göz rahatlığınıza göre anında ölçekleyebilirsiniz.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* UI Scale */}
+                <div className="settings-group-container">
+                    <h3 className="settings-group-title">Arayüz Boyutu</h3>
+                    <div className="settings-card">
+                        <div className="display-scale-head">
+                            <div>
+                                <span className="settings-item-label">Genel Arayüz Ölçeği</span>
+                                <p className="settings-item-desc" style={{ margin: '4px 0 0' }}>
+                                    Kart, buton, ikon ve tüm yerleşim boyutlarını orantılı olarak değiştirir. Mevcut düzen Varsayılan (%100) değerindedir.
+                                </p>
+                            </div>
+                            <span className="display-scale-pill-badge">{activeUiOpt.label} ({activeUiOpt.pct})</span>
+                        </div>
+                        <div className="display-scale-options">
+                            {UI_SCALE_OPTIONS.map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    className={`display-scale-option-btn ${displayScale.uiScale === opt.value ? 'active' : ''}`}
+                                    onClick={() => handleUiScaleChange(opt.value)}
+                                >
+                                    <span className="display-scale-option-label">{opt.label}</span>
+                                    <span className="display-scale-option-pct">{opt.pct}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Text Size */}
+                <div className="settings-group-container">
+                    <h3 className="settings-group-title">Yazı Boyutu</h3>
+                    <div className="settings-card">
+                        <div className="display-scale-head">
+                            <div>
+                                <span className="settings-item-label">Metin Boyutu</span>
+                                <p className="settings-item-desc" style={{ margin: '4px 0 0' }}>
+                                    Arayüz boyutundan bağımsız olarak yalnızca yazı, gönderi ve mesaj metinlerini küçültüp büyütür.
+                                </p>
+                            </div>
+                            <span className="display-scale-pill-badge">{activeFontOpt.label} ({activeFontOpt.pct})</span>
+                        </div>
+                        <div className="display-scale-options">
+                            {FONT_SCALE_OPTIONS.map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    className={`display-scale-option-btn ${displayScale.fontScale === opt.value ? 'active' : ''}`}
+                                    onClick={() => handleFontScaleChange(opt.value)}
+                                >
+                                    <span className="display-scale-option-label">{opt.label}</span>
+                                    <span className="display-scale-option-pct">{opt.pct}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="display-scale-footer">
+                    <button
+                        type="button"
+                        className="display-scale-reset-btn"
+                        onClick={handleResetDisplayScale}
+                        disabled={isDefaultScale}
+                    >
+                        <RotateCcw size={14} />
+                        <span>Varsayılan Boyutlara Sıfırla</span>
+                    </button>
+                </div>
+            </div>
+        );
+    };
 
     const renderVersionMenu = () => (
         <div className="submenu-content">

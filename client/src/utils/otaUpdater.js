@@ -7,7 +7,7 @@ import axios from 'axios';
 // @capgo/capacitor-updater (which remains in root package.json for Android).
 const CapacitorUpdater = registerPlugin('CapacitorUpdater');
 
-export const CURRENT_OTA_VERSION = '2.6.7-ota.5';
+export const CURRENT_OTA_VERSION = '2.6.7-ota.6';
 
 let otaInitialized = false;
 let otaDownloadInFlight = false;
@@ -242,23 +242,34 @@ export async function downloadOtaUpdate({ onProgress } = {}) {
 
     otaDownloadInFlight = true;
     let progressHandle = null;
+    let highestProgress = 0;
 
-    const emitProgress = (val) => {
+    const emitProgress = (val, { forceReset = false } = {}) => {
         const clamped = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+        if (forceReset) {
+            highestProgress = clamped;
+        } else if (clamped < highestProgress) {
+            // Strictly monotonic: never jump backwards (e.g. 70% -> 20% during native phase handoff)
+            return;
+        } else {
+            highestProgress = clamped;
+        }
         if (typeof onProgress === 'function') {
             try {
-                onProgress(clamped);
+                onProgress(highestProgress);
             } catch (_) {}
         }
     };
 
     try {
-        emitProgress(0);
+        emitProgress(1, { forceReset: true });
 
         try {
             progressHandle = await CapacitorUpdater.addListener('download', (evt) => {
                 if (evt && typeof evt.percent === 'number') {
-                    emitProgress(evt.percent);
+                    // Cap native intermediate ticks at 98 until download() fully resolves to 100%
+                    const bounded = Math.min(98, Math.max(1, Math.round(evt.percent)));
+                    emitProgress(bounded);
                 }
             });
         } catch (_) {}
@@ -329,7 +340,6 @@ export async function downloadOtaUpdate({ onProgress } = {}) {
                     lastErr = err;
                     console.warn(`[OTA] Attempt ${attempt}/${maxAttempts} failed:`, err?.message || err);
                     if (attempt < maxAttempts) {
-                        emitProgress(0);
                         await sleep(1500 * attempt);
                     }
                 }

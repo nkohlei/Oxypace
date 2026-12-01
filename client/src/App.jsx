@@ -47,13 +47,13 @@ const warmCoreRouteChunks = () => {
     if (coreChunksPreloaded || typeof window === 'undefined') return;
     coreChunksPreloaded = true;
     const loadCore = () => {
-        import('./pages/Portal').catch(() => {});
-        import('./pages/Inbox').catch(() => {});
-        import('./pages/Search').catch(() => {});
-        import('./pages/Profile').catch(() => {});
-        import('./pages/Notifications').catch(() => {});
-        import('./pages/Settings').catch(() => {});
-        import('./pages/PostDetail').catch(() => {});
+        import('./pages/Portal').catch(() => { });
+        import('./pages/Inbox').catch(() => { });
+        import('./pages/Search').catch(() => { });
+        import('./pages/Profile').catch(() => { });
+        import('./pages/Notifications').catch(() => { });
+        import('./pages/Settings').catch(() => { });
+        import('./pages/PostDetail').catch(() => { });
     };
     if (typeof window.requestIdleCallback === 'function') {
         window.requestIdleCallback(loadCore, { timeout: 2000 });
@@ -144,8 +144,8 @@ if (typeof document !== 'undefined' && Capacitor.isNativePlatform()) {
                     }
                 }
             }
-        }).catch(() => {});
-    } catch (e) {}
+        }).catch(() => { });
+    } catch (e) { }
 }
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Device } from '@capacitor/device';
@@ -192,7 +192,8 @@ const requestNativePermissions = async () => {
         const fsStatus = await Filesystem.checkPermissions();
         if (fsStatus.publicStorage !== 'granted') {
             await Filesystem.requestPermissions();
-        }        // Register Action Types for Local Notifications (Voice Invite Join Action)
+        }
+        // Register Action Types for Local Notifications (Voice Invite Join Action)
         try {
             await LocalNotifications.registerActionTypes({
                 types: [
@@ -221,7 +222,7 @@ const requestNativePermissions = async () => {
         // Attach listeners BEFORE calling register() so no events are lost
         try {
             await PushNotifications.removeAllListeners();
-        } catch (e) {}
+        } catch (e) { }
 
         await PushNotifications.addListener('registration', (token) => {
             const tokenVal = token?.value || token;
@@ -266,7 +267,7 @@ const requestNativePermissions = async () => {
                     console.log('🔇 Suppressing foreground notification for inactive account:', targetUid);
                     return;
                 }
-            } catch (_) {}
+            } catch (_) { }
 
             // Check if this notification is for a chat/message
             const notifType = notification.data?.type;
@@ -290,7 +291,7 @@ const requestNativePermissions = async () => {
                     return;
                 }
             }
-            
+
             const imageUrl = notification.data?.picture || notification.data?.image || notification.data?.bigPicture;
             const isVoiceInvite = notification.data?.type === 'voice_invite' || notification.title?.includes('Görüntülü');
 
@@ -322,7 +323,7 @@ const requestNativePermissions = async () => {
         // Local Notification action listener for routing when clicked in foreground
         try {
             await LocalNotifications.removeAllListeners();
-        } catch (e) {}
+        } catch (e) { }
 
         await LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
             console.log('Local notification action performed:', action);
@@ -348,7 +349,7 @@ const requestNativePermissions = async () => {
         // Configure Status Bar for professional look
         await StatusBar.setStyle({ style: Style.Dark });
         await StatusBar.setBackgroundColor({ color: '#0a0a0a' });
-        
+
         // Add native app class for CSS targeting
         document.body.classList.add('native-app');
     } catch (err) {
@@ -424,6 +425,8 @@ const handleNotificationRoute = (data, actionId) => {
         safeMobileNavigate(`/inbox/${targetId}`);
     } else if (type === 'quote' && targetId) {
         safeMobileNavigate(`/post/${targetId}`);
+    } else if (type === 'app_update') {
+        safeMobileNavigate(`/settings?section=version`);
     } else if (type === 'security') {
         safeMobileNavigate(`/settings?tab=security`);
     } else if (type === 'friend_request') {
@@ -463,7 +466,7 @@ const AppLayout = () => {
             sessionStorage.removeItem('pending_mobile_route');
             localStorage.removeItem('pending_mobile_route');
             if (Capacitor.isNativePlatform()) {
-                ShareTargetManager.clearSharedData().catch(() => {});
+                ShareTargetManager.clearSharedData().catch(() => { });
             }
             setSharedContentForModal(payload);
         };
@@ -484,7 +487,7 @@ const AppLayout = () => {
                             openSharedPortalPicker(res);
                         }
                     })
-                    .catch(() => {});
+                    .catch(() => { });
             }
         };
 
@@ -540,7 +543,7 @@ const AppLayout = () => {
             delete window.__oxypaceNavigate;
             window.removeEventListener('oxypace:shared_content', handleSharedContent);
             if (appStateSub) {
-                appStateSub.then((h) => h.remove()).catch(() => {});
+                appStateSub.then((h) => h.remove()).catch(() => { });
             }
         };
     }, [navigate]);
@@ -774,7 +777,7 @@ const AppLayout = () => {
                         returningToPortalFeed = true;
                     }
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
 
         // Reset sidebar state on every route transition
@@ -810,11 +813,11 @@ const AppLayout = () => {
                         navigate(`/portal/${parsed.id}`, { replace: true });
                         return;
                     }
-                } catch (_) {}
+                } catch (_) { }
             }
             if (user.joinedPortals && user.joinedPortals.length > 0) {
-                const firstPortalId = typeof user.joinedPortals[0] === 'string' 
-                    ? user.joinedPortals[0] 
+                const firstPortalId = typeof user.joinedPortals[0] === 'string'
+                    ? user.joinedPortals[0]
                     : user.joinedPortals[0]._id;
                 navigate(`/portal/${firstPortalId}`, { replace: true });
                 return;
@@ -856,8 +859,8 @@ const AppLayout = () => {
             )}
             {user && user.securityQuestionsConfigured === false && localStorage.getItem(`isSecurityConfigured_${user._id}`) !== 'true' && (
                 <Suspense fallback={null}>
-                    <LazySecurityQuestionsModal 
-                        user={user} 
+                    <LazySecurityQuestionsModal
+                        user={user}
                         onCompleted={(questions) => {
                             if (user._id) {
                                 localStorage.setItem(`isSecurityConfigured_${user._id}`, 'true');
@@ -867,7 +870,7 @@ const AppLayout = () => {
                                 securityQuestionsConfigured: true,
                                 securityAnswers: questions
                             });
-                        }} 
+                        }}
                     />
                 </Suspense>
             )}
@@ -1203,7 +1206,7 @@ function App() {
                                 safeMobileNavigate(`${parsed.pathname}${parsed.search || ''}`);
                                 return;
                             }
-                        } catch (_) {}
+                        } catch (_) { }
                         e.preventDefault();
                         // Direct opening via safe native browser (Custom Tabs / SafariViewController)
                         // to avoid disallowed_useragent and other WebView security policy violations.

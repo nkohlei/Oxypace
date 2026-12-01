@@ -88,6 +88,41 @@ html.has-gesture-nav {
   --safe-area-bottom: max(var(--system-nav-height, 0px), env(safe-area-inset-bottom, 0px));
 }
 
+/* ── Global UI Scale & Independent Text Size System ── */
+html[data-ui-scaled="true"]:not(.admin-forced-desktop-mode) {
+  zoom: var(--oxypace-ui-scale, 1);
+}
+
+html[data-font-scaled="true"] {
+  font-size: calc(16px * var(--oxypace-font-scale, 1));
+}
+
+html[data-font-scaled="true"] .post-content,
+html[data-font-scaled="true"] .post-text,
+html[data-font-scaled="true"] .message-text,
+html[data-font-scaled="true"] .message-bubble-text,
+html[data-font-scaled="true"] .comment-text,
+html[data-font-scaled="true"] .conv-preview,
+html[data-font-scaled="true"] .portal-message-text,
+html[data-font-scaled="true"] .legal-section p,
+html[data-font-scaled="true"] .legal-list {
+  font-size: calc(14.5px * var(--oxypace-font-scale, 1)) !important;
+}
+
+html[data-font-scaled="true"] .conv-name,
+html[data-font-scaled="true"] .post-author-name,
+html[data-font-scaled="true"] .channel-name,
+html[data-font-scaled="true"] .member-name,
+html[data-font-scaled="true"] .settings-item-label {
+  font-size: calc(14.5px * var(--oxypace-font-scale, 1)) !important;
+}
+
+html[data-font-scaled="true"] .settings-item-desc,
+html[data-font-scaled="true"] .version-update-notes,
+html[data-font-scaled="true"] .version-info-row {
+  font-size: calc(13px * var(--oxypace-font-scale, 1)) !important;
+}
+
 /* Reusable High-FPS Motion Keyframes */
 @keyframes oxypaceFadeIn {
   from { opacity: 0; }

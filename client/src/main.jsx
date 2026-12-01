@@ -59,6 +59,10 @@ if (token) {
 
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { HelmetProvider } from 'react-helmet-async';
+import { initDisplayScale } from './utils/displayScale.js';
+
+// Apply saved UI Scale & Text Size immediately before first paint
+initDisplayScale();
 
 // Global error handler for Vite dynamic import chunk errors (with loop protection)
 window.addEventListener('vite:preloadError', (event) => {

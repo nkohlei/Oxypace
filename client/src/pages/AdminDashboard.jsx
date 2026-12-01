@@ -3663,7 +3663,13 @@ const AdminDashboard = () => {
     const [uploadingImage, setUploadingImage] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
-    // Desktop Site View Mode on Mobile State
+    // Desktop Site View Mode on Mobile State (with real WebView zoom + 2-finger pinch-to-zoom)
+    const getDesktopFitZoom = () => {
+        if (typeof window === 'undefined') return 0.34;
+        const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+        return Math.min(1, Math.max(0.28, Number((vw / 1280).toFixed(3))));
+    };
+
     const [desktopSiteMode, setDesktopSiteMode] = useState(() => {
         try {
             return localStorage.getItem('adminDesktopSiteMode') === 'true';
@@ -3671,6 +3677,8 @@ const AdminDashboard = () => {
             return false;
         }
     });
+    const [desktopZoom, setDesktopZoom] = useState(() => getDesktopFitZoom());
+    const pinchStateRef = React.useRef({ active: false, startDist: 0, startZoom: 0.34 });
 
     const [isMobileScreen, setIsMobileScreen] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -3685,10 +3693,11 @@ const AdminDashboard = () => {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    // Manage viewport meta tag & forced classes for desktop view mode with pinch-to-zoom support
+    // Manage viewport meta tag, CSS desktop zoom, and forced desktop classes
     useEffect(() => {
         const defaultViewport = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
-        const desktopViewport = 'width=1280, initial-scale=0.32, minimum-scale=0.15, maximum-scale=5.0, user-scalable=yes';
+        const fitScale = getDesktopFitZoom();
+        const desktopViewport = `width=1280, initial-scale=${fitScale}, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes`;
 
         let meta = document.querySelector('meta[name="viewport"]');
         if (!meta) {
@@ -3698,12 +3707,16 @@ const AdminDashboard = () => {
         }
 
         if (desktopSiteMode) {
+            setSidebarOpen(false);
+            setDesktopZoom(fitScale);
             meta.setAttribute('content', desktopViewport);
+            document.documentElement.style.setProperty('--admin-desktop-zoom', String(fitScale));
             document.documentElement.classList.add('admin-forced-desktop-mode');
             document.body.classList.add('admin-forced-desktop-mode');
             try { localStorage.setItem('adminDesktopSiteMode', 'true'); } catch {}
         } else {
             meta.setAttribute('content', defaultViewport);
+            document.documentElement.style.removeProperty('--admin-desktop-zoom');
             document.documentElement.classList.remove('admin-forced-desktop-mode');
             document.body.classList.remove('admin-forced-desktop-mode');
             try { localStorage.setItem('adminDesktopSiteMode', 'false'); } catch {}
@@ -3711,13 +3724,67 @@ const AdminDashboard = () => {
 
         return () => {
             meta.setAttribute('content', defaultViewport);
+            document.documentElement.style.removeProperty('--admin-desktop-zoom');
             document.documentElement.classList.remove('admin-forced-desktop-mode');
             document.body.classList.remove('admin-forced-desktop-mode');
         };
     }, [desktopSiteMode]);
 
+    // Sync CSS variable + enable 2-finger pinch-to-zoom inside Android WebView when Desktop Mode is active
+    useEffect(() => {
+        if (!desktopSiteMode) return;
+        document.documentElement.style.setProperty('--admin-desktop-zoom', String(desktopZoom));
+    }, [desktopSiteMode, desktopZoom]);
+
+    useEffect(() => {
+        if (!desktopSiteMode) return;
+        const getTouchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+        const onTouchStart = (e) => {
+            if (e.touches.length === 2) {
+                pinchStateRef.current = {
+                    active: true,
+                    startDist: getTouchDistance(e.touches[0], e.touches[1]),
+                    startZoom: desktopZoom,
+                };
+            }
+        };
+
+        const onTouchMove = (e) => {
+            if (!pinchStateRef.current.active || e.touches.length !== 2) return;
+            const dist = getTouchDistance(e.touches[0], e.touches[1]);
+            if (pinchStateRef.current.startDist > 10) {
+                e.preventDefault();
+                const ratio = dist / pinchStateRef.current.startDist;
+                const minZ = Math.min(0.28, getDesktopFitZoom());
+                const nextZoom = Math.min(1.5, Math.max(minZ, Number((pinchStateRef.current.startZoom * ratio).toFixed(3))));
+                setDesktopZoom(nextZoom);
+            }
+        };
+
+        const onTouchEnd = (e) => {
+            if (e.touches.length < 2) {
+                pinchStateRef.current.active = false;
+            }
+        };
+
+        window.addEventListener('touchstart', onTouchStart, { passive: true });
+        window.addEventListener('touchmove', onTouchMove, { passive: false });
+        window.addEventListener('touchend', onTouchEnd, { passive: true });
+        return () => {
+            window.removeEventListener('touchstart', onTouchStart);
+            window.removeEventListener('touchmove', onTouchMove);
+            window.removeEventListener('touchend', onTouchEnd);
+        };
+    }, [desktopSiteMode, desktopZoom]);
+
     const toggleDesktopSiteMode = () => {
         setDesktopSiteMode(prev => !prev);
+    };
+
+    const adjustDesktopZoom = (delta) => {
+        const minZ = Math.min(0.28, getDesktopFitZoom());
+        setDesktopZoom((prev) => Math.min(1.5, Math.max(minZ, Number((prev + delta).toFixed(2)))));
     };
 
     // Bot Management State
@@ -12196,17 +12263,44 @@ const AdminDashboard = () => {
                 </div>
             )}
 
-            {/* Quick Toggle Floating Return Button for Mobile Desktop Mode */}
+            {/* Quick Zoom & Return Floating Bar for Mobile Desktop Mode */}
             {desktopSiteMode && (
-                <button
-                    type="button"
-                    className="desktop-mode-floating-bar"
-                    onClick={() => setDesktopSiteMode(false)}
-                    title="Mobil Görünüme Dön"
-                >
-                    <Smartphone size={16} />
-                    <span>Mobil Görünüme Dön</span>
-                </button>
+                <div className="desktop-mode-floating-bar" role="toolbar" aria-label="Masaüstü görünüm kontrolleri">
+                    <button
+                        type="button"
+                        className="desktop-zoom-btn"
+                        onClick={() => adjustDesktopZoom(-0.1)}
+                        aria-label="Uzaklaştır"
+                    >
+                        −
+                    </button>
+                    <button
+                        type="button"
+                        className="desktop-zoom-reset"
+                        onClick={() => setDesktopZoom(getDesktopFitZoom())}
+                        title="Ekrana sığdır"
+                    >
+                        %{Math.round(desktopZoom * 100)}
+                    </button>
+                    <button
+                        type="button"
+                        className="desktop-zoom-btn"
+                        onClick={() => adjustDesktopZoom(0.1)}
+                        aria-label="Yakınlaştır"
+                    >
+                        +
+                    </button>
+                    <span className="desktop-zoom-sep" aria-hidden="true" />
+                    <button
+                        type="button"
+                        className="desktop-return-btn"
+                        onClick={() => setDesktopSiteMode(false)}
+                        title="Mobil Görünüme Dön"
+                    >
+                        <Smartphone size={14} />
+                        <span>Mobil</span>
+                    </button>
+                </div>
             )}
             </div>
         </div>
