@@ -7973,6 +7973,7 @@ body.admin-forced-desktop-mode .admin-layout {
     min-width: 1280px !important;
     max-width: none !important;
     min-height: calc(100vh / var(--admin-desktop-zoom, 1)) !important;
+    padding-top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) / var(--admin-desktop-zoom, 1)) !important;
     flex-direction: row !important;
     overflow: visible !important;
     zoom: var(--admin-desktop-zoom, 0.34);
@@ -8175,10 +8176,19 @@ html.light .admin-modal-content {
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
-        padding: 0 12px !important;
+        padding-top: calc(12px + var(--safe-area-top, env(safe-area-inset-top, 0px))) !important;
+        padding-right: 12px !important;
+        padding-bottom: 12px !important;
+        padding-left: 12px !important;
+        min-height: calc(54px + var(--safe-area-top, env(safe-area-inset-top, 0px))) !important;
         gap: 8px !important;
         width: 100% !important;
         box-sizing: border-box !important;
+    }
+
+    html:not(.admin-forced-desktop-mode) .admin-sidebar {
+        padding-top: var(--safe-area-top, env(safe-area-inset-top, 0px)) !important;
+        padding-bottom: var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)) !important;
     }
 
     html:not(.admin-forced-desktop-mode) .admin-mobile-title-wrap {
@@ -8209,7 +8219,7 @@ html.light .admin-modal-content {
     html:not(.admin-forced-desktop-mode) .admin-content {
         width: 100% !important;
         max-width: 100% !important;
-        padding: 14px 12px 40px !important;
+        padding: 14px 12px calc(40px + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))) !important;
         overflow-x: hidden !important;
         box-sizing: border-box !important;
     }

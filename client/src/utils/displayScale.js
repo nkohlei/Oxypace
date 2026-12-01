@@ -1,83 +1,75 @@
-export const UI_SCALE_STORAGE_KEY = 'oxypace_ui_scale';
+export const LEGACY_UI_SCALE_STORAGE_KEY = 'oxypace_ui_scale';
 export const FONT_SCALE_STORAGE_KEY = 'oxypace_font_scale';
 
-export const UI_SCALE_OPTIONS = [
-    { value: 0.88, label: 'Küçük', pct: '%88' },
-    { value: 0.94, label: 'Kompakt', pct: '%94' },
-    { value: 1.0, label: 'Varsayılan', pct: '%100' },
-    { value: 1.06, label: 'Büyük', pct: '%106' },
-    { value: 1.12, label: 'Çok Büyük', pct: '%112' },
-];
-
 export const FONT_SCALE_OPTIONS = [
-    { value: 0.85, label: 'Çok Küçük', pct: '%85' },
-    { value: 0.92, label: 'Küçük', pct: '%92' },
-    { value: 1.0, label: 'Varsayılan', pct: '%100' },
-    { value: 1.1, label: 'Büyük', pct: '%110' },
-    { value: 1.2, label: 'Çok Büyük', pct: '%120' },
+    { value: 0.85, layoutScale: 0.90, label: 'Çok Küçük', pct: '%85' },
+    { value: 0.92, layoutScale: 0.95, label: 'Küçük', pct: '%92' },
+    { value: 1.0,  layoutScale: 1.00, label: 'Varsayılan', pct: '%100' },
+    { value: 1.1,  layoutScale: 1.06, label: 'Büyük', pct: '%110' },
+    { value: 1.2,  layoutScale: 1.12, label: 'Çok Büyük', pct: '%120' },
 ];
 
-function sanitizeScale(val, allowedValues, fallback = 1.0) {
+function findOptionByScale(val) {
     const num = Number(val);
-    if (!Number.isFinite(num)) return fallback;
-    let closest = fallback;
+    if (!Number.isFinite(num)) {
+        return FONT_SCALE_OPTIONS[2];
+    }
+    let closest = FONT_SCALE_OPTIONS[2];
     let minDiff = Infinity;
-    for (const opt of allowedValues) {
+    for (const opt of FONT_SCALE_OPTIONS) {
         const d = Math.abs(opt.value - num);
         if (d < minDiff) {
             minDiff = d;
-            closest = opt.value;
+            closest = opt;
         }
     }
-    return minDiff <= 0.03 ? closest : fallback;
+    return minDiff <= 0.03 ? closest : FONT_SCALE_OPTIONS[2];
 }
 
 export function getDisplayScaleSettings() {
     try {
-        const uiRaw = localStorage.getItem(UI_SCALE_STORAGE_KEY);
         const fontRaw = localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+        const opt = fontRaw !== null ? findOptionByScale(fontRaw) : FONT_SCALE_OPTIONS[2];
         return {
-            uiScale: uiRaw !== null ? sanitizeScale(uiRaw, UI_SCALE_OPTIONS, 1.0) : 1.0,
-            fontScale: fontRaw !== null ? sanitizeScale(fontRaw, FONT_SCALE_OPTIONS, 1.0) : 1.0,
+            fontScale: opt.value,
+            layoutScale: opt.layoutScale,
         };
     } catch (_) {
-        return { uiScale: 1.0, fontScale: 1.0 };
+        return { fontScale: 1.0, layoutScale: 1.0 };
     }
 }
 
-export function applyDisplayScale({ uiScale, fontScale } = {}) {
+export function applyDisplayScale({ fontScale } = {}) {
     const current = getDisplayScaleSettings();
-    const nextUi = uiScale !== undefined ? sanitizeScale(uiScale, UI_SCALE_OPTIONS, 1.0) : current.uiScale;
-    const nextFont = fontScale !== undefined ? sanitizeScale(fontScale, FONT_SCALE_OPTIONS, 1.0) : current.fontScale;
+    const opt = fontScale !== undefined ? findOptionByScale(fontScale) : findOptionByScale(current.fontScale);
 
     try {
-        localStorage.setItem(UI_SCALE_STORAGE_KEY, String(nextUi));
-        localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(nextFont));
+        // Purge any legacy viewport-shrinking uiScale value from previous versions
+        localStorage.removeItem(LEGACY_UI_SCALE_STORAGE_KEY);
+        localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(opt.value));
     } catch (_) {}
 
     if (typeof document !== 'undefined') {
         const root = document.documentElement;
-        root.style.setProperty('--oxypace-ui-scale', String(nextUi));
-        root.style.setProperty('--oxypace-font-scale', String(nextFont));
+        root.removeAttribute('data-ui-scaled');
+        root.style.removeProperty('--oxypace-ui-scale');
+        root.style.removeProperty('zoom');
 
-        if (nextUi !== 1.0) {
-            root.setAttribute('data-ui-scaled', 'true');
-        } else {
-            root.removeAttribute('data-ui-scaled');
-        }
+        root.style.setProperty('--oxypace-font-scale', String(opt.value));
+        root.style.setProperty('--oxypace-layout-scale', String(opt.layoutScale));
 
-        if (nextFont !== 1.0) {
+        if (opt.value !== 1.0) {
             root.setAttribute('data-font-scaled', 'true');
         } else {
             root.removeAttribute('data-font-scaled');
         }
     }
 
-    return { uiScale: nextUi, fontScale: nextFont };
+    return { fontScale: opt.value, layoutScale: opt.layoutScale };
 }
 
 export function resetDisplayScale() {
-    return applyDisplayScale({ uiScale: 1.0, fontScale: 1.0 });
+    return applyDisplayScale({ fontScale: 1.0 });
 }
 
 export function initDisplayScale() {

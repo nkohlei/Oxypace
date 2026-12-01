@@ -16,7 +16,6 @@ import { Capacitor } from '@capacitor/core';
 import { getVersionSummary, downloadOtaUpdate, applyReadyOtaBundle, deferReadyOtaBundle, checkOtaAvailability, CURRENT_OTA_VERSION } from '../utils/otaUpdater';
 import { getPerformanceMode, applyPerformanceMode, detectLowEndDevice } from '../utils/performanceMode';
 import {
-    UI_SCALE_OPTIONS,
     FONT_SCALE_OPTIONS,
     getDisplayScaleSettings,
     applyDisplayScale,
@@ -89,13 +88,8 @@ const Settings = () => {
         setPerfModeApplied(res.isLite);
     };
 
-    // UI Scale & Text Size State
+    // Text Size & Proportional Layout Scale State
     const [displayScale, setDisplayScale] = useState(() => getDisplayScaleSettings());
-
-    const handleUiScaleChange = (nextUiScale) => {
-        const applied = applyDisplayScale({ uiScale: nextUiScale });
-        setDisplayScale(applied);
-    };
 
     const handleFontScaleChange = (nextFontScale) => {
         const applied = applyDisplayScale({ fontScale: nextFontScale });
@@ -995,7 +989,7 @@ const Settings = () => {
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'display' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'display' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <Type size={20} />
-                    <span style={{ fontWeight: 500 }}>Görünüm ve Boyut</span>
+                    <span style={{ fontWeight: 500 }}>Yazı Boyutu</span>
                 </div>
 
                 <div
@@ -1108,7 +1102,7 @@ const Settings = () => {
                 content = renderLiveRoomsMenu();
                 break;
             case 'display':
-                title = "Görünüm ve Boyut";
+                title = "Yazı Boyutu";
                 content = renderDisplayMenu();
                 break;
             case 'performance':
@@ -2086,88 +2080,102 @@ const Settings = () => {
     );
 
     const renderDisplayMenu = () => {
-        const isDefaultScale = displayScale.uiScale === 1.0 && displayScale.fontScale === 1.0;
-        const activeUiOpt = UI_SCALE_OPTIONS.find((o) => o.value === displayScale.uiScale) || UI_SCALE_OPTIONS[2];
+        const isDefaultScale = displayScale.fontScale === 1.0;
         const activeFontOpt = FONT_SCALE_OPTIONS.find((o) => o.value === displayScale.fontScale) || FONT_SCALE_OPTIONS[2];
+        const previewAvatarSize = Math.round(38 * displayScale.layoutScale);
+        const previewGap = Math.round(12 * displayScale.layoutScale);
+        const previewPad = Math.round(16 * displayScale.layoutScale);
 
         return (
-            <div className="submenu-content">
+            <div className="submenu-content display-text-size-page">
                 {/* Live Preview */}
-                <div className="settings-group-container">
+                <div className="settings-group-container display-text-section">
                     <h3 className="settings-group-title">Canlı Önizleme</h3>
-                    <div className="settings-card display-scale-preview-card">
-                        <div className="display-preview-row">
-                            <div className="display-preview-avatar">O</div>
+                    <div
+                        className="settings-card display-scale-preview-card"
+                        style={{ padding: `${previewPad}px` }}
+                    >
+                        <div className="display-preview-row" style={{ gap: `${previewGap}px` }}>
+                            <div
+                                className="display-preview-avatar"
+                                style={{
+                                    width: `${previewAvatarSize}px`,
+                                    height: `${previewAvatarSize}px`,
+                                    fontSize: `${(15 * displayScale.fontScale).toFixed(1)}px`,
+                                }}
+                            >
+                                O
+                            </div>
                             <div className="display-preview-body">
                                 <div className="display-preview-header">
-                                    <span className="display-preview-name">Oxypace</span>
-                                    <span className="display-preview-time">Şimdi</span>
+                                    <span
+                                        className="display-preview-name"
+                                        style={{ fontSize: `${(14.5 * displayScale.fontScale).toFixed(1)}px` }}
+                                    >
+                                        Oxypace
+                                    </span>
+                                    <span
+                                        className="display-preview-time"
+                                        style={{ fontSize: `${(12 * displayScale.fontScale).toFixed(1)}px` }}
+                                    >
+                                        Şimdi
+                                    </span>
                                 </div>
                                 <p
                                     className="display-preview-text"
                                     style={{ fontSize: `${(14.5 * displayScale.fontScale).toFixed(1)}px` }}
                                 >
-                                    Arayüz ve yazı boyutunu kendi göz rahatlığınıza göre anında ölçekleyebilirsiniz.
+                                    Yazı boyutunu değiştirdiğinizde metinler ve sayfa içi düzenler ekran genişliğini bozmadan orantılı olarak uyarlanır.
                                 </p>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* UI Scale */}
-                <div className="settings-group-container">
-                    <h3 className="settings-group-title">Arayüz Boyutu</h3>
-                    <div className="settings-card">
-                        <div className="display-scale-head">
-                            <div>
-                                <span className="settings-item-label">Genel Arayüz Ölçeği</span>
-                                <p className="settings-item-desc" style={{ margin: '4px 0 0' }}>
-                                    Kart, buton, ikon ve tüm yerleşim boyutlarını orantılı olarak değiştirir. Mevcut düzen Varsayılan (%100) değerindedir.
-                                </p>
-                            </div>
-                            <span className="display-scale-pill-badge">{activeUiOpt.label} ({activeUiOpt.pct})</span>
-                        </div>
-                        <div className="display-scale-options">
-                            {UI_SCALE_OPTIONS.map((opt) => (
-                                <button
-                                    key={opt.value}
-                                    type="button"
-                                    className={`display-scale-option-btn ${displayScale.uiScale === opt.value ? 'active' : ''}`}
-                                    onClick={() => handleUiScaleChange(opt.value)}
-                                >
-                                    <span className="display-scale-option-label">{opt.label}</span>
-                                    <span className="display-scale-option-pct">{opt.pct}</span>
-                                </button>
-                            ))}
-                        </div>
+                {/* Text Size Controls */}
+                <div className="settings-group-container display-text-section">
+                    <div className="display-section-title-row">
+                        <h3 className="settings-group-title" style={{ margin: 0 }}>Yazı Boyutu</h3>
+                        <span className="display-scale-silver-badge">
+                            {activeFontOpt.label} · {activeFontOpt.pct}
+                        </span>
                     </div>
-                </div>
 
-                {/* Text Size */}
-                <div className="settings-group-container">
-                    <h3 className="settings-group-title">Yazı Boyutu</h3>
-                    <div className="settings-card">
-                        <div className="display-scale-head">
-                            <div>
-                                <span className="settings-item-label">Metin Boyutu</span>
-                                <p className="settings-item-desc" style={{ margin: '4px 0 0' }}>
-                                    Arayüz boyutundan bağımsız olarak yalnızca yazı, gönderi ve mesaj metinlerini küçültüp büyütür.
-                                </p>
-                            </div>
-                            <span className="display-scale-pill-badge">{activeFontOpt.label} ({activeFontOpt.pct})</span>
-                        </div>
-                        <div className="display-scale-options">
-                            {FONT_SCALE_OPTIONS.map((opt) => (
-                                <button
-                                    key={opt.value}
-                                    type="button"
-                                    className={`display-scale-option-btn ${displayScale.fontScale === opt.value ? 'active' : ''}`}
-                                    onClick={() => handleFontScaleChange(opt.value)}
-                                >
-                                    <span className="display-scale-option-label">{opt.label}</span>
-                                    <span className="display-scale-option-pct">{opt.pct}</span>
-                                </button>
-                            ))}
+                    <div className="settings-card display-scale-control-card">
+                        <p className="display-scale-helper">
+                            Mevcut düzen <strong>Varsayılan (%100)</strong> değerindedir. Seçtiğiniz boyuta göre gönderi, mesaj ve sayfa içi satır düzenleri orantılı büyür veya küçülür.
+                        </p>
+
+                        <div className="display-scale-silver-list" role="radiogroup" aria-label="Yazı Boyutu">
+                            {FONT_SCALE_OPTIONS.map((opt) => {
+                                const isActive = displayScale.fontScale === opt.value;
+                                return (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={isActive}
+                                        className={`display-scale-silver-btn ${isActive ? 'active' : ''}`}
+                                        onClick={() => handleFontScaleChange(opt.value)}
+                                    >
+                                        <span className="display-scale-silver-left">
+                                            <span className="display-scale-silver-indicator">
+                                                {isActive && <Check size={13} strokeWidth={2.75} />}
+                                            </span>
+                                            <span className="display-scale-silver-label">{opt.label}</span>
+                                        </span>
+                                        <span className="display-scale-silver-right">
+                                            <span
+                                                className="display-scale-silver-sample"
+                                                style={{ fontSize: `${(14 * opt.value).toFixed(1)}px` }}
+                                            >
+                                                Aa
+                                            </span>
+                                            <span className="display-scale-silver-pct">{opt.pct}</span>
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
@@ -2180,7 +2188,7 @@ const Settings = () => {
                         disabled={isDefaultScale}
                     >
                         <RotateCcw size={14} />
-                        <span>Varsayılan Boyutlara Sıfırla</span>
+                        <span>Varsayılan Boyuta Sıfırla (%100)</span>
                     </button>
                 </div>
             </div>
