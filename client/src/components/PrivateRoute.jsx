@@ -2,8 +2,8 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { savePendingRedirect } from '../utils/redirectUtils';
 
-const PrivateRoute = ({ children }) => {
-    const { isAuthenticated, loading } = useAuth();
+const PrivateRoute = ({ children, requireAdmin = false }) => {
+    const { isAuthenticated, loading, user } = useAuth();
     const location = useLocation();
 
     if (loading) {
@@ -31,6 +31,15 @@ const PrivateRoute = ({ children }) => {
             return <Navigate to="/login" replace />;
         }
         return <Navigate to="/" replace />;
+    }
+
+    if (requireAdmin) {
+        const isAdmin = Boolean(
+            user && (user.isAdmin || user.isTouristAdmin || user.username === 'oxypace')
+        );
+        if (!isAdmin) {
+            return <Navigate to={user?.username ? `/profile/${user.username}` : '/profile'} replace />;
+        }
     }
 
     return children;

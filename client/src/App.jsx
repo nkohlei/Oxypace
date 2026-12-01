@@ -995,7 +995,7 @@ const AppLayout = () => {
                                 <Route
                                     path="/admin"
                                     element={
-                                        <PrivateRoute>
+                                        <PrivateRoute requireAdmin>
                                             <AdminDashboard />
                                         </PrivateRoute>
                                     }
