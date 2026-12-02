@@ -51,14 +51,18 @@ const Settings = () => {
         } catch (_) {}
     }, [location.search, location.state]);
 
+    const pushedSubSectionRef = useRef(false);
+
     const openSettingsSection = (section) => {
         if (!section || section === 'main') {
-            setActiveMenu('main');
-            navigate('/settings', { replace: true });
+            goBackToMain();
             return;
         }
         const comingFromMain = activeMenu === 'main';
         setActiveMenu(section);
+        if (comingFromMain) {
+            pushedSubSectionRef.current = true;
+        }
         navigate(`/settings?section=${encodeURIComponent(section)}`, {
             replace: !comingFromMain,
         });
@@ -66,6 +70,11 @@ const Settings = () => {
 
     const goBackToMain = () => {
         setActiveMenu('main');
+        if (pushedSubSectionRef.current) {
+            pushedSubSectionRef.current = false;
+            navigate(-1);
+            return;
+        }
         const params = new URLSearchParams(location.search);
         if (params.get('section') || params.get('tab')) {
             navigate('/settings', { replace: true });

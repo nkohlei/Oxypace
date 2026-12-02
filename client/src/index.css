@@ -88,7 +88,7 @@ html.has-gesture-nav {
   --safe-area-bottom: max(var(--system-nav-height, 0px), env(safe-area-inset-bottom, 0px));
 }
 
-/* ── Platform-Wide Proportional Text & UI Density Scaling (Root REM + SVG/Badge Sync — Zero Viewport Shrink) ── */
+/* ── Platform-Wide Proportional Text & UI Density Scaling (Zero-Overhead Root REM) ── */
 :root {
   --oxypace-font-scale: 1;
   --oxypace-layout-scale: 1;
@@ -98,64 +98,7 @@ html[data-font-scaled="true"] {
   font-size: calc(16px * var(--oxypace-font-scale, 1));
 }
 
-/* Guarantee full-bleed viewport width (never shrinks or overflows horizontally at any scale) */
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode),
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) body,
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) #root {
-  width: 100% !important;
-  max-width: 100vw !important;
-  overflow-x: hidden !important;
-  box-sizing: border-box;
-}
-
-/* Scale inline-attribute Lucide & UI SVG icons proportionally with text size */
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="12"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="12"][height="12"] {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="14"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="14"][height="14"] {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="15"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="15"][height="15"] {
-  width: 0.9375rem;
-  height: 0.9375rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="16"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="16"][height="16"] {
-  width: 1rem;
-  height: 1rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="18"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="18"][height="18"] {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="20"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="20"][height="20"] {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="22"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="22"][height="22"] {
-  width: 1.375rem;
-  height: 1.375rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="24"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="24"][height="24"] {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="28"],
-html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="28"][height="28"] {
-  width: 1.75rem;
-  height: 1.75rem;
-}
-
-/* Prevent long strings from breaking cards at large text scales */
+/* Prevent long unbroken strings from overflowing cards when text size is increased */
 html[data-font-scaled="true"] .post-content,
 html[data-font-scaled="true"] .post-text,
 html[data-font-scaled="true"] .message-text,

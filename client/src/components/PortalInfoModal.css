@@ -9,16 +9,19 @@
     align-items: center;
     justify-content: center;
     z-index: 99999 !important;
-    padding: 0 !important;
+    padding: max(12px, var(--safe-area-top, 12px)) 12px max(12px, var(--safe-area-bottom, 12px)) 12px !important;
     margin: 0 !important;
+    box-sizing: border-box !important;
 }
 
 .portal-info-modal-card {
-    max-width: 520px;
-    width: 90%;
+    max-width: min(500px, calc(100vw - 24px)) !important;
+    width: 100% !important;
+    max-height: calc(100dvh - 32px - var(--safe-area-top, 0px) - var(--safe-area-bottom, 0px)) !important;
     padding: 0 !important;
     margin: 0 !important;
-    overflow: hidden !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
     background: #13141a !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     border-radius: 20px !important;
@@ -500,9 +503,26 @@
 /* Mobile Responsive Optimizations for Portal Info Modal */
 @media (max-width: 768px) {
     .portal-info-modal-card {
-        width: 92% !important;
-        max-width: 420px !important;
+        width: 100% !important;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100dvh - 28px - var(--safe-area-top, 0px) - var(--safe-area-bottom, 0px)) !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
         border-radius: 16px !important;
+        box-sizing: border-box !important;
+    }
+
+    .portal-info-content,
+    .portal-info-footer-actions {
+        max-width: 100%;
+        box-sizing: border-box;
+        flex-wrap: wrap;
+    }
+
+    .detail-item {
+        min-width: 0;
+        flex-wrap: wrap;
+        word-break: break-word;
     }
 
     .portal-info-banner {

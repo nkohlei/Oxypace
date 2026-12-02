@@ -1,6 +1,8 @@
 import React, { Fragment, useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams, useParams } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import axios from 'axios';
 import {
     Search,
@@ -105,6 +107,32 @@ const Inbox = () => {
         return [];
     });
     const [selectedUser, setSelectedUser] = useState(null);
+
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return undefined;
+        let handle = null;
+        let cancelled = false;
+
+        CapacitorApp.addListener('backButton', () => {
+            if (selectedUserRef.current) {
+                setSelectedUser(null);
+                return;
+            }
+            if (window.history.length > 1) {
+                navigate(-1);
+            } else {
+                navigate('/');
+            }
+        }).then((h) => {
+            if (cancelled) h?.remove?.();
+            else handle = h;
+        }).catch(() => {});
+
+        return () => {
+            cancelled = true;
+            handle?.remove?.();
+        };
+    }, [navigate]);
     const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState('');
     const [searchQuery, setSearchQuery] = useState('');

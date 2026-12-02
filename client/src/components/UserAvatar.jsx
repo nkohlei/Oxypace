@@ -32,12 +32,16 @@ const UserAvatar = ({ src, alt, className = '', style = {}, size, onClick, onErr
         display: 'block',
         aspectRatio: '1 / 1',
         overflow: 'hidden',
+        flexShrink: 0,
         ...style
     };
 
     if (size) {
-        combinedStyle.width = typeof size === 'number' ? `${size}px` : size;
-        combinedStyle.height = typeof size === 'number' ? `${size}px` : size;
+        const sizeVal = typeof size === 'number'
+            ? `${Number((size / 16).toFixed(4))}rem`
+            : size;
+        combinedStyle.width = sizeVal;
+        combinedStyle.height = sizeVal;
     }
 
     const numSize = parseInt(size, 10);
@@ -60,7 +64,22 @@ const UserAvatar = ({ src, alt, className = '', style = {}, size, onClick, onErr
     const avatarSrc = isDeleted ? DEFAULT_AVATAR : resolvedSrc;
 
     return (
-        <div style={{ position: 'relative', display: 'inline-block', borderRadius: '50%', width: combinedStyle.width, height: combinedStyle.height }}>
+        <div
+            style={{
+                position: 'relative',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                aspectRatio: '1 / 1',
+                borderRadius: '50%',
+                overflow: 'hidden',
+                width: combinedStyle.width,
+                height: combinedStyle.height,
+                minWidth: combinedStyle.width,
+                minHeight: combinedStyle.height,
+            }}
+        >
             <img
                 src={avatarSrc}
                 onError={handleImageError}

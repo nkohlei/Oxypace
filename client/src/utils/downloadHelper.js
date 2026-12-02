@@ -88,19 +88,29 @@ export class AdaptiveProgressCounter {
     };
 
     finish() {
+        if (this.isCancelled) return;
         this.isFinished = true;
         this.target = 100;
         if (!this.timer) {
             this.step();
         }
     }
+
+    cancel() {
+        this.isCancelled = true;
+        this.isFinished = true;
+        if (this.timer) {
+            clearTimeout(this.timer);
+            this.timer = null;
+        }
+    }
 }
 
 /**
- * Creates live glassmorphic download progress toast UI at top of screen
+ * Creates live glassmorphic download progress toast UI at top of screen with right-aligned Cancel button
  */
 
-const createDownloadProgressToast = (filename) => {
+const createDownloadProgressToast = (filename, onCancel) => {
     const existing = document.getElementById('oxypace-download-toast');
     if (existing && document.body.contains(existing)) {
         document.body.removeChild(existing);
@@ -110,13 +120,21 @@ const createDownloadProgressToast = (filename) => {
     toast.id = 'oxypace-download-toast';
     toast.className = 'top-download-toast-modern';
 
+    const safeFilename = String(filename || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
     toast.innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
-            <div style="display:flex; align-items:center; gap:8px; overflow:hidden; max-width:78%;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+            <div style="display:flex; align-items:center; gap:8px; overflow:hidden; flex:1; min-width:0;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e4e4e7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span id="dl-filename" style="font-weight:600; font-size:12.5px; color:#f4f4f5; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${filename}</span>
+                <span id="dl-filename" style="font-weight:600; font-size:12.5px; color:#f4f4f5; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${safeFilename}</span>
             </div>
-            <span id="dl-percent" style="font-family:monospace; font-weight:600; font-size:12px; color:#ffffff;">%0</span>
+            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                <span id="dl-percent" style="font-family:monospace; font-weight:600; font-size:12px; color:#ffffff;">%0</span>
+                <button id="dl-cancel-btn" type="button" aria-label="İndirmeyi iptal et" style="display:inline-flex; align-items:center; justify-content:center; padding:3px 9px; border-radius:6px; border:1px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.08); color:#e4e4e7; font-size:11px; font-weight:600; cursor:pointer; line-height:1.2; touch-action:manipulation;">İptal</button>
+            </div>
         </div>
         <div style="width:100%; height:4px; background:#27272a; border-radius:4px; overflow:hidden; position:relative;">
             <div id="dl-bar" style="width:0%; height:100%; background:#ffffff; border-radius:4px; transition:width 0.05s linear;"></div>
@@ -131,10 +149,10 @@ const createDownloadProgressToast = (filename) => {
         transform: 'translateX(-50%) translateY(-160px)',
         background: '#18181b',
         color: '#ffffff',
-        padding: '12px 16px',
+        padding: '12px 14px',
         borderRadius: '12px',
-        width: 'calc(100% - 32px)',
-        maxWidth: '340px',
+        width: 'calc(100% - 28px)',
+        maxWidth: '360px',
         zIndex: '9999999',
         boxShadow: '0 12px 28px rgba(0,0,0,0.7)',
         border: '1px solid #27272a',
@@ -153,6 +171,31 @@ const createDownloadProgressToast = (filename) => {
     const percentEl = toast.querySelector('#dl-percent');
     const barEl = toast.querySelector('#dl-bar');
     const statusEl = toast.querySelector('#dl-status');
+    const cancelBtn = toast.querySelector('#dl-cancel-btn');
+
+    const dismissToast = (delayMs = 1400) => {
+        setTimeout(() => {
+            toast.style.transform = 'translateX(-50%) translateY(-160px)';
+            toast.style.opacity = '0';
+            setTimeout(() => {
+                if (document.body.contains(toast)) {
+                    document.body.removeChild(toast);
+                }
+            }, 300);
+        }, delayMs);
+    };
+
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelBtn.disabled = true;
+            cancelBtn.style.opacity = '0.5';
+            if (typeof onCancel === 'function') {
+                onCancel();
+            }
+        });
+    }
 
     return {
         updateProgress: (percent) => {
@@ -163,35 +206,26 @@ const createDownloadProgressToast = (filename) => {
             }
         },
         completeProgress: () => {
+            if (cancelBtn) cancelBtn.style.display = 'none';
             if (percentEl) percentEl.innerText = `%100`;
             if (barEl) {
                 barEl.style.width = `100%`;
                 barEl.style.background = '#e4e4e7';
             }
             if (statusEl) statusEl.innerText = `İndirme tamamlandı.`;
-
-            setTimeout(() => {
-                toast.style.transform = 'translateX(-50%) translateY(-160px)';
-                toast.style.opacity = '0';
-                setTimeout(() => {
-                    if (document.body.contains(toast)) {
-                        document.body.removeChild(toast);
-                    }
-                }, 300);
-            }, 1800);
+            dismissToast(1800);
+        },
+        cancelProgress: () => {
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            if (barEl) barEl.style.background = '#71717a';
+            if (statusEl) statusEl.innerText = 'İndirme iptal edildi.';
+            dismissToast(1000);
         },
         errorProgress: (msg) => {
+            if (cancelBtn) cancelBtn.style.display = 'none';
             if (statusEl) statusEl.innerText = `${msg || 'İndirme başarısız oldu.'}`;
             if (barEl) barEl.style.background = '#ef4444';
-            setTimeout(() => {
-                toast.style.transform = 'translateX(-50%) translateY(-160px)';
-                toast.style.opacity = '0';
-                setTimeout(() => {
-                    if (document.body.contains(toast)) {
-                        document.body.removeChild(toast);
-                    }
-                }, 300);
-            }, 2500);
+            dismissToast(2500);
         }
     };
 };
@@ -271,19 +305,44 @@ export const downloadFile = async (url, filename) => {
         }
 
         const resolvedMimeType = guessMimeTypeFromFilename(cleanFilename);
+        let isCancelled = false;
+        let progressListener = null;
+        const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        let counter = null;
 
-        progressToast = createDownloadProgressToast(cleanFilename);
+        const handleCancel = () => {
+            if (isCancelled) return;
+            isCancelled = true;
+            counter?.cancel();
+            if (abortController) {
+                try { abortController.abort(); } catch (_) {}
+            }
+            if (progressListener) {
+                try { progressListener.remove?.(); } catch (_) {}
+                progressListener = null;
+            }
+            if (Capacitor.isNativePlatform()) {
+                try { Downloader.cancelDownload?.().catch?.(() => {}); } catch (_) {}
+            }
+            progressToast?.cancelProgress();
+        };
 
-        const counter = new AdaptiveProgressCounter(
-            (percent) => progressToast.updateProgress(percent),
-            () => progressToast.completeProgress()
+        progressToast = createDownloadProgressToast(cleanFilename, handleCancel);
+
+        counter = new AdaptiveProgressCounter(
+            (percent) => {
+                if (!isCancelled) progressToast.updateProgress(percent);
+            },
+            () => {
+                if (!isCancelled) progressToast.completeProgress();
+            }
         );
 
         if (Capacitor.isNativePlatform()) {
-            let progressListener = null;
             try {
                 try {
                     progressListener = await Downloader.addListener('downloadProgress', (data) => {
+                        if (isCancelled) return;
                         if (data && typeof data.percentage === 'number') {
                             counter.setTarget(data.percentage);
                         }
@@ -305,6 +364,8 @@ export const downloadFile = async (url, filename) => {
                     console.warn('[Download] Could not attach listener to Downloader:', listenerErr);
                 }
 
+                if (isCancelled) return;
+
                 await Downloader.downloadFile({
                     url: fullUrl,
                     filename: cleanFilename,
@@ -315,6 +376,7 @@ export const downloadFile = async (url, filename) => {
                 });
 
             } catch (nativeErr) {
+                if (isCancelled) return;
                 console.warn('[Download] Native DownloaderPlugin error, falling back to system intent:', nativeErr);
                 try {
                     window.open(fullUrl, '_system');
@@ -329,7 +391,9 @@ export const downloadFile = async (url, filename) => {
 
             const response = await axios.get(proxyUrl, {
                 responseType: 'blob',
+                signal: abortController?.signal,
                 onDownloadProgress: (progressEvent) => {
+                    if (isCancelled) return;
                     if (progressEvent.total && progressEvent.total > 0) {
                         const percent = (progressEvent.loaded * 100) / progressEvent.total;
                         counter.setTarget(percent);
@@ -340,6 +404,7 @@ export const downloadFile = async (url, filename) => {
                 }
             });
 
+            if (isCancelled) return;
             counter.finish();
 
             const blob = response.data;
@@ -353,6 +418,9 @@ export const downloadFile = async (url, filename) => {
             setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
         }
     } catch (error) {
+        if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || error?.name === 'AbortError') {
+            return;
+        }
         console.error('Download helper error:', error);
         if (progressToast) {
             progressToast.errorProgress('İndirme başarısız oldu');

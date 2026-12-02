@@ -6,13 +6,16 @@ export const FONT_SCALE_OPTIONS = [
     { value: 0.92, layoutScale: 0.95, label: 'Küçük', pct: '%92' },
     { value: 1.0,  layoutScale: 1.00, label: 'Varsayılan', pct: '%100' },
     { value: 1.1,  layoutScale: 1.06, label: 'Büyük', pct: '%110' },
-    { value: 1.2,  layoutScale: 1.12, label: 'Çok Büyük', pct: '%120' },
 ];
 
 function findOptionByScale(val) {
     const num = Number(val);
     if (!Number.isFinite(num)) {
         return FONT_SCALE_OPTIONS[2];
+    }
+    // Clamp legacy 1.2 (%120) or higher cleanly to max 1.1 (%110)
+    if (num >= 1.1) {
+        return FONT_SCALE_OPTIONS[FONT_SCALE_OPTIONS.length - 1];
     }
     let closest = FONT_SCALE_OPTIONS[2];
     let minDiff = Infinity;
@@ -23,7 +26,7 @@ function findOptionByScale(val) {
             closest = opt;
         }
     }
-    return minDiff <= 0.03 ? closest : FONT_SCALE_OPTIONS[2];
+    return minDiff <= 0.04 ? closest : FONT_SCALE_OPTIONS[2];
 }
 
 export function getDisplayScaleSettings() {
@@ -44,13 +47,20 @@ export function applyDisplayScale({ fontScale } = {}) {
     const opt = fontScale !== undefined ? findOptionByScale(fontScale) : findOptionByScale(current.fontScale);
 
     try {
-        // Purge any legacy viewport-shrinking uiScale value from previous versions
         localStorage.removeItem(LEGACY_UI_SCALE_STORAGE_KEY);
         localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(opt.value));
     } catch (_) {}
 
     if (typeof document !== 'undefined') {
         const root = document.documentElement;
+        const prevScale = root.style.getPropertyValue('--oxypace-font-scale');
+        const isChanging = prevScale && prevScale !== String(opt.value);
+
+        // Snap in 1 frame with zero transition lag when user switches text size
+        if (isChanging) {
+            root.classList.add('theme-switching');
+        }
+
         root.removeAttribute('data-ui-scaled');
         root.style.removeProperty('--oxypace-ui-scale');
         root.style.removeProperty('zoom');
@@ -62,6 +72,14 @@ export function applyDisplayScale({ fontScale } = {}) {
             root.setAttribute('data-font-scaled', 'true');
         } else {
             root.removeAttribute('data-font-scaled');
+        }
+
+        if (isChanging && typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    root.classList.remove('theme-switching');
+                });
+            });
         }
     }
 

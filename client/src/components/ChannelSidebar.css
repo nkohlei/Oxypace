@@ -213,45 +213,56 @@
 
 /* ── Portal quick info ── */
 .portal-quick-info {
-    padding: 14px 16px;
+    padding: 12px 14px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     background: transparent;
     position: relative;
-    overflow: visible !important;
+    overflow: hidden;
+    box-sizing: border-box;
+    max-width: 100%;
 }
 .portal-info-main {
-    flex: 1;
+    flex: 1 1 0;
     cursor: pointer;
     min-width: 0;
+    overflow: hidden;
     position: relative;
 }
 .portal-title-text {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 800;
     color: var(--text-primary);
     margin: 0 0 4px 0;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
 }
 .portal-title-name {
+    min-width: 0;
+    flex: 0 1 auto;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .portal-title-text .portal-badges-container {
     margin-left: 0 !important;
-    gap: 6px;
+    gap: 4px;
+    flex-shrink: 0;
 }
 .portal-stats-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    column-gap: 5px;
+    max-width: 100%;
     position: relative;
 }
 .stat-item {
@@ -336,12 +347,14 @@
 .portal-header-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-left: 12px;
+    gap: 6px;
+    margin-left: 0;
+    flex-shrink: 0;
 }
 .portal-action-btn-circle {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
+    aspect-ratio: 1 / 1;
     border-radius: 50%;
     display: flex;
     align-items: center;

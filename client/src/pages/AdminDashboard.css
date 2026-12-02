@@ -7981,8 +7981,12 @@ body.admin-forced-desktop-mode .admin-layout {
     flex-direction: row !important;
     overflow: visible !important;
     transform-origin: 0 0 !important;
-    will-change: transform !important;
     touch-action: none !important;
+}
+
+body.admin-forced-desktop-mode .admin-layout * {
+    transition: none !important;
+    animation: none !important;
 }
 
 /* Keep desktop sidebar side-by-side in full 1280px desktop layout (zero sticky paint stalls) */
@@ -8052,32 +8056,37 @@ body.admin-forced-desktop-mode .user-box-actions {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   SOLID MATTE MONOCHROME SURFACE LAYER & MOBILE STABILITY HARDENING
+   SOLID MATTE MONOCHROME SURFACE LAYER & HIGH-FPS MOBILE PERFORMANCE HARDENING
    ═══════════════════════════════════════════════════════════════════════════ */
 .admin-layout {
     background: #090a0e !important;
 }
 
-.admin-sidebar,
-.admin-top-bar,
-.admin-card,
-.stat-card,
-.request-card,
-.admin-user-box-card,
-.admin-portal-box-card,
-.admin-modal,
-.admin-modal-content,
-.modal-content,
-.admin-table-container,
-.table-container,
-.audit-log-item,
-.feedback-card,
-.report-card,
-.bot-card,
-.badge-card-item,
-.unauthorized-toast-card {
+/* Strip all expensive backdrop-filter blur passes across every sub-module in Admin Panel */
+.admin-layout *,
+.admin-layout *::before,
+.admin-layout *::after {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+}
+
+/* Skip off-screen layout & paint for dense admin list cards + remove heavy shadow blurs */
+.admin-user-box-card,
+.admin-portal-box-card,
+.audit-log-item,
+.request-card,
+.feedback-card,
+.report-card,
+.badge-card-item,
+.bot-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 128px;
+    box-shadow: none !important;
+}
+
+.admin-card,
+.stat-card {
+    box-shadow: none !important;
 }
 
 .admin-sidebar {

@@ -3684,6 +3684,10 @@ const AdminDashboard = () => {
         scale: getDesktopFitZoom(),
         x: 0,
         y: 0,
+        vw: typeof window !== 'undefined' ? window.innerWidth : 390,
+        vh: typeof window !== 'undefined' ? window.innerHeight : 844,
+        safeTop: 0,
+        contentH: 1400,
         rafId: null,
         inertiaId: null,
     });
@@ -3694,17 +3698,28 @@ const AdminDashboard = () => {
         return Number.isFinite(probe) && probe > 0 ? probe : 0;
     };
 
+    const refreshDesktopMetrics = React.useCallback(() => {
+        const cam = desktopCameraRef.current;
+        cam.vw = window.innerWidth || 390;
+        cam.vh = window.innerHeight || 844;
+        cam.safeTop = getSafeTopPx();
+        if (adminLayoutRef.current) {
+            cam.contentH = Math.max(adminLayoutRef.current.scrollHeight || 0, cam.vh);
+        }
+    }, []);
+
     const applyDesktopCamera = React.useCallback((rawScale, rawX, rawY) => {
         const el = adminLayoutRef.current;
         if (!el) return;
-        const vw = window.innerWidth || 390;
-        const vh = window.innerHeight || 844;
-        const safeTop = getSafeTopPx();
+        const cam = desktopCameraRef.current;
+        const vw = cam.vw || 390;
+        const vh = cam.vh || 844;
+        const safeTop = cam.safeTop || 0;
         const fitScale = Math.min(1, Math.max(0.24, vw / 1280));
         const scale = Math.min(2.5, Math.max(fitScale, rawScale));
 
         const contentW = 1280;
-        const contentH = Math.max(el.scrollHeight || 0, Math.ceil((vh - safeTop) / scale));
+        const contentH = Math.max(cam.contentH || 0, Math.ceil((vh - safeTop) / scale));
 
         const minX = Math.min(0, vw - contentW * scale);
         const maxX = 0;
@@ -3714,7 +3729,6 @@ const AdminDashboard = () => {
         const x = Math.min(maxX, Math.max(minX, rawX));
         const y = Math.min(maxY, Math.max(minY, rawY));
 
-        const cam = desktopCameraRef.current;
         cam.scale = scale;
         cam.x = x;
         cam.y = y;
@@ -3723,7 +3737,7 @@ const AdminDashboard = () => {
         cam.rafId = requestAnimationFrame(() => {
             cam.rafId = null;
             if (adminLayoutRef.current) {
-                adminLayoutRef.current.style.transform = `translate3d(${cam.x.toFixed(2)}px, ${cam.y.toFixed(2)}px, 0) scale(${cam.scale.toFixed(4)})`;
+                adminLayoutRef.current.style.transform = `translate3d(${cam.x.toFixed(1)}px, ${cam.y.toFixed(1)}px, 0) scale(${cam.scale.toFixed(4)})`;
             }
             if (zoomLabelRef.current) {
                 zoomLabelRef.current.textContent = `%${Math.round(cam.scale * 100)}`;
@@ -3759,8 +3773,8 @@ const AdminDashboard = () => {
             try { localStorage.setItem('adminDesktopSiteMode', 'true'); } catch {}
 
             const fitScale = getDesktopFitZoom();
-            const safeTop = getSafeTopPx();
-            applyDesktopCamera(fitScale, 0, safeTop);
+            refreshDesktopMetrics();
+            applyDesktopCamera(fitScale, 0, desktopCameraRef.current.safeTop);
         } else {
             document.documentElement.classList.remove('admin-forced-desktop-mode');
             document.body.classList.remove('admin-forced-desktop-mode');
@@ -3837,6 +3851,7 @@ const AdminDashboard = () => {
                 return;
             }
             stopInertia();
+            refreshDesktopMetrics();
             const cam = desktopCameraRef.current;
 
             if (e.touches.length === 2) {
@@ -3985,6 +4000,7 @@ const AdminDashboard = () => {
         };
 
         const onResize = () => {
+            refreshDesktopMetrics();
             const cam = desktopCameraRef.current;
             applyDesktopCamera(cam.scale, cam.x, cam.y);
         };

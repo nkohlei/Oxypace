@@ -18,8 +18,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
     color: var(--text-secondary);
     transition: background-color 0.16s ease, color 0.16s ease;
     border: 1px solid var(--border-subtle);
@@ -28,6 +30,10 @@
     border-radius: 50% !important;
     cursor: pointer;
     flex-shrink: 0;
+    position: relative;
+    z-index: 20;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .minimal-back-btn:hover {
@@ -38,6 +44,7 @@
 .minimal-back-btn svg {
     width: 18px;
     height: 18px;
+    pointer-events: none;
 }
 
 .gradient-title {

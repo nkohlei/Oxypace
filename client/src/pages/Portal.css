@@ -1039,11 +1039,11 @@
 
     /* === Mobile Channel Navigation (Discord-Style) === */
 
-    /* Channel sidebar: transparent inline flow on mobile (panels carry their own borders/backgrounds) */
+    /* Channel sidebar: flush to left portal rail so left/middle/right gaps are identically 10px */
     .channel-sidebar {
-        width: calc(100% - 12px) !important;
-        max-width: calc(100% - 12px) !important;
-        margin: 6px auto 12px auto !important;
+        width: calc(100% - 10px) !important;
+        max-width: calc(100% - 10px) !important;
+        margin: 6px 10px 12px 0 !important;
         border-radius: 0 !important;
         border: none !important;
         background: transparent !important;
