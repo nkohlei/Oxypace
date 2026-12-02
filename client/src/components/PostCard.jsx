@@ -171,6 +171,38 @@ const YouTubeFacade = ({ media }) => {
 };
 
 
+const FadeTruncateSpan = ({ className, children }) => {
+    const ref = useRef(null);
+
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const check = () => {
+            if (!ref.current) return;
+            const isOverflowing = ref.current.scrollWidth > ref.current.clientWidth + 1;
+            if (isOverflowing) {
+                ref.current.setAttribute('data-faded', 'true');
+            } else {
+                ref.current.removeAttribute('data-faded');
+            }
+        };
+        check();
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(check);
+            ro.observe(el);
+            return () => ro.disconnect();
+        }
+        window.addEventListener('resize', check);
+        return () => window.removeEventListener('resize', check);
+    }, [children]);
+
+    return (
+        <span ref={ref} className={`${className} fade-truncate`}>
+            {children}
+        </span>
+    );
+};
+
 const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorityMount = false }) => {
     const { user, updateUser, token: authContextToken } = useAuth(); // Destructure updateUser and token
 
@@ -449,7 +481,8 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
         if (Array.isArray(post.attachments) && post.attachments.length > 0 && ['mixed', 'audio', 'file', 'folder'].includes(post.mediaType)) {
             for (const att of post.attachments) {
                 if (att?.url && att.kind !== 'youtube') {
-                    await nativeDownloadFile(getImageUrl(att.url), att.name || `oxypace-ek-${Date.now()}`);
+                    const res = await nativeDownloadFile(getImageUrl(att.url), att.name || `oxypace-ek-${Date.now()}`);
+                    if (res?.cancelled) break;
                 }
             }
             setShowMenu(false);
@@ -484,13 +517,14 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
             setShowMenu(false);
             return;
         } else if (Array.isArray(post.media)) {
-            // Download all images sequentially/in parallel
+            // Download all images sequentially; stop immediately if user taps Cancel
             for (let i = 0; i < post.media.length; i++) {
                 const img = post.media[i];
                 if (img) {
                     const url = getImageUrl(img);
                     const filename = url.split('/').pop() || `oxypace-post-${post._id}-${i + 1}.jpg`;
-                    await nativeDownloadFile(url, filename);
+                    const res = await nativeDownloadFile(url, filename);
+                    if (res?.cancelled) break;
                 }
             }
         } else {
@@ -717,9 +751,9 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                             className="header-info-link"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <span className="author-name">
+                            <FadeTruncateSpan className="author-name">
                                 {author.profile?.displayName || author.username}
-                            </span>
+                            </FadeTruncateSpan>
                             {author.isDeleted && (
                                 <span className="deleted-user-badge" style={{
                                     marginLeft: '6px',
@@ -758,7 +792,7 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                                     <Bot size={11} strokeWidth={2.5} /> BOT
                                 </span>
                             )}
-                            <span className="author-username">@{author.username}</span>
+                            <FadeTruncateSpan className="author-username">@{author.username}</FadeTruncateSpan>
                         </Link>
                         <span className="post-time">· {formatDate(post.createdAt)}</span>
                     </div>

@@ -269,7 +269,7 @@ html.has-3button-nav .sidebar-bottom-actions {
 
 @media (max-width: 768px) {
     .portal-sidebar {
-        width: 68px !important;
+        width: 64px !important;
     }
 
     .mobile-only-toggle {

@@ -333,11 +333,15 @@ const ChannelSidebar = ({
                                 <div
                                     className={`stat-item ${activeStatTooltip === 'members' ? 'stat-tooltip-active' : ''}`}
                                     onClick={(e) => handleStatClick('members', e)}
-                                    title="Üye"
+                                    title="Üye / Aktif"
                                 >
                                     <UserCheck size={12} />
-                                    <span>{totalMemberCount}</span>
-                                    <div className="stat-floating-tag">Üye</div>
+                                    <span className="stat-member-combined">
+                                        <span>{totalMemberCount}</span>
+                                        <span className="stat-slash">/</span>
+                                        <span className="stat-online-count">{onlineCount}</span>
+                                    </span>
+                                    <div className="stat-floating-tag">Üye / Aktif</div>
                                 </div>
                                 <div className="stat-dot" />
                                 <div
@@ -348,16 +352,6 @@ const ChannelSidebar = ({
                                     <MessageSquare size={12} />
                                     <span>{portal.postCount || 0}</span>
                                     <div className="stat-floating-tag">Gönderi</div>
-                                </div>
-                                <div className="stat-dot" />
-                                <div
-                                    className={`stat-item ${activeStatTooltip === 'online' ? 'stat-tooltip-active' : ''}`}
-                                    onClick={(e) => handleStatClick('online', e)}
-                                    title="Çevrimiçi"
-                                >
-                                    <div className="online-indicator-dot" />
-                                    <span>{onlineCount}</span>
-                                    <div className="stat-floating-tag">Çevrimiçi</div>
                                 </div>
                             </div>
                         </div>

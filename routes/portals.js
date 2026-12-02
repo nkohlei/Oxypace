@@ -16,6 +16,29 @@ import { invalidatePortalRuleCache } from '../sockets/voiceHandler.js';
 import logActivity from '../utils/auditLogger.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { sendPushNotification } from '../services/pushService.js';
+import { pubClient } from '../sockets/redisAdapter.js';
+
+async function getLiveOnlineUserIdSet() {
+    const onlineSet = new Set();
+    if (pubClient) {
+        try {
+            const [rOnline, rHidden] = await Promise.all([
+                pubClient.smembers('online_user_ids'),
+                pubClient.smembers('hidden_user_ids'),
+            ]);
+            const hiddenSet = new Set((Array.isArray(rHidden) ? rHidden : []).map(String));
+            if (Array.isArray(rOnline)) {
+                for (const id of rOnline) {
+                    const sId = String(id);
+                    if (!hiddenSet.has(sId)) onlineSet.add(sId);
+                }
+            }
+        } catch (err) {
+            console.warn('⚠️ [Portals] Redis online_user_ids fetch failed:', err.message);
+        }
+    }
+    return onlineSet;
+}
 
 function buildCompactPortalPayload(portalDoc) {
     if (!portalDoc) return null;
@@ -328,10 +351,17 @@ router.get('/', optionalProtect, async (req, res) => {
         });
 
         const userId = req.user?._id?.toString();
+        const onlineIdSet = await getLiveOnlineUserIdSet();
         const formattedPortals = portals.map((portal) => {
             const portalObj = portal.toObject();
             const activeMembers = (portal.members || []).filter(m => m && !m.isDeleted);
             portalObj.memberCount = activeMembers.length;
+            if (portalObj.privacy !== 'private') {
+                portalObj.onlineCount = activeMembers.reduce(
+                    (acc, m) => acc + (onlineIdSet.has(String(m._id || m)) ? 1 : 0),
+                    0
+                );
+            }
             portalObj.postCount = postCountMap[portal._id.toString()] || 0;
 
             if (userId) {
@@ -364,12 +394,19 @@ router.get('/', optionalProtect, async (req, res) => {
 router.get('/showcase', optionalProtect, async (req, res) => {
     try {
         const userId = req.user?._id?.toString();
+        const onlineIdSet = await getLiveOnlineUserIdSet();
 
         const formatPortalHelper = (portalDoc) => {
             if (!portalDoc) return null;
             const p = portalDoc.toObject ? portalDoc.toObject() : { ...portalDoc };
             const activeMembers = (p.members || []).filter(m => m && !m.isDeleted);
             p.memberCount = activeMembers.length;
+            if (p.privacy !== 'private') {
+                p.onlineCount = activeMembers.reduce(
+                    (acc, m) => acc + (onlineIdSet.has(String(m._id || m)) ? 1 : 0),
+                    0
+                );
+            }
             if (userId) {
                 p.isMember = activeMembers.some((m) => m && (m._id || m).toString() === userId);
                 p.isRequested = (p.joinRequests || []).some((r) => r.toString() === userId);

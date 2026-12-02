@@ -10,6 +10,13 @@
     flex-shrink: 0;
 }
 
+@media (max-width: 768px) {
+    .portal-badges-container {
+        margin-left: 2px !important;
+        gap: 2.5px !important;
+    }
+}
+
 /* When placed inside a flex row with gap, eliminate double-spacing margin */
 .portal-title-text .portal-badges-container,
 .promoted-title-row .portal-badges-container,

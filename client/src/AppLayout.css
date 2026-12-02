@@ -129,10 +129,10 @@
         pointer-events: none;
     }
 
-    /* Visible State — exact symmetric 10px left/right around 48px portal avatars */
+    /* Visible State — exact symmetric 11px left/right around 42px mobile portal avatars */
     .portal-sidebar-wrapper.mobile-show-sidebar,
     .portal-sidebar-wrapper.sidebar-open {
-        width: 68px !important;
+        width: 64px !important;
         opacity: 1;
         pointer-events: auto;
     }

@@ -14,6 +14,31 @@ import { generatePdfThumbnail } from '../utils/pdfHelper.js';
 import { transcodeVideoInBackground } from '../utils/videoTranscoder.js';
 import path from 'path';
 import logActivity from '../utils/auditLogger.js';
+import { pubClient } from '../sockets/redisAdapter.js';
+
+// Cluster-safe active download aborter registry (allows instant cancellation across all PM2 workers)
+const DL_CANCEL_CHANNEL = 'oxypace:dl:cancel';
+const activeDownloadAborters = new Map();
+let dlCancelSubInitialized = false;
+
+function ensureDownloadCancelSubscriber() {
+    if (dlCancelSubInitialized || !pubClient) return;
+    dlCancelSubInitialized = true;
+    try {
+        const dlSub = pubClient.duplicate();
+        dlSub.on('error', () => {});
+        dlSub.subscribe(DL_CANCEL_CHANNEL).catch(() => {});
+        dlSub.on('message', (channel, token) => {
+            if (channel !== DL_CANCEL_CHANNEL || !token) return;
+            const aborter = activeDownloadAborters.get(token);
+            if (typeof aborter === 'function') {
+                try { aborter(); } catch (_) {}
+            }
+        });
+    } catch (err) {
+        console.warn('⚠️ [DownloadCancel] Redis subscriber init failed:', err.message);
+    }
+}
 
 const router = express.Router();
 
@@ -921,16 +946,79 @@ router.get('/bot-feed', optionalProtect, async (req, res) => {
     }
 });
 
+// @route   POST /api/posts/download/cancel
+// @desc    Immediately abort an in-flight download stream (cluster-safe across PM2 workers)
+// @access  Public
+router.post('/download/cancel', async (req, res) => {
+    try {
+        const dlToken = String(req.body?.dlToken || req.query?.dlToken || '').trim();
+        if (!dlToken) {
+            return res.status(400).json({ ok: false, message: 'dlToken is required' });
+        }
+
+        const localAbort = activeDownloadAborters.get(dlToken);
+        if (typeof localAbort === 'function') {
+            try { localAbort(); } catch (_) {}
+        }
+
+        if (pubClient) {
+            await Promise.all([
+                pubClient.set(`dl_cancel:${dlToken}`, '1', 'EX', 60).catch(() => {}),
+                pubClient.publish(DL_CANCEL_CHANNEL, dlToken).catch(() => {}),
+            ]);
+        }
+
+        return res.json({ ok: true, cancelled: true });
+    } catch (err) {
+        return res.status(500).json({ ok: false });
+    }
+});
+
 // @route   GET /api/posts/download
-// @desc    Download a file with custom content-disposition filename to bypass CORS on Web
+// @desc    Download a file with custom content-disposition filename + live stream cancellation support
 // @access  Public
 router.get('/download', async (req, res) => {
+    ensureDownloadCancelSubscriber();
+    const dlToken = String(req.query?.dlToken || '').trim();
+    const controller = new AbortController();
+    let upstreamStream = null;
+    let aborted = false;
+
+    const abortDownload = () => {
+        if (aborted) return;
+        aborted = true;
+        try { controller.abort(); } catch (_) {}
+        try { upstreamStream?.destroy?.(); } catch (_) {}
+        try {
+            if (!res.destroyed) {
+                res.destroy();
+            }
+        } catch (_) {}
+    };
+
     try {
         let { url, filename } = req.query;
         if (!url) {
             return res.status(400).json({ message: 'URL is required' });
         }
-        
+
+        if (dlToken && pubClient) {
+            const alreadyCancelled = await pubClient.get(`dl_cancel:${dlToken}`).catch(() => null);
+            if (alreadyCancelled) {
+                return res.status(499).end();
+            }
+        }
+
+        if (dlToken) {
+            activeDownloadAborters.set(dlToken, abortDownload);
+        }
+
+        req.on('close', () => {
+            if (!res.writableEnded) {
+                abortDownload();
+            }
+        });
+
         // Resolve relative proxy paths to absolute custom CDN domain (clean slashes)
         const R2_DOMAIN = 'https://cdn.oxypace.com.tr';
         if (url.startsWith('/r2-media/')) {
@@ -945,16 +1033,51 @@ router.get('/download', async (req, res) => {
             const tail = url.split('pub-094a78010abf4ebf9726834268946cb8.r2.dev')[1] || '';
             url = `${R2_DOMAIN}/${tail.replace(/^\/+/, '')}`;
         }
-        
-        const response = await axios.get(url, { responseType: 'stream' });
-        
+
+        const response = await axios.get(url, {
+            responseType: 'stream',
+            signal: controller.signal,
+        });
+
+        if (aborted) {
+            response.data?.destroy?.();
+            return;
+        }
+
+        upstreamStream = response.data;
+
         res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename || 'file')}"`);
         res.setHeader('Content-Type', response.headers['content-type'] || 'application/octet-stream');
-        
-        response.data.pipe(res);
+        if (response.headers['content-length']) {
+            res.setHeader('Content-Length', response.headers['content-length']);
+        }
+        res.setHeader('Cache-Control', 'no-store');
+
+        const cleanup = () => {
+            if (dlToken) activeDownloadAborters.delete(dlToken);
+        };
+        res.on('close', cleanup);
+        res.on('finish', cleanup);
+        upstreamStream.on('error', () => {
+            cleanup();
+            if (!res.destroyed) {
+                try { res.destroy(); } catch (_) {}
+            }
+        });
+
+        upstreamStream.pipe(res);
     } catch (err) {
+        if (dlToken) activeDownloadAborters.delete(dlToken);
+        if (aborted || err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') {
+            if (!res.destroyed && !res.headersSent) {
+                return res.status(499).end();
+            }
+            return;
+        }
         console.error('Download proxy error:', err);
-        res.status(500).json({ message: 'Download failed' });
+        if (!res.headersSent) {
+            res.status(500).json({ message: 'Download failed' });
+        }
     }
 });
 

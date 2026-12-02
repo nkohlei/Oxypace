@@ -3,9 +3,10 @@
 /* Post Card - Clean Neutral Solid Surface (Zero Blue Tint, No Glassmorphism) */
 .post-card.twitter-layout {
     display: grid;
-    grid-template-columns: 52px 1fr;
-    gap: 0;
-    padding: 16px 20px;
+    grid-template-columns: auto 1fr;
+    column-gap: 12px;
+    row-gap: 0;
+    padding: 16px 20px 16px 14px;
     background: #0c0c0c;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -117,8 +118,10 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: nowrap !important;
     margin-bottom: 0;
-    gap: 8px;
+    gap: 6px;
+    min-width: 0;
 }
 
 .post-header-left,
@@ -127,17 +130,20 @@
 .header-left {
     display: flex;
     align-items: center;
-    gap: 2px;
+    flex-wrap: nowrap !important;
+    gap: 3px;
     min-width: 0;
-    flex: 1;
+    flex: 1 1 0;
     overflow: hidden;
 }
 
 .header-info-link {
     display: flex;
     align-items: center;
-    gap: 0;
+    flex-wrap: nowrap !important;
+    gap: 2px;
     min-width: 0;
+    flex: 0 1 auto;
     overflow: hidden;
     text-decoration: none;
 }
@@ -148,7 +154,9 @@
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-overflow: clip;
+    min-width: 0;
+    flex: 0 1 auto;
 }
 
 .author-username {
@@ -156,17 +164,23 @@
     color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 140px;
-    margin-left: 4px;
+    text-overflow: clip;
+    min-width: 0;
+    flex: 0 3 auto;
+    margin-left: 3px;
+}
+
+.fade-truncate[data-faded="true"] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
 }
 
 .post-time,
 .post-full-time {
     font-size: 14px;
     color: var(--text-tertiary);
-    white-space: nowrap;
-    flex-shrink: 0;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
     margin-left: 2px;
 }
 
@@ -758,25 +772,29 @@
 /* Mobile Post Card Optimizations */
 @media (max-width: 768px) {
     .post-card.twitter-layout {
-        padding: 10px 12px;
-        grid-template-columns: 38px 1fr;
+        padding: 10px 11px 10px 8px !important;
+        grid-template-columns: auto 1fr !important;
+        column-gap: 8px !important;
         border-bottom: none;
         margin: 6px 0 !important;
     }
 
     .post-left {
         margin-left: 0;
+        padding-top: 2px;
+        flex-shrink: 0;
     }
 
-    /* Avatar - kesinlikle yuvarlak olacak */
+    /* Avatar - kesinlikle yuvarlak ve taşma/çakışma olmadan orantılı ölçeklenir */
+    .post-left .avatar-link > div,
     .author-avatar,
     .author-placeholder {
-        width: 32px !important;
-        height: 32px !important;
-        min-width: 32px !important;
-        min-height: 32px !important;
-        max-width: 32px !important;
-        max-height: 32px !important;
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        min-height: 34px !important;
+        max-width: 34px !important;
+        max-height: 34px !important;
         aspect-ratio: 1/1 !important;
         flex-shrink: 0 !important;
         border-radius: 50% !important;
@@ -784,40 +802,56 @@
     }
 
     .post-header-row {
-        flex-wrap: wrap !important;
+        flex-wrap: nowrap !important;
         gap: 4px !important;
+        min-width: 0;
     }
 
     .header-left {
-        gap: 4px !important;
-        flex-wrap: wrap !important;
+        gap: 2px !important;
+        flex-wrap: nowrap !important;
+        min-width: 0;
+        overflow: hidden;
     }
 
     .header-info-link {
-        gap: 4px !important;
-        flex-wrap: wrap !important;
+        gap: 2px !important;
+        flex-wrap: nowrap !important;
+        min-width: 0;
+        flex: 0 1 auto;
+        overflow: hidden;
     }
 
-    /* İsim esnek olacak - daha çok gösterilecek */
+    /* İsim tek satırda kalır; sığmazsa sonu soluklaşarak kırpılır */
     .author-name {
-        font-size: 13px;
-        flex-shrink: 1 !important;
+        font-size: 13.5px;
+        flex: 0 1 auto !important;
+        min-width: 0;
+        text-overflow: clip !important;
     }
 
-    /* Kullanıcı adı daha sınırlı - önce o kısaltılacak */
+    /* Kullanıcı adı (@handle) önce kırpılır, sonu soluklaşır */
     .author-username {
         font-size: 12px;
-        max-width: 70px;
-        flex-shrink: 1;
+        max-width: none;
+        flex: 0 3 auto !important;
+        min-width: 0;
         margin-left: 2px !important;
+        text-overflow: clip !important;
     }
 
-    /* Zaman - minimum boşluk */
+    /* Zaman her zaman tek satırda görünür */
     .post-time,
     .post-full-time {
         font-size: 12px;
         margin-left: 0 !important;
         padding-left: 2px;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    .post-action-buttons {
+        flex-shrink: 0 !important;
     }
 
     .post-content-text {

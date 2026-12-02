@@ -50,9 +50,20 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
                     />
                 )}
                 <div className="card-banner-top-left">
-                    <span className="banner-member-count" title="Üye">
+                    <span
+                        className="banner-member-count"
+                        title={portal.privacy === 'private' ? 'Üye' : 'Üye / Aktif'}
+                    >
                         <Users size={13} strokeWidth={2.2} />
-                        <span>{portal.memberCount || 0}</span>
+                        <span className="banner-member-combined">
+                            <span>{portal.memberCount || 0}</span>
+                            {portal.privacy !== 'private' && typeof portal.onlineCount === 'number' && (
+                                <>
+                                    <span className="banner-member-slash">/</span>
+                                    <span className="banner-online-count">{portal.onlineCount}</span>
+                                </>
+                            )}
+                        </span>
                     </span>
                 </div>
 

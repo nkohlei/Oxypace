@@ -133,7 +133,7 @@ const createDownloadProgressToast = (filename, onCancel) => {
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                 <span id="dl-percent" style="font-family:monospace; font-weight:600; font-size:12px; color:#ffffff;">%0</span>
-                <button id="dl-cancel-btn" type="button" aria-label="İndirmeyi iptal et" style="display:inline-flex; align-items:center; justify-content:center; padding:3px 9px; border-radius:6px; border:1px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.08); color:#e4e4e7; font-size:11px; font-weight:600; cursor:pointer; line-height:1.2; touch-action:manipulation;">İptal</button>
+                <button id="dl-cancel-btn" type="button" aria-label="İndirmeyi iptal et" style="display:inline-flex; align-items:center; justify-content:center; min-height:28px; min-width:50px; padding:4px 11px; border-radius:6px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.1); color:#f4f4f5; font-size:11.5px; font-weight:700; cursor:pointer; line-height:1.2; touch-action:manipulation; pointer-events:auto; position:relative; z-index:5;">İptal</button>
             </div>
         </div>
         <div style="width:100%; height:4px; background:#27272a; border-radius:4px; overflow:hidden; position:relative;">
@@ -186,15 +186,22 @@ const createDownloadProgressToast = (filename, onCancel) => {
     };
 
     if (cancelBtn) {
-        cancelBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
+        let cancelTriggered = false;
+        const triggerCancel = (e) => {
+            if (cancelTriggered) return;
+            cancelTriggered = true;
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
             cancelBtn.disabled = true;
             cancelBtn.style.opacity = '0.5';
             if (typeof onCancel === 'function') {
                 onCancel();
             }
-        });
+        };
+        cancelBtn.addEventListener('touchend', triggerCancel, { passive: false });
+        cancelBtn.addEventListener('click', triggerCancel);
     }
 
     return {
@@ -305,10 +312,19 @@ export const downloadFile = async (url, filename) => {
         }
 
         const resolvedMimeType = guessMimeTypeFromFilename(cleanFilename);
+        const dlToken = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        const apiBase = (
+            import.meta.env.VITE_API_BASE_URL ||
+            axios.defaults.baseURL ||
+            'https://api.oxypace.com.tr'
+        ).replace(/\/+$/, '');
+        const cancellableProxyUrl = `${apiBase}/api/posts/download?url=${encodeURIComponent(fullUrl)}&filename=${encodeURIComponent(cleanFilename)}&dlToken=${encodeURIComponent(dlToken)}`;
+
         let isCancelled = false;
         let progressListener = null;
         const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
         let counter = null;
+        let resolveNativeWait = null;
 
         const handleCancel = () => {
             if (isCancelled) return;
@@ -321,10 +337,23 @@ export const downloadFile = async (url, filename) => {
                 try { progressListener.remove?.(); } catch (_) {}
                 progressListener = null;
             }
+            // Immediately sever server-side download stream so Android native HttpURLConnection aborts & deletes temp file
+            try {
+                fetch(`${apiBase}/api/posts/download/cancel`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dlToken }),
+                    keepalive: true,
+                }).catch(() => {});
+            } catch (_) {}
             if (Capacitor.isNativePlatform()) {
-                try { Downloader.cancelDownload?.().catch?.(() => {}); } catch (_) {}
+                try { Downloader.cancelDownload?.({ dlToken }).catch?.(() => {}); } catch (_) {}
             }
             progressToast?.cancelProgress();
+            if (typeof resolveNativeWait === 'function') {
+                resolveNativeWait({ cancelled: true });
+                resolveNativeWait = null;
+            }
         };
 
         progressToast = createDownloadProgressToast(cleanFilename, handleCancel);
@@ -340,6 +369,10 @@ export const downloadFile = async (url, filename) => {
 
         if (Capacitor.isNativePlatform()) {
             try {
+                const nativeDonePromise = new Promise((resolve) => {
+                    resolveNativeWait = resolve;
+                });
+
                 try {
                     progressListener = await Downloader.addListener('downloadProgress', (data) => {
                         if (isCancelled) return;
@@ -352,11 +385,21 @@ export const downloadFile = async (url, filename) => {
                                 progressListener.remove?.();
                                 progressListener = null;
                             }
+                            if (typeof resolveNativeWait === 'function') {
+                                resolveNativeWait({ cancelled: false });
+                                resolveNativeWait = null;
+                            }
                         } else if (data && data.status === 16) { // STATUS_FAILED
-                            progressToast.errorProgress('İndirme başarısız oldu');
+                            if (!isCancelled) {
+                                progressToast.errorProgress('İndirme başarısız oldu');
+                            }
                             if (progressListener) {
                                 progressListener.remove?.();
                                 progressListener = null;
+                            }
+                            if (typeof resolveNativeWait === 'function') {
+                                resolveNativeWait({ cancelled: isCancelled, failed: !isCancelled });
+                                resolveNativeWait = null;
                             }
                         }
                     });
@@ -364,10 +407,10 @@ export const downloadFile = async (url, filename) => {
                     console.warn('[Download] Could not attach listener to Downloader:', listenerErr);
                 }
 
-                if (isCancelled) return;
+                if (isCancelled) return { cancelled: true };
 
                 await Downloader.downloadFile({
-                    url: fullUrl,
+                    url: cancellableProxyUrl,
                     filename: cleanFilename,
                     mimeType: resolvedMimeType,
                     isApk: false,
@@ -375,8 +418,15 @@ export const downloadFile = async (url, filename) => {
                     description: 'Dosya indiriliyor...'
                 });
 
+                // Wait for download completion or instant user cancellation so batch downloads respect cancel
+                const outcome = await Promise.race([
+                    nativeDonePromise,
+                    new Promise((resolve) => setTimeout(() => resolve({ cancelled: isCancelled }), 300000)),
+                ]);
+                return outcome;
+
             } catch (nativeErr) {
-                if (isCancelled) return;
+                if (isCancelled) return { cancelled: true };
                 console.warn('[Download] Native DownloaderPlugin error, falling back to system intent:', nativeErr);
                 try {
                     window.open(fullUrl, '_system');
@@ -387,9 +437,7 @@ export const downloadFile = async (url, filename) => {
             }
         } else {
             // WEB DOWNLOAD VIA BACKEND PROXY WITH LIVE ADAPTIVE AXIOS PROGRESS
-            const proxyUrl = `/api/posts/download?url=${encodeURIComponent(fullUrl)}&filename=${encodeURIComponent(cleanFilename)}`;
-
-            const response = await axios.get(proxyUrl, {
+            const response = await axios.get(cancellableProxyUrl, {
                 responseType: 'blob',
                 signal: abortController?.signal,
                 onDownloadProgress: (progressEvent) => {
@@ -404,7 +452,7 @@ export const downloadFile = async (url, filename) => {
                 }
             });
 
-            if (isCancelled) return;
+            if (isCancelled) return { cancelled: true };
             counter.finish();
 
             const blob = response.data;
@@ -416,10 +464,11 @@ export const downloadFile = async (url, filename) => {
             a.click();
             document.body.removeChild(a);
             setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
+            return { cancelled: false };
         }
     } catch (error) {
         if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError' || error?.name === 'AbortError') {
-            return;
+            return { cancelled: true };
         }
         console.error('Download helper error:', error);
         if (progressToast) {
