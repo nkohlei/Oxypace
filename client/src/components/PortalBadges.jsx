@@ -23,6 +23,7 @@ const PortalBadges = ({ portal, size = 18 }) => {
     const shape = portal.customBadge?.shape || 'round';
     const borderStyle = portal.customBadge?.borderStyle || 'thin';
     const customSize = Math.max(12, Math.round(size * 0.88));
+    const customRem = `${Number((customSize / 16).toFixed(4))}rem`;
 
     return (
         <span className="portal-badges-container" onClick={(e) => e.stopPropagation()}>
@@ -33,8 +34,8 @@ const PortalBadges = ({ portal, size = 18 }) => {
                 <span
                     className={`custom-badge-frame shape-${shape} border-${borderStyle}`}
                     style={{
-                        width: `${customSize}px`,
-                        height: `${customSize}px`,
+                        width: customRem,
+                        height: customRem,
                     }}
                     title={portal.customBadge.name || 'Özel Portal Rozeti'}
                 >

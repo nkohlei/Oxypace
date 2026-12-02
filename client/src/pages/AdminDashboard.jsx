@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Navigate, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -3677,8 +3678,58 @@ const AdminDashboard = () => {
             return false;
         }
     });
-    const [desktopZoom, setDesktopZoom] = useState(() => getDesktopFitZoom());
-    const pinchStateRef = React.useRef({ active: false, startDist: 0, startZoom: 0.34 });
+    const adminLayoutRef = React.useRef(null);
+    const zoomLabelRef = React.useRef(null);
+    const desktopCameraRef = React.useRef({
+        scale: getDesktopFitZoom(),
+        x: 0,
+        y: 0,
+        rafId: null,
+        inertiaId: null,
+    });
+
+    const getSafeTopPx = () => {
+        if (typeof window === 'undefined') return 0;
+        const probe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-area-top'));
+        return Number.isFinite(probe) && probe > 0 ? probe : 0;
+    };
+
+    const applyDesktopCamera = React.useCallback((rawScale, rawX, rawY) => {
+        const el = adminLayoutRef.current;
+        if (!el) return;
+        const vw = window.innerWidth || 390;
+        const vh = window.innerHeight || 844;
+        const safeTop = getSafeTopPx();
+        const fitScale = Math.min(1, Math.max(0.24, vw / 1280));
+        const scale = Math.min(2.5, Math.max(fitScale, rawScale));
+
+        const contentW = 1280;
+        const contentH = Math.max(el.scrollHeight || 0, Math.ceil((vh - safeTop) / scale));
+
+        const minX = Math.min(0, vw - contentW * scale);
+        const maxX = 0;
+        const minY = Math.min(safeTop, vh - contentH * scale - 48);
+        const maxY = safeTop;
+
+        const x = Math.min(maxX, Math.max(minX, rawX));
+        const y = Math.min(maxY, Math.max(minY, rawY));
+
+        const cam = desktopCameraRef.current;
+        cam.scale = scale;
+        cam.x = x;
+        cam.y = y;
+
+        if (cam.rafId) cancelAnimationFrame(cam.rafId);
+        cam.rafId = requestAnimationFrame(() => {
+            cam.rafId = null;
+            if (adminLayoutRef.current) {
+                adminLayoutRef.current.style.transform = `translate3d(${cam.x.toFixed(2)}px, ${cam.y.toFixed(2)}px, 0) scale(${cam.scale.toFixed(4)})`;
+            }
+            if (zoomLabelRef.current) {
+                zoomLabelRef.current.textContent = `%${Math.round(cam.scale * 100)}`;
+            }
+        });
+    }, []);
 
     const [isMobileScreen, setIsMobileScreen] = useState(() => {
         if (typeof window === 'undefined') return false;
@@ -3693,98 +3744,287 @@ const AdminDashboard = () => {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    // Manage viewport meta tag, CSS desktop zoom, and forced desktop classes
+    // Pure GPU-composited Desktop Mode (zero WebView viewport reflows, zero React re-renders during gestures)
     useEffect(() => {
-        const defaultViewport = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
-        const fitScale = getDesktopFitZoom();
-        const desktopViewport = `width=1280, initial-scale=${fitScale}, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes`;
-
-        let meta = document.querySelector('meta[name="viewport"]');
-        if (!meta) {
-            meta = document.createElement('meta');
-            meta.name = 'viewport';
-            document.head.appendChild(meta);
+        const cam = desktopCameraRef.current;
+        if (cam.inertiaId) {
+            cancelAnimationFrame(cam.inertiaId);
+            cam.inertiaId = null;
         }
 
         if (desktopSiteMode) {
             setSidebarOpen(false);
-            setDesktopZoom(fitScale);
-            meta.setAttribute('content', desktopViewport);
-            document.documentElement.style.setProperty('--admin-desktop-zoom', String(fitScale));
             document.documentElement.classList.add('admin-forced-desktop-mode');
             document.body.classList.add('admin-forced-desktop-mode');
             try { localStorage.setItem('adminDesktopSiteMode', 'true'); } catch {}
+
+            const fitScale = getDesktopFitZoom();
+            const safeTop = getSafeTopPx();
+            applyDesktopCamera(fitScale, 0, safeTop);
         } else {
-            meta.setAttribute('content', defaultViewport);
-            document.documentElement.style.removeProperty('--admin-desktop-zoom');
             document.documentElement.classList.remove('admin-forced-desktop-mode');
             document.body.classList.remove('admin-forced-desktop-mode');
+            if (adminLayoutRef.current) {
+                adminLayoutRef.current.style.transform = '';
+            }
             try { localStorage.setItem('adminDesktopSiteMode', 'false'); } catch {}
         }
 
         return () => {
-            meta.setAttribute('content', defaultViewport);
-            document.documentElement.style.removeProperty('--admin-desktop-zoom');
+            if (cam.rafId) cancelAnimationFrame(cam.rafId);
+            if (cam.inertiaId) cancelAnimationFrame(cam.inertiaId);
             document.documentElement.classList.remove('admin-forced-desktop-mode');
             document.body.classList.remove('admin-forced-desktop-mode');
+            if (adminLayoutRef.current) {
+                adminLayoutRef.current.style.transform = '';
+            }
         };
-    }, [desktopSiteMode]);
+    }, [desktopSiteMode, applyDesktopCamera]);
 
-    // Sync CSS variable + enable 2-finger pinch-to-zoom inside Android WebView when Desktop Mode is active
+    // 60/120fps Focal-Point Pinch-Zoom + Free 2D Pan + Double-Tap Zoom (DOM-ref only, 0 React re-renders)
     useEffect(() => {
-        if (!desktopSiteMode) return;
-        document.documentElement.style.setProperty('--admin-desktop-zoom', String(desktopZoom));
-    }, [desktopSiteMode, desktopZoom]);
+        if (!desktopSiteMode) return undefined;
 
-    useEffect(() => {
-        if (!desktopSiteMode) return;
-        const getTouchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        const gesture = {
+            mode: 'none', // 'none' | 'pan' | 'pinch'
+            startX: 0,
+            startY: 0,
+            camStartX: 0,
+            camStartY: 0,
+            lastX: 0,
+            lastY: 0,
+            lastTime: 0,
+            vx: 0,
+            vy: 0,
+            moved: false,
+            pinchStartDist: 0,
+            pinchStartScale: 0.34,
+            anchorX: 0,
+            anchorY: 0,
+            lastTapTime: 0,
+            lastTapX: 0,
+            lastTapY: 0,
+        };
+
+        const stopInertia = () => {
+            const cam = desktopCameraRef.current;
+            if (cam.inertiaId) {
+                cancelAnimationFrame(cam.inertiaId);
+                cam.inertiaId = null;
+            }
+        };
+
+        const isIgnoredTarget = (target) => {
+            if (!target || typeof target.closest !== 'function') return false;
+            return Boolean(
+                target.closest('.desktop-mode-floating-bar') ||
+                target.closest('.admin-modal') ||
+                target.closest('.admin-modal-content') ||
+                target.closest('.modal-content') ||
+                target.closest('.unauthorized-action-toast-overlay')
+            );
+        };
+
+        const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        const getTouchMid = (t1, t2) => ({
+            x: (t1.clientX + t2.clientX) * 0.5,
+            y: (t1.clientY + t2.clientY) * 0.5,
+        });
 
         const onTouchStart = (e) => {
+            if (isIgnoredTarget(e.target)) {
+                gesture.mode = 'none';
+                return;
+            }
+            stopInertia();
+            const cam = desktopCameraRef.current;
+
             if (e.touches.length === 2) {
-                pinchStateRef.current = {
-                    active: true,
-                    startDist: getTouchDistance(e.touches[0], e.touches[1]),
-                    startZoom: desktopZoom,
-                };
+                const dist = getTouchDist(e.touches[0], e.touches[1]);
+                const mid = getTouchMid(e.touches[0], e.touches[1]);
+                gesture.mode = 'pinch';
+                gesture.moved = true;
+                gesture.pinchStartDist = Math.max(dist, 10);
+                gesture.pinchStartScale = cam.scale;
+                gesture.anchorX = (mid.x - cam.x) / cam.scale;
+                gesture.anchorY = (mid.y - cam.y) / cam.scale;
+            } else if (e.touches.length === 1) {
+                const t = e.touches[0];
+                gesture.mode = 'pan';
+                gesture.moved = false;
+                gesture.startX = t.clientX;
+                gesture.startY = t.clientY;
+                gesture.lastX = t.clientX;
+                gesture.lastY = t.clientY;
+                gesture.lastTime = performance.now();
+                gesture.camStartX = cam.x;
+                gesture.camStartY = cam.y;
+                gesture.vx = 0;
+                gesture.vy = 0;
             }
         };
 
         const onTouchMove = (e) => {
-            if (!pinchStateRef.current.active || e.touches.length !== 2) return;
-            const dist = getTouchDistance(e.touches[0], e.touches[1]);
-            if (pinchStateRef.current.startDist > 10) {
+            if (gesture.mode === 'none') return;
+            const cam = desktopCameraRef.current;
+
+            if (e.touches.length === 2) {
                 e.preventDefault();
-                const ratio = dist / pinchStateRef.current.startDist;
-                const minZ = Math.min(0.28, getDesktopFitZoom());
-                const nextZoom = Math.min(1.5, Math.max(minZ, Number((pinchStateRef.current.startZoom * ratio).toFixed(3))));
-                setDesktopZoom(nextZoom);
+                if (gesture.mode !== 'pinch') {
+                    const d = getTouchDist(e.touches[0], e.touches[1]);
+                    const m = getTouchMid(e.touches[0], e.touches[1]);
+                    gesture.mode = 'pinch';
+                    gesture.moved = true;
+                    gesture.pinchStartDist = Math.max(d, 10);
+                    gesture.pinchStartScale = cam.scale;
+                    gesture.anchorX = (m.x - cam.x) / cam.scale;
+                    gesture.anchorY = (m.y - cam.y) / cam.scale;
+                    return;
+                }
+                const dist = getTouchDist(e.touches[0], e.touches[1]);
+                const mid = getTouchMid(e.touches[0], e.touches[1]);
+                const nextScale = gesture.pinchStartScale * (dist / gesture.pinchStartDist);
+                const vw = window.innerWidth || 390;
+                const fitScale = Math.min(1, Math.max(0.24, vw / 1280));
+                const clampedScale = Math.min(2.5, Math.max(fitScale, nextScale));
+                const nextX = mid.x - gesture.anchorX * clampedScale;
+                const nextY = mid.y - gesture.anchorY * clampedScale;
+                applyDesktopCamera(clampedScale, nextX, nextY);
+                return;
+            }
+
+            if (gesture.mode === 'pan' && e.touches.length === 1) {
+                const t = e.touches[0];
+                const dx = t.clientX - gesture.startX;
+                const dy = t.clientY - gesture.startY;
+                if (!gesture.moved && Math.hypot(dx, dy) > 6) {
+                    gesture.moved = true;
+                }
+                if (gesture.moved) {
+                    e.preventDefault();
+                    const now = performance.now();
+                    const dt = Math.max(1, now - gesture.lastTime);
+                    gesture.vx = (t.clientX - gesture.lastX) / dt;
+                    gesture.vy = (t.clientY - gesture.lastY) / dt;
+                    gesture.lastX = t.clientX;
+                    gesture.lastY = t.clientY;
+                    gesture.lastTime = now;
+                    applyDesktopCamera(cam.scale, gesture.camStartX + dx, gesture.camStartY + dy);
+                }
             }
         };
 
         const onTouchEnd = (e) => {
-            if (e.touches.length < 2) {
-                pinchStateRef.current.active = false;
+            if (gesture.mode === 'none') return;
+            const cam = desktopCameraRef.current;
+
+            // Transition smoothly from 2-finger pinch back to 1-finger pan without jump
+            if (e.touches.length === 1) {
+                const t = e.touches[0];
+                gesture.mode = 'pan';
+                gesture.moved = true;
+                gesture.startX = t.clientX;
+                gesture.startY = t.clientY;
+                gesture.lastX = t.clientX;
+                gesture.lastY = t.clientY;
+                gesture.lastTime = performance.now();
+                gesture.camStartX = cam.x;
+                gesture.camStartY = cam.y;
+                gesture.vx = 0;
+                gesture.vy = 0;
+                return;
             }
+
+            if (e.touches.length === 0) {
+                const wasPan = gesture.mode === 'pan';
+                const wasMoved = gesture.moved;
+                gesture.mode = 'none';
+
+                // Double-tap on non-interactive surface zooms cleanly into tapped point
+                if (wasPan && !wasMoved) {
+                    const isInteractive = e.target?.closest?.('button, a, input, textarea, select, label');
+                    const now = performance.now();
+                    if (
+                        !isInteractive &&
+                        now - gesture.lastTapTime < 280 &&
+                        Math.hypot(gesture.startX - gesture.lastTapX, gesture.startY - gesture.lastTapY) < 28
+                    ) {
+                        gesture.lastTapTime = 0;
+                        const fitScale = getDesktopFitZoom();
+                        const targetScale = cam.scale > fitScale * 1.35 ? fitScale : Math.min(1.15, fitScale * 2.4);
+                        const anchorX = (gesture.startX - cam.x) / cam.scale;
+                        const anchorY = (gesture.startY - cam.y) / cam.scale;
+                        const nextX = targetScale <= fitScale ? 0 : gesture.startX - anchorX * targetScale;
+                        const nextY = targetScale <= fitScale ? getSafeTopPx() : gesture.startY - anchorY * targetScale;
+                        applyDesktopCamera(targetScale, nextX, nextY);
+                    } else {
+                        gesture.lastTapTime = now;
+                        gesture.lastTapX = gesture.startX;
+                        gesture.lastTapY = gesture.startY;
+                    }
+                    return;
+                }
+
+                // Gentle momentum inertia after 1-finger pan
+                if (wasPan && wasMoved && Math.hypot(gesture.vx, gesture.vy) > 0.14) {
+                    let vx = Math.max(-2.6, Math.min(2.6, gesture.vx)) * 16;
+                    let vy = Math.max(-2.6, Math.min(2.6, gesture.vy)) * 16;
+                    const step = () => {
+                        vx *= 0.91;
+                        vy *= 0.91;
+                        if (Math.hypot(vx, vy) < 0.35) {
+                            cam.inertiaId = null;
+                            return;
+                        }
+                        applyDesktopCamera(cam.scale, cam.x + vx, cam.y + vy);
+                        cam.inertiaId = requestAnimationFrame(step);
+                    };
+                    cam.inertiaId = requestAnimationFrame(step);
+                }
+            }
+        };
+
+        const onResize = () => {
+            const cam = desktopCameraRef.current;
+            applyDesktopCamera(cam.scale, cam.x, cam.y);
         };
 
         window.addEventListener('touchstart', onTouchStart, { passive: true });
         window.addEventListener('touchmove', onTouchMove, { passive: false });
         window.addEventListener('touchend', onTouchEnd, { passive: true });
+        window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+        window.addEventListener('resize', onResize, { passive: true });
         return () => {
+            stopInertia();
             window.removeEventListener('touchstart', onTouchStart);
             window.removeEventListener('touchmove', onTouchMove);
             window.removeEventListener('touchend', onTouchEnd);
+            window.removeEventListener('touchcancel', onTouchEnd);
+            window.removeEventListener('resize', onResize);
         };
-    }, [desktopSiteMode, desktopZoom]);
+    }, [desktopSiteMode, applyDesktopCamera]);
 
     const toggleDesktopSiteMode = () => {
         setDesktopSiteMode(prev => !prev);
     };
 
     const adjustDesktopZoom = (delta) => {
-        const minZ = Math.min(0.28, getDesktopFitZoom());
-        setDesktopZoom((prev) => Math.min(1.5, Math.max(minZ, Number((prev + delta).toFixed(2)))));
+        const cam = desktopCameraRef.current;
+        const vw = window.innerWidth || 390;
+        const vh = window.innerHeight || 844;
+        const cx = vw * 0.5;
+        const cy = vh * 0.5;
+        const anchorX = (cx - cam.x) / cam.scale;
+        const anchorY = (cy - cam.y) / cam.scale;
+        const fitScale = Math.min(1, Math.max(0.24, vw / 1280));
+        const nextScale = Math.min(2.5, Math.max(fitScale, Number((cam.scale + delta).toFixed(3))));
+        const nextX = cx - anchorX * nextScale;
+        const nextY = cy - anchorY * nextScale;
+        applyDesktopCamera(nextScale, nextX, nextY);
+    };
+
+    const resetDesktopZoom = () => {
+        applyDesktopCamera(getDesktopFitZoom(), 0, getSafeTopPx());
     };
 
     // Bot Management State
@@ -6076,7 +6316,7 @@ const AdminDashboard = () => {
     );
 
     return (
-        <div className={`admin-layout ${desktopSiteMode ? 'desktop-mode-active' : ''}`}>
+        <div ref={adminLayoutRef} className={`admin-layout ${desktopSiteMode ? 'desktop-mode-active' : ''}`}>
             {/* Unauthorized Action Warning Toast Alert */}
             {unauthorizedAlert.show && (
                 <div className="unauthorized-action-toast-overlay" onClick={() => setUnauthorizedAlert(prev => ({ ...prev, show: false }))}>
@@ -12263,29 +12503,30 @@ const AdminDashboard = () => {
                 </div>
             )}
 
-            {/* Quick Zoom & Return Floating Bar for Mobile Desktop Mode */}
-            {desktopSiteMode && (
+            {/* Quick Zoom & Return Floating Bar rendered via portal outside transformed canvas */}
+            {desktopSiteMode && typeof document !== 'undefined' && createPortal(
                 <div className="desktop-mode-floating-bar" role="toolbar" aria-label="Masaüstü görünüm kontrolleri">
                     <button
                         type="button"
                         className="desktop-zoom-btn"
-                        onClick={() => adjustDesktopZoom(-0.1)}
+                        onClick={() => adjustDesktopZoom(-0.15)}
                         aria-label="Uzaklaştır"
                     >
                         −
                     </button>
                     <button
                         type="button"
+                        ref={zoomLabelRef}
                         className="desktop-zoom-reset"
-                        onClick={() => setDesktopZoom(getDesktopFitZoom())}
+                        onClick={resetDesktopZoom}
                         title="Ekrana sığdır"
                     >
-                        %{Math.round(desktopZoom * 100)}
+                        %{Math.round(desktopCameraRef.current.scale * 100)}
                     </button>
                     <button
                         type="button"
                         className="desktop-zoom-btn"
-                        onClick={() => adjustDesktopZoom(0.1)}
+                        onClick={() => adjustDesktopZoom(0.15)}
                         aria-label="Yakınlaştır"
                     >
                         +
@@ -12300,7 +12541,8 @@ const AdminDashboard = () => {
                         <Smartphone size={14} />
                         <span>Mobil</span>
                     </button>
-                </div>
+                </div>,
+                document.body
             )}
             </div>
         </div>

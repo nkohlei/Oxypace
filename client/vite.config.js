@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'fs';
+import { oxypaceResponsiveRemPlugin } from './vite-responsive-rem-plugin.js';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'));
 
@@ -13,7 +14,7 @@ const portalBase = process.env.VITE_APP_TARGET === 'desktop' ? './' : '/';
 
 export default defineConfig({
     base: portalBase,
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), oxypaceResponsiveRemPlugin()],
     define: {
         // Inject package.json version so Footer (and any component) can read it at runtime
         'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version),

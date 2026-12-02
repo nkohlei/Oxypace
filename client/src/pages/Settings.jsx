@@ -13,6 +13,7 @@ import Badge from '../components/Badge';
 import UserBadges from '../components/UserBadges';
 import { getImageUrl } from '../utils/imageUtils';
 import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import { getVersionSummary, downloadOtaUpdate, applyReadyOtaBundle, deferReadyOtaBundle, checkOtaAvailability, CURRENT_OTA_VERSION } from '../utils/otaUpdater';
 import { getPerformanceMode, applyPerformanceMode, detectLowEndDevice } from '../utils/performanceMode';
 import {
@@ -49,6 +50,27 @@ const Settings = () => {
             }
         } catch (_) {}
     }, [location.search, location.state]);
+
+    const openSettingsSection = (section) => {
+        if (!section || section === 'main') {
+            setActiveMenu('main');
+            navigate('/settings', { replace: true });
+            return;
+        }
+        const comingFromMain = activeMenu === 'main';
+        setActiveMenu(section);
+        navigate(`/settings?section=${encodeURIComponent(section)}`, {
+            replace: !comingFromMain,
+        });
+    };
+
+    const goBackToMain = () => {
+        setActiveMenu('main');
+        const params = new URLSearchParams(location.search);
+        if (params.get('section') || params.get('tab')) {
+            navigate('/settings', { replace: true });
+        }
+    };
 
     // Settings State
     const [notifications, setNotifications] = useState({
@@ -515,6 +537,65 @@ const Settings = () => {
         }
     }, [location.search, location.state]);
 
+    // Keep Android hardware/gesture Back button 100% synced with in-app Settings back navigation
+    const backStateRef = useRef({
+        activeMenu: 'main',
+        showPasswordModal: false,
+        showDeleteModal: false,
+        otaReadyPrompt: null,
+    });
+
+    useEffect(() => {
+        backStateRef.current = {
+            activeMenu,
+            showPasswordModal,
+            showDeleteModal,
+            otaReadyPrompt,
+        };
+    }, [activeMenu, showPasswordModal, showDeleteModal, otaReadyPrompt]);
+
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return undefined;
+        let listenerHandle = null;
+        let cancelled = false;
+
+        CapacitorApp.addListener('backButton', () => {
+            const st = backStateRef.current;
+            if (st.showPasswordModal) {
+                setShowPasswordModal(false);
+                return;
+            }
+            if (st.showDeleteModal) {
+                setShowDeleteModal(false);
+                return;
+            }
+            if (st.otaReadyPrompt) {
+                setOtaReadyPrompt(null);
+                return;
+            }
+            if (st.activeMenu && st.activeMenu !== 'main') {
+                goBackToMain();
+                return;
+            }
+            if (window.history.length > 1) {
+                navigate(-1);
+            } else {
+                navigate('/');
+            }
+        }).then((handle) => {
+            if (cancelled) {
+                handle?.remove?.();
+            } else {
+                listenerHandle = handle;
+            }
+        }).catch(() => {});
+
+        return () => {
+            cancelled = true;
+            listenerHandle?.remove?.();
+        };
+    }, []);
+
     useEffect(() => {
         fetchSettings();
     }, []);
@@ -876,7 +957,7 @@ const Settings = () => {
                     {activeMenu !== 'main' && (
                         <button
                             className="mobile-back-btn-inline"
-                            onClick={() => setActiveMenu('main')}
+                            onClick={goBackToMain}
                         >
                             <svg
                                 viewBox="0 0 24 24"
@@ -911,7 +992,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'account' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('account')}
+                    onClick={() => openSettingsSection('account')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'account' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'account' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
@@ -920,7 +1001,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'verification' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('verification')}
+                    onClick={() => openSettingsSection('verification')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'verification' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'verification' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
@@ -929,7 +1010,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'privacy' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('privacy')}
+                    onClick={() => openSettingsSection('privacy')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'privacy' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'privacy' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
@@ -938,7 +1019,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'devices' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('devices')}
+                    onClick={() => openSettingsSection('devices')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'devices' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'devices' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
@@ -958,7 +1039,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'notifications' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('notifications')}
+                    onClick={() => openSettingsSection('notifications')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'notifications' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'notifications' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
@@ -967,7 +1048,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'video' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('video')}
+                    onClick={() => openSettingsSection('video')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'video' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'video' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <Video size={20} />
@@ -976,7 +1057,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'live_rooms' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('live_rooms')}
+                    onClick={() => openSettingsSection('live_rooms')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'live_rooms' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'live_rooms' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <Tv size={20} />
@@ -985,7 +1066,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'display' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('display')}
+                    onClick={() => openSettingsSection('display')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'display' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'display' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <Type size={20} />
@@ -994,7 +1075,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'performance' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('performance')}
+                    onClick={() => openSettingsSection('performance')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'performance' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'performance' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <Zap size={20} />
@@ -1003,7 +1084,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'version' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('version')}
+                    onClick={() => openSettingsSection('version')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'version' ? 'var(--text-primary)' : 'var(--text-secondary)', backgroundColor: activeMenu === 'version' ? 'var(--bg-hover)' : 'transparent' }}
                 >
                     <Info size={20} />
@@ -1053,7 +1134,7 @@ const Settings = () => {
 
                 <div
                     className={`channel-item ${activeMenu === 'danger' ? 'active' : ''}`}
-                    onClick={() => setActiveMenu('danger')}
+                    onClick={() => openSettingsSection('danger')}
                     style={{ padding: '8px', margin: '2px 0', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', color: activeMenu === 'danger' ? 'var(--text-primary)' : '#ff4d4d', backgroundColor: activeMenu === 'danger' ? 'rgba(255, 77, 77, 0.1)' : 'transparent' }}
                 >
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: '#ff4d4d' }}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
@@ -1134,7 +1215,7 @@ const Settings = () => {
                         <div className="title-group">
                             <button
                                 className="minimal-back-btn"
-                                onClick={() => setActiveMenu('main')}
+                                onClick={goBackToMain}
                                 aria-label="Geri Dön"
                             >
                                 <svg
@@ -1246,7 +1327,7 @@ const Settings = () => {
                         </div>
                         <button
                             className="settings-action-btn"
-                            onClick={() => setActiveMenu('privacy')}
+                            onClick={() => openSettingsSection('privacy')}
                         >
                             Soruları Yönet
                         </button>
@@ -1298,7 +1379,7 @@ const Settings = () => {
                     </div>
                     <button
                         className="settings-action-btn danger"
-                        onClick={() => setActiveMenu('danger')}
+                        onClick={() => openSettingsSection('danger')}
                     >
                         Hesap İşlemleri
                     </button>
@@ -2082,71 +2163,49 @@ const Settings = () => {
     const renderDisplayMenu = () => {
         const isDefaultScale = displayScale.fontScale === 1.0;
         const activeFontOpt = FONT_SCALE_OPTIONS.find((o) => o.value === displayScale.fontScale) || FONT_SCALE_OPTIONS[2];
-        const previewAvatarSize = Math.round(38 * displayScale.layoutScale);
-        const previewGap = Math.round(12 * displayScale.layoutScale);
-        const previewPad = Math.round(16 * displayScale.layoutScale);
 
         return (
-            <div className="submenu-content display-text-size-page">
+            <div className="submenu-content animation-slide-in">
                 {/* Live Preview */}
-                <div className="settings-group-container display-text-section">
+                <div className="settings-group-container">
                     <h3 className="settings-group-title">Canlı Önizleme</h3>
-                    <div
-                        className="settings-card display-scale-preview-card"
-                        style={{ padding: `${previewPad}px` }}
-                    >
-                        <div className="display-preview-row" style={{ gap: `${previewGap}px` }}>
-                            <div
-                                className="display-preview-avatar"
-                                style={{
-                                    width: `${previewAvatarSize}px`,
-                                    height: `${previewAvatarSize}px`,
-                                    fontSize: `${(15 * displayScale.fontScale).toFixed(1)}px`,
-                                }}
-                            >
-                                O
-                            </div>
+                    <div className="settings-card">
+                        <div className="display-preview-row">
+                            <div className="display-preview-avatar">O</div>
                             <div className="display-preview-body">
                                 <div className="display-preview-header">
-                                    <span
-                                        className="display-preview-name"
-                                        style={{ fontSize: `${(14.5 * displayScale.fontScale).toFixed(1)}px` }}
-                                    >
+                                    <span className="display-preview-name">
                                         Oxypace
+                                        <Badge type="blue" size={15} />
                                     </span>
-                                    <span
-                                        className="display-preview-time"
-                                        style={{ fontSize: `${(12 * displayScale.fontScale).toFixed(1)}px` }}
-                                    >
-                                        Şimdi
-                                    </span>
+                                    <span className="display-preview-time">Şimdi</span>
                                 </div>
-                                <p
-                                    className="display-preview-text"
-                                    style={{ fontSize: `${(14.5 * displayScale.fontScale).toFixed(1)}px` }}
-                                >
-                                    Yazı boyutunu değiştirdiğinizde metinler ve sayfa içi düzenler ekran genişliğini bozmadan orantılı olarak uyarlanır.
+                                <p className="display-preview-text">
+                                    Yazı boyutu değiştiğinde metinler, simgeler, rozetler, avatarlar ve kart düzenleri ekran genişliğini bozmadan tüm sayfalarda orantılı olarak uyarlanır.
                                 </p>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Text Size Controls */}
-                <div className="settings-group-container display-text-section">
-                    <div className="display-section-title-row">
-                        <h3 className="settings-group-title" style={{ margin: 0 }}>Yazı Boyutu</h3>
-                        <span className="display-scale-silver-badge">
-                            {activeFontOpt.label} · {activeFontOpt.pct}
-                        </span>
-                    </div>
+                {/* Text Size Controls (Platform-native Settings style) */}
+                <div className="settings-group-container" style={{ marginTop: '24px' }}>
+                    <h3 className="settings-group-title">Yazı ve Arayüz Yoğunluğu</h3>
+                    <div className="settings-card">
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                            <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                                Mevcut boyut: <strong style={{ color: 'var(--text-primary)' }}>{activeFontOpt.label}</strong>
+                            </span>
+                            <span className="lr-rec-pill">
+                                {activeFontOpt.pct}
+                            </span>
+                        </div>
 
-                    <div className="settings-card display-scale-control-card">
-                        <p className="display-scale-helper">
-                            Mevcut düzen <strong>Varsayılan (%100)</strong> değerindedir. Seçtiğiniz boyuta göre gönderi, mesaj ve sayfa içi satır düzenleri orantılı büyür veya küçülür.
+                        <p className="settings-section-desc" style={{ marginBottom: '14px' }}>
+                            Varsayılan düzen <b>%100</b> değerindedir. Seçtiğiniz ölçeğe göre tüm sayfalardaki yazılar, ikonlar, rozetler, portal avatarları ve butonlar orantılı büyür veya küçülür.
                         </p>
 
-                        <div className="display-scale-silver-list" role="radiogroup" aria-label="Yazı Boyutu">
+                        <div className="segmented-options-group display-scale-segmented" role="radiogroup" aria-label="Yazı Boyutu">
                             {FONT_SCALE_OPTIONS.map((opt) => {
                                 const isActive = displayScale.fontScale === opt.value;
                                 return (
@@ -2155,41 +2214,29 @@ const Settings = () => {
                                         type="button"
                                         role="radio"
                                         aria-checked={isActive}
-                                        className={`display-scale-silver-btn ${isActive ? 'active' : ''}`}
+                                        className={`segment-btn display-scale-seg-btn ${isActive ? 'active' : ''}`}
                                         onClick={() => handleFontScaleChange(opt.value)}
                                     >
-                                        <span className="display-scale-silver-left">
-                                            <span className="display-scale-silver-indicator">
-                                                {isActive && <Check size={13} strokeWidth={2.75} />}
-                                            </span>
-                                            <span className="display-scale-silver-label">{opt.label}</span>
-                                        </span>
-                                        <span className="display-scale-silver-right">
-                                            <span
-                                                className="display-scale-silver-sample"
-                                                style={{ fontSize: `${(14 * opt.value).toFixed(1)}px` }}
-                                            >
-                                                Aa
-                                            </span>
-                                            <span className="display-scale-silver-pct">{opt.pct}</span>
-                                        </span>
+                                        <span>{opt.label}</span>
+                                        <span className="display-scale-seg-pct">{opt.pct}</span>
                                     </button>
                                 );
                             })}
                         </div>
-                    </div>
-                </div>
 
-                <div className="display-scale-footer">
-                    <button
-                        type="button"
-                        className="display-scale-reset-btn"
-                        onClick={handleResetDisplayScale}
-                        disabled={isDefaultScale}
-                    >
-                        <RotateCcw size={14} />
-                        <span>Varsayılan Boyuta Sıfırla (%100)</span>
-                    </button>
+                        {!isDefaultScale && (
+                            <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'flex-end' }}>
+                                <button
+                                    type="button"
+                                    className="segment-btn display-scale-inline-reset"
+                                    onClick={handleResetDisplayScale}
+                                >
+                                    <RotateCcw size={14} />
+                                    <span>Varsayılana Sıfırla (%100)</span>
+                                </button>
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         );

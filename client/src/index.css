@@ -88,7 +88,7 @@ html.has-gesture-nav {
   --safe-area-bottom: max(var(--system-nav-height, 0px), env(safe-area-inset-bottom, 0px));
 }
 
-/* ── Proportional Text & In-Page Layout Scaling (Native Dynamic Type — Zero Viewport Shrink) ── */
+/* ── Platform-Wide Proportional Text & UI Density Scaling (Root REM + SVG/Badge Sync — Zero Viewport Shrink) ── */
 :root {
   --oxypace-font-scale: 1;
   --oxypace-layout-scale: 1;
@@ -98,7 +98,64 @@ html[data-font-scaled="true"] {
   font-size: calc(16px * var(--oxypace-font-scale, 1));
 }
 
-/* Primary body & message copy */
+/* Guarantee full-bleed viewport width (never shrinks or overflows horizontally at any scale) */
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode),
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) body,
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) #root {
+  width: 100% !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box;
+}
+
+/* Scale inline-attribute Lucide & UI SVG icons proportionally with text size */
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="12"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="12"][height="12"] {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="14"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="14"][height="14"] {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="15"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="15"][height="15"] {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="16"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="16"][height="16"] {
+  width: 1rem;
+  height: 1rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="18"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="18"][height="18"] {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="20"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="20"][height="20"] {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="22"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="22"][height="22"] {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="24"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="24"][height="24"] {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg.lucide[width="28"],
+html[data-font-scaled="true"]:not(.admin-forced-desktop-mode) svg[width="28"][height="28"] {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* Prevent long strings from breaking cards at large text scales */
 html[data-font-scaled="true"] .post-content,
 html[data-font-scaled="true"] .post-text,
 html[data-font-scaled="true"] .message-text,
@@ -106,89 +163,9 @@ html[data-font-scaled="true"] .message-bubble-text,
 html[data-font-scaled="true"] .comment-text,
 html[data-font-scaled="true"] .portal-message-text,
 html[data-font-scaled="true"] .profile-bio,
-html[data-font-scaled="true"] .legal-section p,
-html[data-font-scaled="true"] .legal-list {
-  font-size: calc(14.5px * var(--oxypace-font-scale, 1)) !important;
-  line-height: 1.52 !important;
+html[data-font-scaled="true"] .legal-section p {
   overflow-wrap: anywhere;
   word-break: break-word;
-}
-
-/* Usernames, conversation titles, menu labels */
-html[data-font-scaled="true"] .conv-name,
-html[data-font-scaled="true"] .post-author-name,
-html[data-font-scaled="true"] .channel-name,
-html[data-font-scaled="true"] .member-name,
-html[data-font-scaled="true"] .settings-item-label,
-html[data-font-scaled="true"] .settings-item-title,
-html[data-font-scaled="true"] .channel-item > span,
-html[data-font-scaled="true"] .notif-content,
-html[data-font-scaled="true"] .notification-text {
-  font-size: calc(14.5px * var(--oxypace-font-scale, 1)) !important;
-}
-
-/* Secondary descriptions, previews & metadata */
-html[data-font-scaled="true"] .conv-preview,
-html[data-font-scaled="true"] .settings-item-desc,
-html[data-font-scaled="true"] .version-update-notes,
-html[data-font-scaled="true"] .version-info-row,
-html[data-font-scaled="true"] .post-timestamp,
-html[data-font-scaled="true"] .comment-time,
-html[data-font-scaled="true"] .notif-time {
-  font-size: calc(13px * var(--oxypace-font-scale, 1)) !important;
-  line-height: 1.45 !important;
-}
-
-/* Section & card headings */
-html[data-font-scaled="true"] .settings-group-title,
-html[data-font-scaled="true"] .inbox-header h2,
-html[data-font-scaled="true"] .notifications-header h2,
-html[data-font-scaled="true"] .legal-section h2 {
-  font-size: calc(15px * var(--oxypace-font-scale, 1)) !important;
-}
-
-/* Form controls */
-html[data-font-scaled="true"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html[data-font-scaled="true"] textarea,
-html[data-font-scaled="true"] select {
-  font-size: calc(14px * var(--oxypace-font-scale, 1));
-}
-
-/* Proportional in-page layout breathing (cards, rows, gaps & avatars scale harmoniously while width stays 100%) */
-html[data-font-scaled="true"] .post-card,
-html[data-font-scaled="true"] .settings-card,
-html[data-font-scaled="true"] .notification-item,
-html[data-font-scaled="true"] .legal-section {
-  padding: calc(14px * var(--oxypace-layout-scale, 1)) calc(14px * var(--oxypace-layout-scale, 1)) !important;
-  gap: calc(10px * var(--oxypace-layout-scale, 1));
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-html[data-font-scaled="true"] .conv-item,
-html[data-font-scaled="true"] .settings-item {
-  padding-top: calc(11px * var(--oxypace-layout-scale, 1)) !important;
-  padding-bottom: calc(11px * var(--oxypace-layout-scale, 1)) !important;
-  gap: calc(11px * var(--oxypace-layout-scale, 1)) !important;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-html[data-font-scaled="true"] .conv-avatar {
-  width: calc(46px * var(--oxypace-layout-scale, 1)) !important;
-  height: calc(46px * var(--oxypace-layout-scale, 1)) !important;
-  min-width: calc(46px * var(--oxypace-layout-scale, 1)) !important;
-}
-
-html[data-font-scaled="true"] .post-avatar {
-  width: calc(40px * var(--oxypace-layout-scale, 1)) !important;
-  height: calc(40px * var(--oxypace-layout-scale, 1)) !important;
-  min-width: calc(40px * var(--oxypace-layout-scale, 1)) !important;
-}
-
-html[data-font-scaled="true"] .settings-group-container {
-  gap: calc(8px * var(--oxypace-layout-scale, 1));
-  margin-bottom: calc(16px * var(--oxypace-layout-scale, 1));
 }
 
 /* Reusable High-FPS Motion Keyframes */

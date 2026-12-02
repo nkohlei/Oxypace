@@ -16,6 +16,7 @@ const UserBadges = ({ user, size = 18 }) => {
     // Optical scale: The verified rosette path occupies ~75-80% of its bounding box.
     // Scaling the custom badge frame to 0.88 ensures both badges have identical optical height.
     const customSize = Math.max(12, Math.round(size * 0.88));
+    const customRem = `${Number((customSize / 16).toFixed(4))}rem`;
 
     return (
         <span className="user-badges-container" onClick={(e) => e.stopPropagation()}>
@@ -26,8 +27,8 @@ const UserBadges = ({ user, size = 18 }) => {
                 <span
                     className={`custom-badge-frame shape-${shape} border-${borderStyle}`}
                     style={{
-                        width: `${customSize}px`,
-                        height: `${customSize}px`,
+                        width: customRem,
+                        height: customRem,
                     }}
                     title={user.customBadge.name || 'Özel Rozet'}
                 >

@@ -118,8 +118,9 @@ const Badge = ({ type, badge, size = 20, className = '' }) => {
     if (typeof type === 'string' && type.startsWith('_icon_')) {
         const iconName = type.replace('_icon_', '');
         const IconComp = LUCIDE_MAP[iconName] || CheckCircle2;
+        const iconRem = `${Number((Number(size) / 16).toFixed(4))}rem`;
         return (
-            <span className={`verification-badge ${className}`} style={{ width: size, height: size }}>
+            <span className={`verification-badge ${className}`} style={{ width: iconRem, height: iconRem }}>
                 <IconComp size={size} strokeWidth={2} />
             </span>
         );
@@ -192,11 +193,12 @@ const Badge = ({ type, badge, size = 20, className = '' }) => {
     const animClass = animationType !== 'none' ? `badge-anim-${animationType}` : '';
     const styleClass = styleType === 'iridescent' ? 'badge-style-iridescent' : (styleType === 'neon' ? 'badge-style-neon' : '');
 
+    const sizeRem = `${Number((Number(size) / 16).toFixed(4))}rem`;
     const wrapperStyle = {
-        width: `${size}px`,
-        height: `${size}px`,
-        minWidth: `${size}px`,
-        minHeight: `${size}px`,
+        width: sizeRem,
+        height: sizeRem,
+        minWidth: sizeRem,
+        minHeight: sizeRem,
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',

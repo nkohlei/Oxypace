@@ -7875,10 +7875,10 @@ body.light .modal-overlay-modern,
     border: 1.5px solid #000;
 }
 
-/* Floating zoom & return toolbar when Desktop Mode is active (Solid Matte Monochrome) */
+/* Floating zoom & return toolbar when Desktop Mode is active (Solid Matte Monochrome, unscaled portal) */
 .desktop-mode-floating-bar {
     position: fixed;
-    bottom: max(18px, env(safe-area-inset-bottom, 18px));
+    bottom: max(18px, var(--safe-area-bottom, env(safe-area-inset-bottom, 18px)));
     right: 16px;
     z-index: 999999;
     display: inline-flex;
@@ -7894,8 +7894,7 @@ body.light .modal-overlay-modern,
     font-weight: 600;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    zoom: calc(1 / var(--admin-desktop-zoom, 1));
+    transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .desktop-mode-floating-bar:hover {
@@ -7952,49 +7951,56 @@ body.light .modal-overlay-modern,
     background: rgba(255, 255, 255, 0.16);
 }
 
-/* ── Enforce Full Desktop Site Styles & Zoomable 1280px Canvas when Desktop Site Mode is Active ── */
+/* ── Pure GPU-Composited 1280px Desktop Mode Stage (60/120fps Focal-Point Pinch & Pan) ── */
 html.admin-forced-desktop-mode,
 body.admin-forced-desktop-mode {
-    width: 100% !important;
-    overflow: auto !important;
-    -webkit-overflow-scrolling: touch !important;
-    touch-action: pan-x pan-y pinch-zoom !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
     background: #090a0e !important;
+    touch-action: none !important;
 }
 
 body.admin-forced-desktop-mode #root {
-    width: auto !important;
-    min-width: 100% !important;
-    overflow: visible !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    overflow: hidden !important;
+    position: relative !important;
 }
 
 body.admin-forced-desktop-mode .admin-layout {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
     width: 1280px !important;
     min-width: 1280px !important;
     max-width: none !important;
-    min-height: calc(100vh / var(--admin-desktop-zoom, 1)) !important;
-    padding-top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) / var(--admin-desktop-zoom, 1)) !important;
+    min-height: 100vh !important;
+    height: auto !important;
     flex-direction: row !important;
     overflow: visible !important;
-    zoom: var(--admin-desktop-zoom, 0.34);
-    touch-action: pan-x pan-y pinch-zoom !important;
+    transform-origin: 0 0 !important;
+    will-change: transform !important;
+    touch-action: none !important;
 }
 
-/* Keep desktop sidebar side-by-side in full 1280px desktop layout */
+/* Keep desktop sidebar side-by-side in full 1280px desktop layout (zero sticky paint stalls) */
 body.admin-forced-desktop-mode .admin-sidebar {
-    position: sticky !important;
-    top: 0 !important;
-    left: 0 !important;
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
     bottom: auto !important;
     transform: none !important;
-    height: calc(100vh / var(--admin-desktop-zoom, 1)) !important;
+    height: auto !important;
+    min-height: 100vh !important;
     width: 260px !important;
     min-width: 260px !important;
     flex-shrink: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     box-shadow: none !important;
-    z-index: 100 !important;
+    z-index: 10 !important;
 }
 
 body.admin-forced-desktop-mode .sidebar-header {
@@ -8012,6 +8018,7 @@ body.admin-forced-desktop-mode .admin-main-wrapper {
     width: 1020px !important;
     min-width: 1020px !important;
     max-width: none !important;
+    height: auto !important;
     margin-left: 0 !important;
     padding-top: 0 !important;
     display: flex !important;
@@ -8024,8 +8031,8 @@ body.admin-forced-desktop-mode .admin-content {
     width: 100% !important;
     min-width: 960px !important;
     max-width: none !important;
+    height: auto !important;
     overflow: visible !important;
-    touch-action: pan-x pan-y pinch-zoom !important;
 }
 
 body.admin-forced-desktop-mode .admin-users-box-grid,
