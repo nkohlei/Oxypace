@@ -8,6 +8,7 @@ import { getImageUrl } from '../utils/imageUtils';
 import CommentSection from './CommentSection';
 import ShareModal from './ShareModal';
 import UserAvatar from './UserAvatar';
+import FadeTruncateText from './FadeTruncateText';
 import UserBadges from './UserBadges';
 import { linkifyText, truncateAndLinkifyText, extractFirstUrl } from '../utils/linkify';
 import VideoPlayer from './VideoPlayer';
@@ -170,38 +171,6 @@ const YouTubeFacade = ({ media }) => {
     );
 };
 
-
-const FadeTruncateSpan = ({ className, children }) => {
-    const ref = useRef(null);
-
-    useEffect(() => {
-        const el = ref.current;
-        if (!el) return;
-        const check = () => {
-            if (!ref.current) return;
-            const isOverflowing = ref.current.scrollWidth > ref.current.clientWidth + 1;
-            if (isOverflowing) {
-                ref.current.setAttribute('data-faded', 'true');
-            } else {
-                ref.current.removeAttribute('data-faded');
-            }
-        };
-        check();
-        if (typeof ResizeObserver !== 'undefined') {
-            const ro = new ResizeObserver(check);
-            ro.observe(el);
-            return () => ro.disconnect();
-        }
-        window.addEventListener('resize', check);
-        return () => window.removeEventListener('resize', check);
-    }, [children]);
-
-    return (
-        <span ref={ref} className={`${className} fade-truncate`}>
-            {children}
-        </span>
-    );
-};
 
 const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorityMount = false }) => {
     const { user, updateUser, token: authContextToken } = useAuth(); // Destructure updateUser and token
@@ -751,9 +720,9 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                             className="header-info-link"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <FadeTruncateSpan className="author-name">
+                            <FadeTruncateText className="author-name">
                                 {author.profile?.displayName || author.username}
-                            </FadeTruncateSpan>
+                            </FadeTruncateText>
                             {author.isDeleted && (
                                 <span className="deleted-user-badge" style={{
                                     marginLeft: '6px',
@@ -792,7 +761,7 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                                     <Bot size={11} strokeWidth={2.5} /> BOT
                                 </span>
                             )}
-                            <FadeTruncateSpan className="author-username">@{author.username}</FadeTruncateSpan>
+                            <FadeTruncateText className="author-username">@{author.username}</FadeTruncateText>
                         </Link>
                         <span className="post-time">· {formatDate(post.createdAt)}</span>
                     </div>

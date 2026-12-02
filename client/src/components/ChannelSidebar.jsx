@@ -5,6 +5,7 @@ import { useUI } from '../context/UIContext';
 import InviteUserModal from './InviteUserModal';
 import Badge from './Badge';
 import PortalBadges from './PortalBadges';
+import FadeTruncateText from './FadeTruncateText';
 import UserBar from './UserBar';
 import { useGlobalStore } from '../store/useGlobalStore';
 import { useVoice } from '../context/VoiceContext';
@@ -326,7 +327,7 @@ const ChannelSidebar = ({
                     <div className="portal-quick-info">
                         <div className="portal-info-main" onClick={() => onShowPortalInfo && onShowPortalInfo()}>
                             <h2 className="portal-title-text">
-                                <span className="portal-title-name">{portal.name}</span>
+                                <FadeTruncateText className="portal-title-name">{portal.name}</FadeTruncateText>
                                 <PortalBadges portal={portal} size={18} />
                             </h2>
                             <div className="portal-stats-row">

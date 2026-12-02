@@ -11,6 +11,7 @@ import { preloadPortals, preloadUsers } from '../utils/preloadUtils';
 import Badge from '../components/Badge';
 import UserBadges from '../components/UserBadges';
 import PortalBadges from '../components/PortalBadges';
+import FadeTruncateText from '../components/FadeTruncateText';
 import PortalInfoModal from '../components/PortalInfoModal';
 import './Search.css';
 
@@ -109,7 +110,7 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
                     </div>
                     <div className="card-title-group">
                         <h3 className={`card-title title-${titleTier}`}>
-                            <span className="card-title-text">{portal.name}</span>
+                            <FadeTruncateText className="card-title-text">{portal.name}</FadeTruncateText>
                             <PortalBadges portal={portal} size={titleTier === 'short' ? 18 : titleTier === 'medium' ? 16 : 14} />
                         </h3>
                     </div>

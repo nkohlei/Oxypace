@@ -659,12 +659,12 @@
 }
 
 .card-title-text {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
+    display: block;
+    min-width: 0;
+    flex: 0 1 auto;
+    white-space: nowrap;
     overflow: hidden;
-    word-break: break-word;
+    text-overflow: clip;
 }
 
 .card-banner-top-left {

@@ -249,7 +249,7 @@
     flex: 0 1 auto;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-overflow: clip;
 }
 .portal-title-text .portal-badges-container {
     margin-left: 0 !important;

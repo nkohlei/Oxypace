@@ -98,6 +98,20 @@ html[data-font-scaled="true"] {
   font-size: calc(16px * var(--oxypace-font-scale, 1));
 }
 
+/* Single-line smooth fade-out truncation (applied only when overflowing via FadeTruncateText) */
+.fade-truncate {
+  display: block;
+  min-width: 0;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+}
+
+.fade-truncate[data-faded="true"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
+}
+
 /* Prevent long unbroken strings from overflowing cards when text size is increased */
 html[data-font-scaled="true"] .post-content,
 html[data-font-scaled="true"] .post-text,

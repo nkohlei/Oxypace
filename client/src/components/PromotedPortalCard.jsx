@@ -6,6 +6,7 @@ import { getImageUrl } from '../utils/imageUtils';
 import { Users, Globe, Lock, Check, Clock, Compass, ArrowRight, ShieldCheck, MessageSquare } from 'lucide-react';
 import PortalInfoModal from './PortalInfoModal';
 import PortalBadges from './PortalBadges';
+import FadeTruncateText from './FadeTruncateText';
 import './PromotedPortalCard.css';
 
 const PromotedPortalCard = ({ portal }) => {
@@ -136,7 +137,7 @@ const PromotedPortalCard = ({ portal }) => {
 
                     <div className="promoted-title-col">
                         <div className="promoted-title-row" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <h4 className="promoted-portal-name">{portal.name}</h4>
+                            <FadeTruncateText as="h4" className="promoted-portal-name">{portal.name}</FadeTruncateText>
                             <PortalBadges portal={portal} size={16} />
                         </div>
                         <div className="promoted-members-meta">
