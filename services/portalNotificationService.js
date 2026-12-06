@@ -93,7 +93,10 @@ function extractPostNotificationDetails(p) {
         };
     }
 
-    const rawContent = (p.content || '').replace(/\s+/g, ' ').trim();
+    const rawContent = (p.content || '')
+        .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
     const text = rawContent.length > 360 ? rawContent.substring(0, 357) + '...' : rawContent;
 
     let mediaType = 'none';
@@ -356,18 +359,27 @@ export async function sendPortalPostNotifications({ post, portal, channelId, aut
 
         if (allMemberIds.length === 0) return;
 
-        // 1. Create in-app notification records in MongoDB
+        // 1. Create in-app notification records in MongoDB (skip bot accounts to prevent DB bloat)
         try {
-            const notificationDocs = allMemberIds.map(userId => ({
-                recipient: userId,
-                sender: authorIdStr || undefined,
-                type: 'portal_post',
-                portal: portalDoc._id,
-                channel: channelIdStr,
-                post: post._id,
-                read: false
-            }));
-            await Notification.insertMany(notificationDocs);
+            const humanRecipients = await User.find({
+                _id: { $in: allMemberIds },
+                isBot: { $ne: true },
+                isDeleted: { $ne: true },
+            }).select('_id').lean();
+            const humanMemberIds = humanRecipients.map(u => u._id.toString());
+
+            if (humanMemberIds.length > 0) {
+                const notificationDocs = humanMemberIds.map(userId => ({
+                    recipient: userId,
+                    sender: authorIdStr || undefined,
+                    type: 'portal_post',
+                    portal: portalDoc._id,
+                    channel: channelIdStr,
+                    post: post._id,
+                    read: false
+                }));
+                await Notification.insertMany(notificationDocs);
+            }
         } catch (notifErr) {
             console.error('⚠️ [PortalNotificationService] Failed to insert in-app notifications:', notifErr.message);
         }

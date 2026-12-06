@@ -64,22 +64,19 @@ router.post('/fcm-token', protect, async (req, res) => {
             { $unset: { fcmToken: 1 } }
         );
 
-        const user = await User.findById(userId);
-        if (user) {
-            user.fcmToken = cleanToken;
-            const sanitizedTokens = Array.isArray(user.fcmTokens)
-                ? user.fcmTokens.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim())
-                : [];
-            if (!sanitizedTokens.includes(cleanToken)) {
-                sanitizedTokens.push(cleanToken);
+        await User.updateOne(
+            { _id: userId },
+            {
+                $set: { fcmToken: cleanToken, lastActive: new Date() },
+                $addToSet: { fcmTokens: cleanToken },
             }
-            user.fcmTokens = sanitizedTokens;
-            user.lastActive = new Date();
-            await user.save();
-            console.log(`📱 [FCM] Device token registered to active user @${user.username}. Disassociated from all other accounts.`);
+        );
+        const updatedUser = await User.findById(userId).select('username fcmTokens').lean();
+        if (updatedUser) {
+            console.log(`📱 [FCM] Device token registered to active user @${updatedUser.username}. Disassociated from all other accounts.`);
         }
 
-        res.json({ message: 'FCM token saved', tokenCount: user?.fcmTokens?.length || 0 });
+        res.json({ message: 'FCM token saved', tokenCount: updatedUser?.fcmTokens?.length || 1 });
     } catch (err) {
         console.error('FCM token save error:', err);
         res.status(500).json({ message: 'Failed to save FCM token' });
@@ -91,7 +88,7 @@ router.post('/fcm-token', protect, async (req, res) => {
 // @access  Private
 router.post('/unbind-fcm-token', protect, async (req, res) => {
     try {
-        const { token } = req.body || {};
+        const { token, platform, clearAll } = req.body || {};
         if (token && String(token).trim()) {
             const cleanToken = String(token).trim();
             await User.updateOne(
@@ -101,9 +98,10 @@ router.post('/unbind-fcm-token', protect, async (req, res) => {
                     ...(req.user.fcmToken === cleanToken ? { $unset: { fcmToken: 1 } } : {})
                 }
             );
-        } else {
-            // Fallback when client does not have the raw FCM token in JS memory during account switch/logout:
-            // Clear active push tokens for this account so it cannot receive background pushes while logged out.
+        } else if (platform === 'native' || clearAll === true) {
+            // Only clear all tokens when explicitly requested by a native mobile client
+            // that lost its in-memory FCM token during account switch/logout.
+            // Never wipe mobile FCM tokens when a desktop/web browser logs out with an empty token!
             await User.updateOne(
                 { _id: req.user._id },
                 {
@@ -111,6 +109,8 @@ router.post('/unbind-fcm-token', protect, async (req, res) => {
                     $unset: { fcmToken: 1 }
                 }
             );
+        } else {
+            return res.json({ success: true, ignored: true, message: 'Web session has no device FCM token to unlink' });
         }
         res.json({ success: true, message: 'FCM token unlinked' });
     } catch (err) {

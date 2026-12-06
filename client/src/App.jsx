@@ -1098,28 +1098,46 @@ const AppContent = () => {
     // Send FCM Token to Backend whenever token is available and in native platform
     useEffect(() => {
         if (!Capacitor.isNativePlatform()) return;
+        let lastSyncAt = 0;
 
-        const syncFcmToken = (fcmToken) => {
+        const syncFcmToken = (fcmToken, force = false) => {
+            const now = Date.now();
+            if (!force && now - lastSyncAt < 5000) return;
             const tokenToSync = fcmToken || localStorage.getItem('fcm_token');
             if (tokenToSync && token) {
+                lastSyncAt = now;
                 axios.post('/api/users/fcm-token', { token: tokenToSync }, {
                     headers: { Authorization: `Bearer ${token}` }
                 }).then(() => {
                     console.log('✅ FCM Token synced with authenticated user.');
                 }).catch(err => {
+                    lastSyncAt = 0;
                     console.warn('⚠️ FCM Token sync error:', err?.message || err);
                 });
             }
         };
 
-        syncFcmToken();
+        syncFcmToken(null, true);
 
         const handleFcmRegistered = (e) => {
-            syncFcmToken(e.detail);
+            syncFcmToken(e.detail, true);
         };
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                syncFcmToken(null, false);
+            }
+        };
+        let appStateHandle = null;
+        CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+            if (isActive) syncFcmToken(null, false);
+        }).then((h) => { appStateHandle = h; }).catch(() => {});
+
         window.addEventListener('oxypace:fcm_registered', handleFcmRegistered);
+        document.addEventListener('visibilitychange', handleVisibility);
         return () => {
             window.removeEventListener('oxypace:fcm_registered', handleFcmRegistered);
+            document.removeEventListener('visibilitychange', handleVisibility);
+            try { appStateHandle?.remove(); } catch (_) {}
         };
     }, [token]);
 

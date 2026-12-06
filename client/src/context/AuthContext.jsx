@@ -100,9 +100,10 @@ export const AuthProvider = ({ children }) => {
     };
 
     const unbindFcmTokenReliable = (authToken) => {
-        if (!authToken) return;
+        if (!authToken || !Capacitor.isNativePlatform()) return;
         try {
             const currentFcm = localStorage.getItem('fcm_token') || '';
+            const payload = { token: currentFcm, platform: 'native' };
             // keepalive: true ensures the request completes even during window.location.reload() / navigation
             fetch('/api/users/unbind-fcm-token', {
                 method: 'POST',
@@ -111,10 +112,10 @@ export const AuthProvider = ({ children }) => {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${authToken}`
                 },
-                body: JSON.stringify({ token: currentFcm })
+                body: JSON.stringify(payload)
             }).catch(() => {});
             if (currentFcm) {
-                axios.post('/api/users/unbind-fcm-token', { token: currentFcm }, {
+                axios.post('/api/users/unbind-fcm-token', payload, {
                     headers: { Authorization: `Bearer ${authToken}` }
                 }).catch(() => {});
             }
