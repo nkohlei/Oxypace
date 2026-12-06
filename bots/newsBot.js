@@ -10,6 +10,12 @@ import BotConfig from '../models/BotConfig.js';
 import logActivity from '../utils/auditLogger.js';
 import { formatBotPostContent } from '../utils/botPostFormatter.js';
 
+const RSS_READER_HEADERS = {
+    'User-Agent': 'OxypaceRSS/1.0 (+https://oxypace.com.tr)',
+    'Accept': 'application/rss+xml, application/rdf+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+    'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+};
+
 const BROWSER_FEED_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     'Accept': 'application/rss+xml, application/rdf+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
@@ -19,32 +25,35 @@ const BROWSER_FEED_HEADERS = {
 };
 
 const parser = new Parser({
-    headers: BROWSER_FEED_HEADERS,
+    headers: RSS_READER_HEADERS,
     timeout: 15000
 });
 
-// Fetch RSS/Atom XML via axios with full browser headers first (avoids bare-client 403s), fallback to rss-parser
+// Fetch RSS/Atom XML with honest RSS reader headers first (avoids CDN JA3/Chrome-UA 403s like Guardian),
+// then fall back to Chrome browser headers, then rss-parser directly.
 async function parseFeedUrlSafely(url) {
-    try {
-        const res = await axios.get(url, {
-            responseType: 'text',
-            timeout: 15000,
-            maxRedirects: 5,
-            headers: BROWSER_FEED_HEADERS,
-            validateStatus: (status) => status >= 200 && status < 400,
-        });
-        if (typeof res.data === 'string' && res.data.trim().length > 0) {
-            return await parser.parseString(res.data);
-        }
-    } catch (axiosErr) {
-        // If HTTP 403/401/404 or XML parse error, try rss-parser directly as fallback before surfacing error
+    let lastErr = null;
+    for (const headers of [RSS_READER_HEADERS, BROWSER_FEED_HEADERS]) {
         try {
-            return await parser.parseURL(url);
-        } catch (_) {
-            throw axiosErr;
+            const res = await axios.get(url, {
+                responseType: 'text',
+                timeout: 15000,
+                maxRedirects: 5,
+                headers,
+                validateStatus: (status) => status >= 200 && status < 400,
+            });
+            if (typeof res.data === 'string' && res.data.trim().length > 0) {
+                return await parser.parseString(res.data);
+            }
+        } catch (err) {
+            lastErr = err;
         }
     }
-    return await parser.parseURL(url);
+    try {
+        return await parser.parseURL(url);
+    } catch (_) {
+        throw lastErr || new Error(`RSS okunamadı: ${url}`);
+    }
 }
 
 const DEFAULT_CHECK_INTERVAL_MS = 15 * 60 * 1000; // 15 Minutes fallback
