@@ -6370,11 +6370,24 @@ const AdminDashboard = () => {
         }
     };
 
-    const handleBadgeDelete = async (badgeId) => {
+    const handleBadgeDelete = async (badgeOrId) => {
         if (!checkActionPerm('badges', 'full', 'Rozet Silme')) return;
-        if (!window.confirm('Bu rozeti silmek istediğinize emin misiniz?')) return;
+        const badgeObj = typeof badgeOrId === 'object' && badgeOrId !== null ? badgeOrId : null;
+        const badgeId = badgeObj ? badgeObj._id : badgeOrId;
+        if (!badgeId) return;
+
+        const label = badgeObj?.name ? `"${badgeObj.name}"` : 'Bu';
+        const extraNote = badgeObj?.isDefault
+            ? '\n\nNot: Bu bir sistem rozetidir. Silindiğinde kullanıcı/portallardan kaldırılır; dilerseniz daha sonra "Rozetleri Senkronize Et" ile geri yükleyebilirsiniz.'
+            : '\n\nBu rozete sahip kullanıcı ve portallardan da otomatik olarak kaldırılacaktır.';
+        if (!window.confirm(`${label} rozeti silmek istediğinize emin misiniz?${extraNote}`)) return;
+
         try {
             await axios.delete(`/api/badges/${badgeId}`);
+            if (editingBadge && editingBadge._id === badgeId) {
+                setBadgeModalOpen(false);
+                setEditingBadge(null);
+            }
             fetchAllBadges();
             refreshBadges();
         } catch (err) {
@@ -9168,16 +9181,15 @@ const AdminDashboard = () => {
                                                         Portala Ver
                                                     </button>
                                                 )}
-                                                {!badge.isDefault && (
-                                                    <button
-                                                        type="button"
-                                                        className="badge-action-btn delete"
-                                                        onClick={() => handleBadgeDelete(badge._id)}
-                                                        title="Rozeti Sil"
-                                                    >
-                                                        <Trash2 size={12} />
-                                                    </button>
-                                                )}
+                                                <button
+                                                    type="button"
+                                                    className="badge-action-btn delete"
+                                                    onClick={() => handleBadgeDelete(badge)}
+                                                    title="Rozeti Sil"
+                                                >
+                                                    <Trash2 size={12} />
+                                                    Sil
+                                                </button>
                                             </div>
                                         </div>
                                     );
@@ -11380,6 +11392,17 @@ const AdminDashboard = () => {
 
                         {/* Footer */}
                         <div className="badge-studio-modal-footer">
+                            {editingBadge && (
+                                <button
+                                    type="button"
+                                    className="badge-action-btn delete"
+                                    style={{ marginLeft: 0, marginRight: 'auto', padding: '9px 14px' }}
+                                    onClick={() => handleBadgeDelete(editingBadge)}
+                                >
+                                    <Trash2 size={14} />
+                                    <span>Rozeti Sil</span>
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 className="badge-btn-cancel"

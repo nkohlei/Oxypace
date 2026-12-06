@@ -1,7 +1,9 @@
 import express from 'express';
 import { protect } from '../middleware/auth.js';
-import { admin } from '../middleware/admin.js';
+import { requirePermission } from '../middleware/admin.js';
 import Badge from '../models/Badge.js';
+import User from '../models/User.js';
+import Portal from '../models/Portal.js';
 
 const router = express.Router();
 
@@ -264,7 +266,7 @@ export const DEFAULT_BADGES = [
 // @route   POST /api/badges/seed
 // @desc    Seed default badges (creates missing or refreshes defaults without touching user custom badges)
 // @access  Private/Admin
-router.post('/seed', protect, admin, async (req, res) => {
+router.post('/seed', protect, requirePermission('canManageBadges'), async (req, res) => {
     try {
         let created = 0;
         let updated = 0;
@@ -307,7 +309,7 @@ router.get('/', async (req, res) => {
 // @route   POST /api/badges
 // @desc    Create a new badge definition
 // @access  Private/Admin
-router.post('/', protect, admin, async (req, res) => {
+router.post('/', protect, requirePermission('canManageBadges'), async (req, res) => {
     try {
         const { name, slug, shape, icon, category, style } = req.body;
 
@@ -341,7 +343,7 @@ router.post('/', protect, admin, async (req, res) => {
 // @route   PUT /api/badges/:id
 // @desc    Update a badge definition
 // @access  Private/Admin
-router.put('/:id', protect, admin, async (req, res) => {
+router.put('/:id', protect, requirePermission('canManageBadges'), async (req, res) => {
     try {
         const badge = await Badge.findById(req.params.id);
         if (!badge) {
@@ -372,24 +374,45 @@ router.put('/:id', protect, admin, async (req, res) => {
 });
 
 // @route   DELETE /api/badges/:id
-// @desc    Delete a badge definition (non-default only)
+// @desc    Delete any badge definition and unassign it from users/portals
 // @access  Private/Admin
-router.delete('/:id', protect, admin, async (req, res) => {
+router.delete('/:id', protect, requirePermission('canManageBadges'), async (req, res) => {
     try {
         const badge = await Badge.findById(req.params.id);
         if (!badge) {
-            return res.status(404).json({ message: 'Badge not found' });
+            return res.status(404).json({ message: 'Rozet bulunamadı.' });
         }
 
-        if (badge.isDefault) {
-            return res.status(403).json({ message: 'Varsayılan rozetler silinemez.' });
-        }
-
+        const slug = badge.slug;
         await Badge.findByIdAndDelete(req.params.id);
-        res.json({ message: 'Badge deleted' });
+
+        // Clean up any users or portals that currently hold the deleted badge slug
+        let clearedUsers = 0;
+        let clearedPortals = 0;
+        if (slug) {
+            const [uRes, pRes] = await Promise.all([
+                User.updateMany(
+                    { verificationBadge: slug },
+                    { $set: { verificationBadge: 'none' } }
+                ),
+                Portal.updateMany(
+                    { badges: slug },
+                    { $pull: { badges: slug } }
+                ),
+            ]);
+            clearedUsers = uRes?.modifiedCount || 0;
+            clearedPortals = pRes?.modifiedCount || 0;
+        }
+
+        res.json({
+            message: 'Rozet başarıyla silindi.',
+            deletedSlug: slug,
+            clearedUsers,
+            clearedPortals,
+        });
     } catch (error) {
         console.error('Delete badge error:', error);
-        res.status(500).json({ message: 'Server error' });
+        res.status(500).json({ message: 'Rozet silinirken sunucu hatası oluştu.' });
     }
 });
 
