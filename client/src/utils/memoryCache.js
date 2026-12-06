@@ -1,100 +1,58 @@
-// Lightweight RAM-first SWR cache with deduplicated idle storage persistence.
-// Reads hit in-memory Map in <0.01ms (zero synchronous JSON.parse on route switches),
-// while writes defer JSON.stringify + sessionStorage/localStorage off the active frame.
+// Fresh-First Cache Policy:
+// Stale-while-revalidate hydration from RAM/sessionStorage/localStorage is intentionally disabled
+// so users NEVER see outdated portal names, badges, avatars, profiles, or posts flash before live API data arrives.
 
-const RAM_CACHE = new Map();
-const MAX_RAM_ENTRIES = 120;
-const PENDING_PERSIST = new Map();
-let flushScheduled = false;
+const STALE_KEY_PREFIXES = [
+    'oxypace_portal_cache_',
+    'portal_posts_',
+    'oxypace_cached_profile_',
+    'oxypace_cached_explore_portals',
+    'oxypace_cached_conversations',
+    'profile_posts_',
+];
 
-const scheduleFlush = (fn) => {
-    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(fn, { timeout: 600 });
-    } else {
-        setTimeout(fn, 16);
-    }
-};
-
-const flushPendingWrites = () => {
-    flushScheduled = false;
-    const entries = Array.from(PENDING_PERSIST.entries());
-    PENDING_PERSIST.clear();
-
-    for (const [key, job] of entries) {
+export const purgeStaleClientCaches = () => {
+    if (typeof window === 'undefined') return;
+    for (const store of [window.sessionStorage, window.localStorage]) {
+        if (!store) continue;
         try {
-            const serialized = JSON.stringify(job.value);
-            if (job.session) {
-                try {
-                    sessionStorage.setItem(key, serialized);
-                } catch (_) {
-                    if (job.fallbackValue !== undefined) {
-                        try {
-                            sessionStorage.setItem(key, JSON.stringify(job.fallbackValue));
-                        } catch (__) {}
-                    }
+            const keysToRemove = [];
+            for (let i = 0; i < store.length; i++) {
+                const k = store.key(i);
+                if (k && STALE_KEY_PREFIXES.some((prefix) => k.startsWith(prefix))) {
+                    keysToRemove.push(k);
                 }
             }
-            if (job.local) {
-                const localPayload = job.localValue !== undefined ? JSON.stringify(job.localValue) : serialized;
+            keysToRemove.forEach((k) => {
                 try {
-                    localStorage.setItem(key, localPayload);
+                    store.removeItem(k);
                 } catch (_) {}
-            }
+            });
         } catch (_) {}
     }
 };
 
-export const getCached = (key, { checkLocal = true } = {}) => {
-    if (!key) return null;
-    if (RAM_CACHE.has(key)) {
-        return RAM_CACHE.get(key);
-    }
-    try {
-        const raw = sessionStorage.getItem(key) || (checkLocal ? localStorage.getItem(key) : null);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        setRamOnly(key, parsed);
-        return parsed;
-    } catch (_) {
-        return null;
-    }
-};
+// Purge any legacy stale snapshots left over from previous builds once on boot
+purgeStaleClientCaches();
 
-export const setRamOnly = (key, value) => {
-    if (!key) return;
-    if (RAM_CACHE.size >= MAX_RAM_ENTRIES && !RAM_CACHE.has(key)) {
-        const oldestKey = RAM_CACHE.keys().next().value;
-        RAM_CACHE.delete(oldestKey);
-    }
-    RAM_CACHE.set(key, value);
-};
+export const getCached = () => null;
 
-export const setCached = (
-    key,
-    value,
-    { session = true, local = false, localValue, fallbackValue } = {}
-) => {
-    if (!key) return;
-    setRamOnly(key, value);
-    if (!session && !local) return;
+export const setRamOnly = () => {};
 
-    PENDING_PERSIST.set(key, { value, session, local, localValue, fallbackValue });
-    if (!flushScheduled) {
-        flushScheduled = true;
-        scheduleFlush(flushPendingWrites);
-    }
+export const setCached = (key) => {
+    if (!key || typeof window === 'undefined') return;
+    try { window.sessionStorage?.removeItem(key); } catch (_) {}
+    try { window.localStorage?.removeItem(key); } catch (_) {}
 };
 
 export const clearMemoryCache = () => {
-    RAM_CACHE.clear();
-    PENDING_PERSIST.clear();
+    purgeStaleClientCaches();
 };
 
 export const persistLocalIdle = (key, value) => {
-    if (!key) return;
-    PENDING_PERSIST.set(key, { value, session: false, local: true });
-    if (!flushScheduled) {
-        flushScheduled = true;
-        scheduleFlush(flushPendingWrites);
-    }
+    if (!key || typeof window === 'undefined') return;
+    // Keep writing offline fallback metadata only (never hydrated before live /api/users/me)
+    try {
+        window.localStorage?.setItem(key, JSON.stringify(value));
+    } catch (_) {}
 };

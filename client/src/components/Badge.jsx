@@ -110,7 +110,7 @@ const resolveShape = (shape, slug, icon) => {
 };
 
 const Badge = ({ type, badge, size = 20, className = '' }) => {
-    const { getBadge } = useBadges();
+    const { getBadge, loaded } = useBadges();
     const badgeDef = badge || getBadge(type);
     const gradId = useMemo(() => `badge-fx-${++_badgeGradCounter}`, []);
 
@@ -145,6 +145,26 @@ const Badge = ({ type, badge, size = 20, className = '' }) => {
 
     if (!type && !badge) return null;
     if (type === 'none') return null;
+
+    // Never flash a generic fallback blue badge before live /api/badges definitions finish loading
+    if (!badge && !badgeDef && !loaded) {
+        const placeholderRem = `${Number((Number(size) / 16).toFixed(4))}rem`;
+        return (
+            <span
+                className={`verification-badge ${className}`.trim()}
+                style={{
+                    width: placeholderRem,
+                    height: placeholderRem,
+                    minWidth: placeholderRem,
+                    minHeight: placeholderRem,
+                    display: 'inline-flex',
+                    verticalAlign: 'middle',
+                    visibility: 'hidden',
+                }}
+                aria-hidden="true"
+            />
+        );
+    }
 
     // Fallback if badge definition doesn't exist yet
     const resolvedBadge = badgeDef || {

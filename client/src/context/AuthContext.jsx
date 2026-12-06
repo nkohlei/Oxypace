@@ -27,20 +27,10 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 const AuthSync = registerPlugin('AuthSync');
 
 export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState(() => {
-        try {
-            const cached = localStorage.getItem('user');
-            return cached ? JSON.parse(cached) : null;
-        } catch (_) {
-            return null;
-        }
-    });
+    // Never paint stale localStorage user/joinedPortals before live /api/users/me resolves
+    const [user, setUser] = useState(null);
     const [token, setToken] = useState(() => localStorage.getItem('token'));
-    const [loading, setLoading] = useState(() => {
-        const hasToken = !!localStorage.getItem('token');
-        const hasUser = !!localStorage.getItem('user');
-        return hasToken && !hasUser;
-    });
+    const [loading, setLoading] = useState(() => !!localStorage.getItem('token'));
 
     // Multi-Account Management
     const getStoredAccounts = () => {
@@ -257,6 +247,12 @@ export const AuthProvider = ({ children }) => {
             // Only logout if it's a 401 (Unauthorized) to avoid logout on network errors
             if (error.response && error.response.status === 401) {
                 logout();
+            } else if (!userRef.current) {
+                // Offline/network fallback only when server is unreachable
+                try {
+                    const fallback = localStorage.getItem('user');
+                    if (fallback) setUser(JSON.parse(fallback));
+                } catch (_) {}
             }
         } finally {
             setLoading(false);

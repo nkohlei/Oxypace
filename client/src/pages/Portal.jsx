@@ -96,56 +96,10 @@ const Portal = () => {
     const isDesktopSidebarCollapsed = uiContext?.isDesktopSidebarCollapsed || false;
     const isGhost = typeof window !== 'undefined' && !!localStorage.getItem('admin_backup_token');
 
-    const [portal, setPortal] = useState(() => {
-        // 1. RAM-first cache hit (0ms) with session/local cold fallback
-        const parsed = getCached(`oxypace_portal_cache_${id}`);
-        if (Array.isArray(parsed?.channels) && parsed.channels.length > 0) {
-            return parsed;
-        }
-
-        // 2. Only use location.state.portal if it has channels
-        if (location?.state?.portal && (String(location.state.portal._id) === String(id) || String(location.state.portal.id) === String(id))) {
-            if (Array.isArray(location.state.portal.channels) && location.state.portal.channels.length > 0) {
-                return location.state.portal;
-            }
-        }
-        return null;
-    });
-
-    useEffect(() => {
-        if (location?.state?.portal && (String(location.state.portal._id) === String(id) || String(location.state.portal.id) === String(id))) {
-            setPortal((prev) => {
-                // If incoming has channels, safely use it
-                if (Array.isArray(location.state.portal.channels) && location.state.portal.channels.length > 0) {
-                    return location.state.portal;
-                }
-                // Never wipe out existing channels if incoming state has no channels
-                if (prev && Array.isArray(prev.channels) && prev.channels.length > 0) {
-                    return {
-                        ...location.state.portal,
-                        channels: prev.channels,
-                        roles: prev.roles || location.state.portal.roles,
-                        members: prev.members || location.state.portal.members,
-                    };
-                }
-                return prev || null;
-            });
-        }
-    }, [id, location.state]);
+    const [portal, setPortal] = useState(null);
     const posts = useGlobalStore((state) => state.posts);
     const setPosts = useGlobalStore((state) => state.setPosts);
-    const [loading, setLoading] = useState(() => {
-        const parsed = getCached(`oxypace_portal_cache_${id}`);
-        if (Array.isArray(parsed?.channels) && parsed.channels.length > 0) {
-            return false;
-        }
-        if (location?.state?.portal && (String(location.state.portal._id) === String(id) || String(location.state.portal.id) === String(id))) {
-            if (Array.isArray(location.state.portal.channels) && location.state.portal.channels.length > 0) {
-                return false;
-            }
-        }
-        return true;
-    });
+    const [loading, setLoading] = useState(true);
 
     const [contentLoading, setContentLoading] = useState(false); // New state for channel content loading
     const [error, setError] = useState('');

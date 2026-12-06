@@ -371,6 +371,22 @@ app.use('/api', (req, res, next) => {
     next();
 });
 
+// Enforce strict no-store cache headers on all dynamic JSON API responses
+// (skip binary/media proxy streams so R2 images and HLS video segments remain cached)
+app.use('/api', (req, res, next) => {
+    const p = req.path || '';
+    const isMediaStream =
+        p.startsWith('/media/') ||
+        p.startsWith('/hls/') ||
+        p.startsWith('/preview/proxy-image');
+    if (!isMediaStream) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+    }
+    next();
+});
+
 // Routes
 app.use('/api', hlsProxyRoutes);
 app.use('/api/media', hlsProxyRoutes);
