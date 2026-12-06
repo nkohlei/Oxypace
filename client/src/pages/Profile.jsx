@@ -2767,7 +2767,7 @@ const Profile = () => {
                                                 </button>
                                             </div>
                                             <ul className="guide-popover-list">
-                                                <li><strong>3 - 30 karakter</strong> aralığında olmalıdır.</li>
+                                                <li><strong>3 - {(currentUser?.isAdmin || currentUser?.isVerified || (currentUser?.verificationBadge && currentUser.verificationBadge !== 'none')) ? 35 : 30} karakter</strong> aralığında olmalıdır.</li>
                                                 <li>Yalnızca <strong>küçük harf (a-z)</strong>, <strong>rakam (0-9)</strong> ve <strong>alt çizgi (_)</strong> içerebilir.</li>
                                                 <li>Boşluk ve özel karakterler (@, #, !, ?, ., vb.) kullanılamaz.</li>
                                                 <li>Platform genelinde <strong>benzersiz</strong> olmalıdır.</li>
@@ -2787,7 +2787,7 @@ const Profile = () => {
                                                 const val = e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase();
                                                 setFormData(prev => ({ ...prev, username: val }));
                                             }}
-                                            maxLength={30}
+                                            maxLength={(currentUser?.isAdmin || currentUser?.isVerified || (currentUser?.verificationBadge && currentUser.verificationBadge !== 'none')) ? 35 : 30}
                                             placeholder="kullanici_adi"
                                             className="profile-edit-input prefix-padding"
                                             autoComplete="off"

@@ -328,7 +328,7 @@ const ChannelSidebar = ({
                         <div className="portal-info-main" onClick={() => onShowPortalInfo && onShowPortalInfo()}>
                             <h2 className="portal-title-text">
                                 <FadeTruncateText className="portal-title-name">{portal.name}</FadeTruncateText>
-                                <PortalBadges portal={portal} size={18} />
+                                <PortalBadges portal={portal} size={17.5} />
                             </h2>
                             <div className="portal-stats-row">
                                 <div

@@ -299,7 +299,7 @@ const PortalInfoModal = ({ portal, onClose, isMobile, onLeave, onJoinStatusChang
                 <div className="portal-info-header">
                     <h1>
                         {portalData.name}
-                        <PortalBadges portal={portalData} size={28} />
+                        <PortalBadges portal={portalData} size={22} />
                     </h1>
                     <p className="portal-info-tagline">{portalData.description || 'Bu portal için bir açıklama bulunmuyor.'}</p>
                 </div>

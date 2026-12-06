@@ -138,7 +138,7 @@ const PromotedPortalCard = ({ portal }) => {
                     <div className="promoted-title-col">
                         <div className="promoted-title-row" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <FadeTruncateText as="h4" className="promoted-portal-name">{portal.name}</FadeTruncateText>
-                            <PortalBadges portal={portal} size={16} />
+                            <PortalBadges portal={portal} size={16.5} />
                         </div>
                         <div className="promoted-members-meta">
                             <span className="promoted-meta-item" title="Üye">

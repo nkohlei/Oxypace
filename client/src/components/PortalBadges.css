@@ -1,20 +1,30 @@
+/* Twitter / X Millimetric Portal Badge Calibration:
+   - Cap-height optical centering (-0.08em lift so badges never droop below uppercase portal names)
+   - Tight Twitter/X spacing: 2.5px desktop / 2px mobile
+   - Custom icon badge = 0.875x verified badge; proportional 0.88x mobile scale */
 .portal-badges-container {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 3.5px;
+    gap: 2.5px;
     vertical-align: middle;
-    margin-left: 4px;
-    margin-right: 0px;
+    margin-left: 2.5px;
+    margin-right: 0;
     line-height: 1;
     flex-shrink: 0;
+    transform: translateY(-0.08em);
 }
 
-@media (max-width: 768px) {
-    .portal-badges-container {
-        margin-left: 2px !important;
-        gap: 2.5px !important;
-    }
+.portal-badges-container .verification-badge {
+    width: var(--pb-size, 1.0938rem) !important;
+    height: var(--pb-size, 1.0938rem) !important;
+    min-width: var(--pb-size, 1.0938rem) !important;
+    min-height: var(--pb-size, 1.0938rem) !important;
+}
+
+.portal-badges-container .custom-badge-frame {
+    width: var(--pb-custom-size, 0.9688rem);
+    height: var(--pb-custom-size, 0.9688rem);
 }
 
 /* When placed inside a flex row with gap, eliminate double-spacing margin */
@@ -24,6 +34,33 @@
 .card-title .portal-badges-container,
 .portal-info-header h1 .portal-badges-container {
     margin-left: 0 !important;
+}
+
+@media (max-width: 768px) {
+    .portal-badges-container {
+        margin-left: 2px !important;
+        gap: 2px !important;
+    }
+
+    .portal-badges-container .verification-badge {
+        width: calc(var(--pb-size, 1.0938rem) * 0.88) !important;
+        height: calc(var(--pb-size, 1.0938rem) * 0.88) !important;
+        min-width: calc(var(--pb-size, 1.0938rem) * 0.88) !important;
+        min-height: calc(var(--pb-size, 1.0938rem) * 0.88) !important;
+    }
+
+    .portal-badges-container .custom-badge-frame {
+        width: calc(var(--pb-custom-size, 0.9688rem) * 0.88);
+        height: calc(var(--pb-custom-size, 0.9688rem) * 0.88);
+    }
+
+    .portal-title-text .portal-badges-container,
+    .promoted-title-row .portal-badges-container,
+    .sidebar-portal-name .portal-badges-container,
+    .card-title .portal-badges-container,
+    .portal-info-header h1 .portal-badges-container {
+        margin-left: 0 !important;
+    }
 }
 
 /* Custom Icon Badge Frame: Snug fit, no empty gaps, thin sleek border */
@@ -42,7 +79,7 @@
 }
 
 .portal-badges-container .custom-badge-frame:hover {
-    transform: scale(1.18);
+    transform: scale(1.15);
 }
 
 /* Frame Shapes */
@@ -51,7 +88,7 @@
 }
 
 .portal-badges-container .custom-badge-frame.shape-rounded {
-    border-radius: 4px;
+    border-radius: 3.5px;
 }
 
 .portal-badges-container .custom-badge-frame.shape-none {

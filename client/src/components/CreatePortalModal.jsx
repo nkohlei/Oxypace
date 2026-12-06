@@ -9,6 +9,7 @@ import './CreatePortalModal.css';
 
 const CreatePortalModal = ({ onClose }) => {
     const { updateUser, user } = useAuth();
+    const maxPortalNameLen = (user?.isAdmin || user?.isVerified || (user?.verificationBadge && user.verificationBadge !== 'none')) ? 35 : 20;
     const navigate = useNavigate();
 
     const [step, setStep] = useState(1); // 1: Temel, 2: Görünüm, 3: Gizlilik
@@ -172,7 +173,7 @@ const CreatePortalModal = ({ onClose }) => {
                             <div className="cpm-field">
                                 <div className="cpm-label-row">
                                     <label htmlFor="cpm-portal-name">Portal Adı</label>
-                                    <span className="cpm-counter">{(formData.name || '').length}/20</span>
+                                    <span className="cpm-counter">{(formData.name || '').length}/{maxPortalNameLen}</span>
                                 </div>
                                 <input
                                     id="cpm-portal-name"
@@ -180,13 +181,13 @@ const CreatePortalModal = ({ onClose }) => {
                                     required
                                     value={formData.name}
                                     onChange={(e) => {
-                                        setFormData({ ...formData, name: e.target.value.slice(0, 20) });
+                                        setFormData({ ...formData, name: e.target.value.slice(0, maxPortalNameLen) });
                                         if (e.target.value.trim()) {
                                             setShowNameError(false);
                                         }
                                     }}
                                     placeholder="Örn: Yazılım"
-                                    maxLength={20}
+                                    maxLength={maxPortalNameLen}
                                     autoFocus
                                     className="cpm-input"
                                 />

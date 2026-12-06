@@ -8,7 +8,7 @@ const portalSchema = new mongoose.Schema(
             unique: true,
             trim: true,
             minlength: 2,
-            maxlength: 20,
+            maxlength: 35,
         },
         description: {
             type: String,

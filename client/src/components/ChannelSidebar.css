@@ -234,11 +234,12 @@
 .portal-title-text {
     font-size: 17px;
     font-weight: 800;
+    line-height: 1.15;
     color: var(--text-primary);
     margin: 0 0 4px 0;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 2.5px;
     min-width: 0;
     max-width: 100%;
     white-space: nowrap;
@@ -253,7 +254,7 @@
 }
 .portal-title-text .portal-badges-container {
     margin-left: 0 !important;
-    gap: 4px;
+    gap: 2.5px;
     flex-shrink: 0;
 }
 .portal-stats-row {

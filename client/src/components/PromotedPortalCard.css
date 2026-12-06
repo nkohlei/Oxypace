@@ -184,7 +184,7 @@
 .promoted-title-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 2.5px;
 }
 
 .promoted-portal-name {

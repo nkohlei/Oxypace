@@ -186,15 +186,22 @@ function getPortalChannelFilter(portal, channelQuery) {
 
 const router = express.Router();
 
+const isVerifiedUserOrAdmin = (user) =>
+    Boolean(user && (user.isAdmin || user.isVerified || (user.verificationBadge && user.verificationBadge !== 'none')));
+
+const isVerifiedPortalDoc = (portal) =>
+    Boolean(portal && (portal.isVerified || (Array.isArray(portal.badges) && portal.badges.some((b) => b && b !== 'none'))));
+
 // @desc    Create a new portal
 // @route   POST /api/portals
 // @access  Private
 router.post('/', protect, async (req, res) => {
     try {
         const { name, description, privacy, avatar, allowedUsers } = req.body;
+        const maxPortalNameLen = isVerifiedUserOrAdmin(req.user) ? 35 : 20;
 
-        if (!name || name.trim().length < 2 || name.trim().length > 20) {
-            return res.status(400).json({ message: 'Portal adı 2 ile 20 karakter arasında olmalıdır.' });
+        if (!name || name.trim().length < 2 || name.trim().length > maxPortalNameLen) {
+            return res.status(400).json({ message: `Portal adı 2 ile ${maxPortalNameLen} karakter arasında olmalıdır.` });
         }
 
         const portalExists = await Portal.findOne({ name: name.trim() });
@@ -1124,8 +1131,9 @@ router.put('/:id', protect, mongoIdValidation('id'), async (req, res) => {
 
         if (name !== undefined) {
             const trimmedName = name.trim();
-            if (trimmedName.length < 2 || trimmedName.length > 20) {
-                return res.status(400).json({ message: 'Portal adı 2 ile 20 karakter arasında olmalıdır.' });
+            const maxPortalNameLen = (isVerifiedPortalDoc(portal) || isVerifiedUserOrAdmin(req.user)) ? 35 : 20;
+            if (trimmedName.length < 2 || trimmedName.length > maxPortalNameLen) {
+                return res.status(400).json({ message: `Portal adı 2 ile ${maxPortalNameLen} karakter arasında olmalıdır.` });
             }
             portal.name = trimmedName;
         }

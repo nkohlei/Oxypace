@@ -111,7 +111,7 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
                     <div className="card-title-group">
                         <h3 className={`card-title title-${titleTier}`}>
                             <FadeTruncateText className="card-title-text">{portal.name}</FadeTruncateText>
-                            <PortalBadges portal={portal} size={titleTier === 'short' ? 18 : titleTier === 'medium' ? 16 : 14} />
+                            <PortalBadges portal={portal} size={titleTier === 'short' ? 19 : titleTier === 'medium' ? 16.5 : 14.5} />
                         </h3>
                     </div>
                 </div>

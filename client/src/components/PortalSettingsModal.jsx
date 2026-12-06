@@ -46,6 +46,13 @@ const PortalSettingsModal = ({
     const currentUserId = currentUser?._id;
     // Strict Owner check
     const isOwner = ownerId && currentUserId && String(ownerId) === String(currentUserId);
+    const maxPortalNameLen = (
+        portal?.isVerified ||
+        (Array.isArray(portal?.badges) && portal.badges.some((b) => b && b !== 'none')) ||
+        currentUser?.isAdmin ||
+        currentUser?.isVerified ||
+        (currentUser?.verificationBadge && currentUser.verificationBadge !== 'none')
+    ) ? 35 : 20;
     // Admin check
     const isAdmin =
         isOwner ||
@@ -1137,14 +1144,14 @@ const PortalSettingsModal = ({
 
                             <div className="form-group">
                                 <label className="form-label">
-                                    Portal Adı <span style={{ fontSize: '11px', color: 'var(--text-secondary, #888)', fontWeight: 'normal' }}>({(formData.name || '').length}/20)</span>
+                                    Portal Adı <span style={{ fontSize: '11px', color: 'var(--text-secondary, #888)', fontWeight: 'normal' }}>({(formData.name || '').length}/{maxPortalNameLen})</span>
                                 </label>
                                 <input
                                     className="form-input"
                                     value={formData.name}
-                                    maxLength={20}
+                                    maxLength={maxPortalNameLen}
                                     onChange={(e) =>
-                                        setFormData({ ...formData, name: e.target.value.slice(0, 20) })
+                                        setFormData({ ...formData, name: e.target.value.slice(0, maxPortalNameLen) })
                                     }
                                     disabled={!isOwner}
                                 />

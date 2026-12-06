@@ -22,21 +22,26 @@ const PortalBadges = ({ portal, size = 18 }) => {
 
     const shape = portal.customBadge?.shape || 'round';
     const borderStyle = portal.customBadge?.borderStyle || 'thin';
-    const customSize = Math.max(12, Math.round(size * 0.88));
+    const verifiedSize = Number(size) || 17.5;
+    const customSize = Math.max(12, Math.round(verifiedSize * 0.875 * 2) / 2);
+    const verifiedRem = `${Number((verifiedSize / 16).toFixed(4))}rem`;
     const customRem = `${Number((customSize / 16).toFixed(4))}rem`;
 
     return (
-        <span className="portal-badges-container" onClick={(e) => e.stopPropagation()}>
+        <span
+            className="portal-badges-container"
+            style={{
+                '--pb-size': verifiedRem,
+                '--pb-custom-size': customRem,
+            }}
+            onClick={(e) => e.stopPropagation()}
+        >
             {systemBadges.map((slug, idx) => (
-                <Badge key={`${slug}-${idx}`} type={slug} size={size} />
+                <Badge key={`${slug}-${idx}`} type={slug} size={verifiedSize} />
             ))}
             {hasCustom && (
                 <span
                     className={`custom-badge-frame shape-${shape} border-${borderStyle}`}
-                    style={{
-                        width: customRem,
-                        height: customRem,
-                    }}
                     title={portal.customBadge.name || 'Özel Portal Rozeti'}
                 >
                     <img

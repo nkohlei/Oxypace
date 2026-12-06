@@ -678,9 +678,16 @@ router.put('/me', protect, profileValidation, async (req, res) => {
         // Handle Username Change
         if (username && username !== user.username) {
             const cleanUsername = username.trim().toLowerCase();
-            if (!/^[a-zA-Z0-9_]{3,30}$/.test(cleanUsername)) {
+            const isVerifiedOrAdmin = Boolean(
+                user.isAdmin ||
+                user.isVerified ||
+                (user.verificationBadge && user.verificationBadge !== 'none')
+            );
+            const maxUsernameLen = isVerifiedOrAdmin ? 35 : 30;
+            const usernameRegex = new RegExp(`^[a-zA-Z0-9_]{3,${maxUsernameLen}}$`);
+            if (!usernameRegex.test(cleanUsername)) {
                 return res.status(400).json({
-                    message: 'Kullanıcı adı 3-30 karakter arasında olmalı ve yalnızca harf, rakam ile alt çizgi (_) içerebilir.',
+                    message: `Kullanıcı adı 3-${maxUsernameLen} karakter arasında olmalı ve yalnızca harf, rakam ile alt çizgi (_) içerebilir.`,
                 });
             }
 

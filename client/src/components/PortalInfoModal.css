@@ -159,11 +159,12 @@
 .portal-info-header h1 {
     font-size: 1.8rem;
     font-weight: 800;
+    line-height: 1.15;
     margin: 0 0 8px 0;
     color: var(--text-primary);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 3.5px;
 }
 
 .portal-info-header h1 .portal-badges-container {
