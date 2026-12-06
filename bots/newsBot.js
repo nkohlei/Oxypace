@@ -8,6 +8,7 @@ import Portal from '../models/Portal.js';
 import BotHistory from '../models/BotHistory.js';
 import BotConfig from '../models/BotConfig.js';
 import logActivity from '../utils/auditLogger.js';
+import { formatBotPostContent } from '../utils/botPostFormatter.js';
 
 const parser = new Parser({
     headers: {
@@ -547,8 +548,12 @@ export const processItem = async (item, { user, config, portal, channel, io }) =
             finalDesc = await translateAndRefine(finalDesc);
         }
 
-        const prefix = config?.postPrefix || '📢';
-        const formattedContent = `${prefix} **${finalTitle}**\n\n${finalDesc ? `📝 ${finalDesc}\n\n` : ''}🔗 Tamamını Oku: ${item.link}`;
+        const formattedContent = formatBotPostContent({
+            title: finalTitle,
+            description: finalDesc,
+            link: item.link,
+            includeSourceLink: config?.includeSourceLink !== false,
+        });
 
         await BotHistory.create({ guid, botName: user.username });
 

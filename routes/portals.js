@@ -2305,7 +2305,7 @@ router.get('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
             intervalMinutes: c.intervalMinutes || 15,
             isActive: c.isActive !== false,
             autoTranslate: c.autoTranslate !== false,
-            postPrefix: c.postPrefix || '📢',
+            postPrefix: c.postPrefix || '',
             creator: c.creator ? { _id: c.creator._id, username: c.creator.username, displayName: c.creator.profile?.displayName } : null,
             stats: c.stats || {},
             createdAt: c.createdAt
@@ -2398,7 +2398,7 @@ router.post('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
             intervalMinutes: intervalMinutes ? parseInt(intervalMinutes) : 15,
             isActive: true,
             autoTranslate: autoTranslate !== false,
-            postPrefix: postPrefix || '📢',
+            postPrefix: postPrefix || '',
             stats: {
                 totalPosts: 0,
                 lastRunAt: null,

@@ -31,9 +31,30 @@ const getInternalBlogPath = (url) => {
     }
 };
 
+const BOLD_SEGMENT_REGEX = /(\*\*[^*\n]+?\*\*)/g;
+
 /**
- * Converts URLs in text to clickable links.
- * Returns an array of React elements (strings and <a> tags).
+ * Renders inline **bold** segments (used for bot post titles) while keeping
+ * regular descriptions in normal font weight.
+ */
+const renderBoldSegments = (text, keyPrefix) => {
+    if (!text || !text.includes('**')) return text;
+    const chunks = text.split(BOLD_SEGMENT_REGEX);
+    return chunks.map((chunk, idx) => {
+        if (chunk.length > 4 && chunk.startsWith('**') && chunk.endsWith('**')) {
+            return (
+                <strong key={`${keyPrefix}-b-${idx}`} className="post-bold-title">
+                    {chunk.slice(2, -2)}
+                </strong>
+            );
+        }
+        return chunk;
+    });
+};
+
+/**
+ * Converts URLs in text to clickable links and renders **bold** titles.
+ * Returns an array of React elements (strings, <strong>, and <a> tags).
  */
 export const linkifyText = (text, urlToHide = null) => {
     if (!text || typeof text !== 'string') return text;
@@ -81,12 +102,12 @@ export const linkifyText = (text, urlToHide = null) => {
                 </a>
             );
         }
-        return part;
+        return <span key={`seg-${index}`}>{renderBoldSegments(part, `seg-${index}`)}</span>;
     });
 };
 
 /**
- * Truncates text while preserving full URLs.
+ * Truncates text while preserving full URLs and clean **bold** title rendering.
  * Returns an object: { elements: ReactNode[], isTruncated: boolean }
  */
 export const truncateAndLinkifyText = (text, maxLength, urlToHide = null) => {
@@ -96,8 +117,9 @@ export const truncateAndLinkifyText = (text, maxLength, urlToHide = null) => {
 
     // Clean the urlToHide to match our internal URL extraction
     const cleanUrlToHide = urlToHide ? urlToHide.trim() : null;
+    const visibleLength = text.replace(/\*\*([^*\n]+?)\*\*/g, '$1').length;
 
-    if (text.length <= maxLength) {
+    if (visibleLength <= maxLength) {
         return { elements: linkifyText(text, cleanUrlToHide), isTruncated: false };
     }
 
@@ -113,6 +135,9 @@ export const truncateAndLinkifyText = (text, maxLength, urlToHide = null) => {
 
         if (urlRegex.test(part)) {
             urlRegex.lastIndex = 0;
+            if (cleanUrlToHide && part.trim().replace(/[.,!?;:]+$/, '') === cleanUrlToHide.replace(/[.,!?;:]+$/, '')) {
+                continue;
+            }
             const href = part.toLowerCase().startsWith('www.') ? `http://${part}` : part;
             const internalBlogPath = getInternalBlogPath(href);
             elements.push(
@@ -122,43 +147,81 @@ export const truncateAndLinkifyText = (text, maxLength, urlToHide = null) => {
                     target={internalBlogPath && Capacitor.isNativePlatform() ? '_self' : '_blank'}
                     rel="noopener noreferrer"
                     className="linkified-url"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                         e.stopPropagation();
                         if (internalBlogPath && Capacitor.isNativePlatform()) {
                             e.preventDefault();
                             window.location.href = internalBlogPath;
+                        } else if (Capacitor.isNativePlatform()) {
+                            e.preventDefault();
+                            try {
+                                const fullUrl = href.startsWith('http') ? href : `https://${href}`;
+                                await Browser.open({
+                                    url: fullUrl,
+                                    toolbarColor: '#060913',
+                                    presentationStyle: 'fullscreen'
+                                });
+                            } catch (_) {
+                                window.open(href, '_system');
+                            }
                         }
                     }}
                 >
                     {part.length > 50 ? part.substring(0, 50) + '...' : part}
                 </a>
             );
-            // Count full URL length towards limits to prevent too many URLs rendering
             currentLength += part.length;
 
-            // If we hit or exceed length limit, mark as truncated and stop
-            // But only if there is still text remaining
             if (currentLength >= maxLength && i < parts.length - 1 && parts.slice(i + 1).some(p => p.trim().length > 0)) {
                 isTruncated = true;
                 elements.push('...');
                 break;
             }
         } else {
-            if (currentLength + part.length > maxLength) {
-                const remaining = maxLength - currentLength;
-                let truncatedText = part.substring(0, remaining);
-                const lastSpace = truncatedText.lastIndexOf(' ');
-                // Avoid cutting the word too awkwardly
-                if (lastSpace > 0 && remaining > 20) {
-                    truncatedText = truncatedText.substring(0, lastSpace);
+            const subParts = part.split(BOLD_SEGMENT_REGEX);
+            let stopped = false;
+
+            for (let j = 0; j < subParts.length; j++) {
+                const sub = subParts[j];
+                if (!sub) continue;
+
+                const isBold = sub.length > 4 && sub.startsWith('**') && sub.endsWith('**');
+                const plain = isBold ? sub.slice(2, -2) : sub;
+
+                if (currentLength + plain.length > maxLength) {
+                    const remaining = Math.max(0, maxLength - currentLength);
+                    let truncatedText = plain.substring(0, remaining);
+                    const lastSpace = truncatedText.lastIndexOf(' ');
+                    if (lastSpace > 0 && remaining > 20) {
+                        truncatedText = truncatedText.substring(0, lastSpace);
+                    }
+                    if (isBold) {
+                        elements.push(
+                            <strong key={`bold-${i}-${j}`} className="post-bold-title">
+                                {truncatedText}...
+                            </strong>
+                        );
+                    } else {
+                        elements.push(<span key={`text-${i}-${j}`}>{truncatedText}...</span>);
+                    }
+                    isTruncated = true;
+                    stopped = true;
+                    break;
+                } else {
+                    if (isBold) {
+                        elements.push(
+                            <strong key={`bold-${i}-${j}`} className="post-bold-title">
+                                {plain}
+                            </strong>
+                        );
+                    } else {
+                        elements.push(<span key={`text-${i}-${j}`}>{plain}</span>);
+                    }
+                    currentLength += plain.length;
                 }
-                elements.push(<span key={`text-${i}`}>{truncatedText}...</span>);
-                isTruncated = true;
-                break;
-            } else {
-                elements.push(<span key={`text-${i}`}>{part}</span>);
-                currentLength += part.length;
             }
+
+            if (stopped) break;
         }
     }
 

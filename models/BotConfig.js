@@ -41,7 +41,7 @@ const BotConfigSchema = new mongoose.Schema({
     },
     postPrefix: {
         type: String,
-        default: '📢'
+        default: ''
     },
     includeSourceLink: {
         type: Boolean,

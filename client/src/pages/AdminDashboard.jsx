@@ -4850,7 +4850,7 @@ const AdminDashboard = () => {
                 intervalMinutes: editingBot.config?.intervalMinutes || 15,
                 isActive: editingBot.config?.isActive !== false,
                 autoTranslate: editingBot.config?.autoTranslate !== false,
-                postPrefix: editingBot.config?.postPrefix || '📢',
+                postPrefix: editingBot.config?.postPrefix || '',
                 includeSourceLink: editingBot.config?.includeSourceLink !== false
             });
             setEditingBot(null);
@@ -7342,7 +7342,7 @@ const AdminDashboard = () => {
                                                         <label style={{ fontSize: '12px', color: '#888', display: 'block', marginBottom: '6px' }}>Gönderi Öneki (Emoji)</label>
                                                         <input
                                                             type="text"
-                                                            value={editingBot.config?.postPrefix || '📢'}
+                                                            value={editingBot.config?.postPrefix || ''}
                                                             onChange={(e) => setEditingBot({
                                                                 ...editingBot,
                                                                 config: { ...editingBot.config, postPrefix: e.target.value }

@@ -2697,7 +2697,7 @@ router.get('/bots', protect, requirePermission('canManageBots'), async (req, res
                     intervalMinutes: config.intervalMinutes || 15,
                     isActive: config.isActive !== false,
                     autoTranslate: config.autoTranslate !== false,
-                    postPrefix: config.postPrefix || '📢',
+                    postPrefix: config.postPrefix || '',
                     creator: config.creator ? { _id: config.creator._id, username: config.creator.username, displayName: config.creator.profile?.displayName } : null,
                     stats: config.stats || {}
                 } : { feeds: [], defaultPortal: null, defaultChannel: 'general', intervalMinutes: 15, isActive: true, autoTranslate: true, stats: {} }
@@ -2901,10 +2901,11 @@ router.post('/bots/:id/post', protect, requirePermission('canManageBots'), async
 
         const Portal = await import('../models/Portal.js').then(m => m.default);
         const Post = await import('../models/Post.js').then(m => m.default);
+        const { normalizeExistingBotPostContent } = await import('../utils/botPostFormatter.js');
 
         const postData = {
             author: botUser._id,
-            content: content || '',
+            content: content ? normalizeExistingBotPostContent(content) : '',
             channel: channel || 'general',
             isProcessing: false
         };

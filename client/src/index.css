@@ -112,6 +112,12 @@ html[data-font-scaled="true"] {
   mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent 100%);
 }
 
+/* Bot & formatted post bold headline styling (descriptions remain normal weight) */
+.post-bold-title {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
 /* Prevent long unbroken strings from overflowing cards when text size is increased */
 html[data-font-scaled="true"] .post-content,
 html[data-font-scaled="true"] .post-text,
