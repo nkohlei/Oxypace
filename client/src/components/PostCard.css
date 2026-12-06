@@ -141,7 +141,7 @@
     display: flex;
     align-items: center;
     flex-wrap: nowrap !important;
-    gap: 2px;
+    gap: 2.5px;
     min-width: 0;
     flex: 0 1 auto;
     overflow: hidden;
@@ -1094,7 +1094,7 @@
 .quoted-author-info {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 2.5px;
     flex-wrap: wrap;
 }
 

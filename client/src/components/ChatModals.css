@@ -219,7 +219,7 @@
 .chat-drawer-name {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 3px;
     margin-top: 10px;
     font-size: 1.05rem;
     font-weight: 700;

@@ -1,43 +1,106 @@
+/* Twitter / X Millimetric Calibration:
+   - Inline gap from username -> badge: 2.5px desktop / 2px mobile
+   - Gap between verified badge & custom icon badge: 2.5px desktop / 2px mobile
+   - Custom icon badge is 0.875x of verified badge (15.5px vs 17.5px in feed)
+   - Mobile scales both proportionally (0.88x) to match smaller mobile name sizes */
 .user-badges-container {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 3.5px;
+    gap: 2.5px;
     vertical-align: middle;
-    margin-left: 4px;
-    margin-right: 0px;
+    margin-left: 2.5px;
+    margin-right: 0;
     line-height: 1;
     flex-shrink: 0;
+}
+
+.user-badges-container .verification-badge {
+    width: var(--ub-size, 1.0938rem) !important;
+    height: var(--ub-size, 1.0938rem) !important;
+    min-width: var(--ub-size, 1.0938rem) !important;
+    min-height: var(--ub-size, 1.0938rem) !important;
+}
+
+.user-badges-container .custom-badge-frame {
+    width: var(--ub-custom-size, 0.9688rem);
+    height: var(--ub-custom-size, 0.9688rem);
+}
+
+/* Eliminate redundant margin-left when placed inside flex containers that already define gap */
+.header-info-link .user-badges-container,
+.post-author-link .user-badges-container,
+.conv-user-info .user-badges-container,
+.chat-header-name .user-badges-container,
+.chat-drawer-name .user-badges-container,
+.title-row .user-badges-container,
+.badge-alignment-container .user-badges-container,
+.pd-display-name .user-badges-container,
+.member-name-row .user-badges-container,
+.quoted-author-info .user-badges-container,
+.result-name .user-badges-container,
+.account-name-row .user-badges-container,
+.user-box-title .user-badges-container,
+.udm-display-name .user-badges-container,
+.badge-preview-user-row .user-badges-container {
+    margin-left: 0 !important;
 }
 
 @media (max-width: 768px) {
     .user-badges-container {
         margin-left: 2px !important;
-        gap: 2.5px !important;
+        gap: 2px !important;
     }
 
+    .user-badges-container .verification-badge {
+        width: calc(var(--ub-size, 1.0938rem) * 0.88) !important;
+        height: calc(var(--ub-size, 1.0938rem) * 0.88) !important;
+        min-width: calc(var(--ub-size, 1.0938rem) * 0.88) !important;
+        min-height: calc(var(--ub-size, 1.0938rem) * 0.88) !important;
+    }
+
+    .user-badges-container .custom-badge-frame {
+        width: calc(var(--ub-custom-size, 0.9688rem) * 0.88);
+        height: calc(var(--ub-custom-size, 0.9688rem) * 0.88);
+    }
+
+    .conv-user-info,
+    .chat-header-name,
+    .chat-drawer-name,
+    .pd-display-name,
+    .member-name-row,
+    .quoted-author-info,
+    .result-name,
+    .account-name-row,
+    .user-box-title,
+    .udm-display-name {
+        gap: 2px;
+    }
+
+    .user-main-title .title-row {
+        gap: 2.5px;
+    }
+
+    .header-info-link .user-badges-container,
+    .post-author-link .user-badges-container,
     .conv-user-info .user-badges-container,
     .chat-header-name .user-badges-container,
+    .chat-drawer-name .user-badges-container,
     .title-row .user-badges-container,
     .badge-alignment-container .user-badges-container,
-    .post-author-link .user-badges-container,
-    .header-info-link .user-badges-container,
+    .pd-display-name .user-badges-container,
+    .member-name-row .user-badges-container,
+    .quoted-author-info .user-badges-container,
+    .result-name .user-badges-container,
+    .account-name-row .user-badges-container,
+    .user-box-title .user-badges-container,
+    .udm-display-name .user-badges-container,
     .badge-preview-user-row .user-badges-container {
-        margin-left: 1px !important;
+        margin-left: 0 !important;
     }
 }
 
-/* Eliminate redundant margin-left when placed inside flex containers that already define gap */
-.conv-user-info .user-badges-container,
-.chat-header-name .user-badges-container,
-.title-row .user-badges-container,
-.badge-alignment-container .user-badges-container,
-.post-author-link .user-badges-container,
-.badge-preview-user-row .user-badges-container {
-    margin-left: 0 !important;
-}
-
-/* Custom Icon Badge Frame: Snug fit, no empty gaps, thin sleek border */
+/* Custom Icon Badge Frame: Twitter affiliate snug fit, hairline border */
 .custom-badge-frame {
     display: inline-flex;
     align-items: center;
@@ -53,7 +116,7 @@
 }
 
 .custom-badge-frame:hover {
-    transform: scale(1.18);
+    transform: scale(1.15);
 }
 
 /* Frame Shapes */
@@ -62,7 +125,7 @@
 }
 
 .custom-badge-frame.shape-rounded {
-    border-radius: 4px;
+    border-radius: 3.5px;
 }
 
 .custom-badge-frame.shape-none {

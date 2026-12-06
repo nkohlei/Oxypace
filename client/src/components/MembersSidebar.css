@@ -197,7 +197,7 @@
 .member-name-row {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2.5px;
     min-width: 0;
     flex: 1;
     overflow: hidden;

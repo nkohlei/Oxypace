@@ -1770,7 +1770,7 @@
     color: #ffffff;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 3px;
     flex-wrap: wrap;
 }
 
@@ -6099,7 +6099,7 @@ body.light .modal-overlay-modern,
     color: #ffffff;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 3px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

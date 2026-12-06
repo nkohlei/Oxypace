@@ -13,23 +13,29 @@ const UserBadges = ({ user, size = 18 }) => {
 
     const shape = user.customBadge?.shape || 'round';
     const borderStyle = user.customBadge?.borderStyle || 'thin';
-    // Optical scale: The verified rosette path occupies ~75-80% of its bounding box.
-    // Scaling the custom badge frame to 0.88 ensures both badges have identical optical height.
-    const customSize = Math.max(12, Math.round(size * 0.88));
+    // Twitter/X exact optical ratio:
+    // Verified badge spans ~95% of its tight 20.8 viewBox; affiliate/custom badge is 0.875x of verified size
+    // (e.g., 17.5px verified -> 15.5px custom badge on desktop; proportionally 0.88x on mobile via CSS).
+    const verifiedSize = Number(size) || 17.5;
+    const customSize = Math.max(12, Math.round(verifiedSize * 0.875 * 2) / 2);
+    const verifiedRem = `${Number((verifiedSize / 16).toFixed(4))}rem`;
     const customRem = `${Number((customSize / 16).toFixed(4))}rem`;
 
     return (
-        <span className="user-badges-container" onClick={(e) => e.stopPropagation()}>
+        <span
+            className="user-badges-container"
+            style={{
+                '--ub-size': verifiedRem,
+                '--ub-custom-size': customRem,
+            }}
+            onClick={(e) => e.stopPropagation()}
+        >
             {hasVerified && (
-                <Badge type={user.verificationBadge} size={size} />
+                <Badge type={user.verificationBadge} size={verifiedSize} />
             )}
             {hasCustom && (
                 <span
                     className={`custom-badge-frame shape-${shape} border-${borderStyle}`}
-                    style={{
-                        width: customRem,
-                        height: customRem,
-                    }}
                     title={user.customBadge.name || 'Özel Rozet'}
                 >
                     <img

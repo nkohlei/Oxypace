@@ -270,7 +270,7 @@
 .conv-user-info {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2.5px;
     min-width: 0;
     flex: 1;
     overflow: hidden;
@@ -407,7 +407,7 @@
     color: var(--text-primary);
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 2.5px;
     line-height: 1.25;
     min-width: 0;
     flex-wrap: nowrap;

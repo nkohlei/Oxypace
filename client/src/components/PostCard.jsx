@@ -740,7 +740,7 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                                     Silinmiş Kullanıcı
                                 </span>
                             )}
-                            <UserBadges user={author} size={16} />
+                            <UserBadges user={author} size={17.5} />
                             {author.isBot && (
                                 <span className="bot-tag-pill" style={{
                                     marginLeft: '4px',

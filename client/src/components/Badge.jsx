@@ -379,9 +379,9 @@ const Badge = ({ type, badge, size = 20, className = '' }) => {
             data-badge-slug={slug}
         >
             <svg
-                width={size}
-                height={size}
-                viewBox="0 0 24 24"
+                width="100%"
+                height="100%"
+                viewBox={shape === 'icon_only' ? '0 0 24 24' : '1.6 1.6 20.8 20.8'}
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
                 style={{ display: 'block', overflow: 'visible' }}
