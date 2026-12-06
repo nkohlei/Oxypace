@@ -45,6 +45,11 @@ const userSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        botPassword: {
+            type: String,
+            default: '',
+            select: false,
+        },
         isVerified: {
             type: Boolean,
             default: false,

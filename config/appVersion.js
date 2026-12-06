@@ -2,7 +2,7 @@ export const APP_VERSION_CONFIG = {
     latestVersion: '2.6.7',
     versionCode: 268,
     minSupportedVersionCode: 268,
-    otaVersion: '2.6.7-ota.21',
+    otaVersion: '2.6.7-ota.22',
     builtinOtaVersion: '2.6.7-ota.1',
     otaBundleUrl: 'https://api.oxypace.com.tr/downloads/bundle.zip',
     otaMinNativeVersionCode: 268,

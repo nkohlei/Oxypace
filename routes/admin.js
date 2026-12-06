@@ -20,6 +20,7 @@ import Portal from '../models/Portal.js';
 import ActivityLog from '../models/ActivityLog.js';
 import logActivity from '../utils/auditLogger.js';
 import { APP_VERSION_CONFIG } from '../config/appVersion.js';
+import { generateBotPassword } from '../utils/botPassword.js';
 
 const router = express.Router();
 
@@ -162,6 +163,12 @@ router.get('/users', protect, requirePermission('canManageUsers'), async (req, r
             };
         }
 
+        // Strictly exclude bot accounts from the Users module (bots live in Bot Management)
+        const nonBotFilter = {
+            isBot: { $ne: true },
+            email: { $not: /@bot\.oxypace\.internal$/i }
+        };
+
         if (accountType && accountType !== 'all') {
             const typeFilter = {};
             if (accountType === 'deleted' || accountType === 'passive') {
@@ -170,8 +177,6 @@ router.get('/users', protect, requirePermission('canManageUsers'), async (req, r
                 typeFilter.$or = [{ isAdmin: true }, { username: 'oxypace' }];
             } else if (accountType === 'tourist') {
                 typeFilter.isTouristAdmin = true;
-            } else if (accountType === 'bot') {
-                typeFilter.isBot = true;
             } else if (accountType === 'verified') {
                 typeFilter.isVerified = true;
                 typeFilter.isDeleted = { $ne: true };
@@ -180,7 +185,6 @@ router.get('/users', protect, requirePermission('canManageUsers'), async (req, r
             } else if (accountType === 'standard') {
                 typeFilter.isAdmin = { $ne: true };
                 typeFilter.isTouristAdmin = { $ne: true };
-                typeFilter.isBot = { $ne: true };
                 typeFilter.isDeleted = { $ne: true };
                 typeFilter.username = { $ne: 'oxypace' };
             } else if (accountType === 'outdated_app') {
@@ -195,11 +199,15 @@ router.get('/users', protect, requirePermission('canManageUsers'), async (req, r
 
             if (Object.keys(typeFilter).length > 0) {
                 if (query.$or) {
-                    query = { $and: [{ $or: query.$or }, typeFilter] };
+                    query = { $and: [nonBotFilter, { $or: query.$or }, typeFilter] };
                 } else {
-                    Object.assign(query, typeFilter);
+                    query = { $and: [nonBotFilter, query, typeFilter] };
                 }
+            } else {
+                query = { $and: [nonBotFilter, query] };
             }
+        } else {
+            query = { $and: [nonBotFilter, query] };
         }
 
         const users = await User.find(query)
@@ -248,12 +256,24 @@ router.get('/users', protect, requirePermission('canManageUsers'), async (req, r
 router.get('/users/:id/dossier', protect, requirePermission('users', 'details'), async (req, res) => {
     try {
         const user = await User.findById(req.params.id)
+            .select('+botPassword')
             .populate('joinedPortals', 'name avatar members channels isVerified badges')
             .lean();
 
         if (!user) {
             return res.status(404).json({ message: 'Kullanıcı bulunamadı.' });
         }
+
+        const isBotUser = Boolean(user.isBot || /@bot\.oxypace\.internal$/i.test(user.email || ''));
+        if (!isBotUser) {
+            delete user.botPassword;
+        }
+        const botConfig = isBotUser
+            ? await BotConfig.findOne({ bot: user._id })
+                .populate('defaultPortal', 'name avatar channels')
+                .populate('creator', 'username profile.displayName')
+                .lean()
+            : null;
 
         // Comprehensive user activity logs query (actor or target)
         const uIdStr = String(user._id);
@@ -339,6 +359,7 @@ router.get('/users/:id/dossier', protect, requirePermission('users', 'details'),
 
         res.json({
             user,
+            botConfig,
             totalPosts,
             recentPosts,
             recentActivities,
@@ -2662,15 +2683,58 @@ router.post('/mass-notification', protect, requirePermission('canSendNotificatio
 });
 
 // @route   GET /api/admin/bots
-// @desc    Get all bot users and their configurations
+// @desc    Get all bot users (full user-card schema + botPassword + bot configs)
 // @access  Private/Admin
 router.get('/bots', protect, requirePermission('canManageBots'), async (req, res) => {
     try {
-        const bots = await User.find({ isBot: true }).select('username email profile verificationBadge isBanned createdAt postCount');
-        const configs = await BotConfig.find()
-            .populate('defaultPortal', 'name avatar channels')
-            .populate('creator', 'username profile.displayName');
-        
+        const botDocs = await User.find({
+            $or: [
+                { isBot: true },
+                { email: { $regex: /@bot\.oxypace\.internal$/i } }
+            ]
+        })
+            .select('+botPassword username email profile verificationBadge customBadge isVerified isAdmin isBot isBanned banReason banExpiresAt isShadowbanned lastIP registeredDevices followerCount followingCount postCount createdAt lastActive joinedPortals isDeleted deletedAt deletionReason status')
+            .populate('joinedPortals', 'name avatar members channels')
+            .sort({ createdAt: -1 });
+
+        // Auto-heal: ensure every bot has a readable botPassword and isBot/isVerified flags
+        for (const doc of botDocs) {
+            let dirty = false;
+            if (!doc.isBot) {
+                doc.isBot = true;
+                dirty = true;
+            }
+            if (!doc.isVerified) {
+                doc.isVerified = true;
+                dirty = true;
+            }
+            if (!doc.botPassword) {
+                const generated = generateBotPassword();
+                doc.password = generated;
+                doc.botPassword = generated;
+                dirty = true;
+            }
+            if (dirty) {
+                await doc.save();
+            }
+        }
+
+        const bots = botDocs.map(d => d.toObject());
+        const botIds = bots.map(b => b._id);
+
+        const [configs, portalsForBots] = await Promise.all([
+            BotConfig.find({ bot: { $in: botIds } })
+                .populate('defaultPortal', 'name avatar channels')
+                .populate('creator', 'username profile.displayName')
+                .lean(),
+            Portal.find({
+                $or: [
+                    { members: { $in: botIds } },
+                    { owner: { $in: botIds } }
+                ]
+            }).select('name avatar members channels owner').lean()
+        ]);
+
         const configsMap = {};
         configs.forEach(c => {
             if (c.bot) {
@@ -2679,28 +2743,62 @@ router.get('/bots', protect, requirePermission('canManageBots'), async (req, res
         });
 
         const result = bots.map(bot => {
-            const config = configsMap[bot._id.toString()];
+            const uIdStr = String(bot._id);
+            const config = configsMap[uIdStr];
+
+            const botPortals = portalsForBots.filter(p =>
+                (p.owner && String(p.owner) === uIdStr) ||
+                (Array.isArray(p.members) && p.members.some(m => String(m) === uIdStr)) ||
+                (Array.isArray(bot.joinedPortals) && bot.joinedPortals.some(jp => String(jp._id || jp) === String(p._id)))
+            );
+
+            const memberPortals = botPortals.map(p => ({
+                _id: p._id,
+                name: p.name,
+                avatar: p.avatar,
+                isOwner: String(p.owner) === uIdStr,
+                memberCount: p.members?.length || 0,
+                channelCount: p.channels?.length || 0
+            }));
+
+            let resolvedChannelName = config?.defaultChannel || 'general';
+            if (config?.defaultPortal?.channels && Array.isArray(config.defaultPortal.channels)) {
+                const chMatch = config.defaultPortal.channels.find(
+                    c => String(c._id) === String(config.defaultChannel) || String(c.name).toLowerCase() === String(config.defaultChannel || '').toLowerCase()
+                );
+                if (chMatch?.name) resolvedChannelName = chMatch.name;
+            }
+
             return {
-                _id: bot._id,
-                username: bot.username,
-                email: bot.email,
-                profile: bot.profile,
-                verificationBadge: bot.verificationBadge,
-                isBanned: bot.isBanned,
-                createdAt: bot.createdAt,
-                postCount: bot.postCount || 0,
+                ...bot,
+                postCount: bot.postCount || config?.stats?.totalPosts || 0,
+                memberPortals,
                 config: config ? {
                     _id: config._id,
                     feeds: config.feeds || [],
                     defaultPortal: config.defaultPortal,
                     defaultChannel: config.defaultChannel || 'general',
+                    defaultChannelName: resolvedChannelName,
                     intervalMinutes: config.intervalMinutes || 15,
                     isActive: config.isActive !== false,
                     autoTranslate: config.autoTranslate !== false,
                     postPrefix: config.postPrefix || '',
+                    includeSourceLink: config.includeSourceLink !== false,
                     creator: config.creator ? { _id: config.creator._id, username: config.creator.username, displayName: config.creator.profile?.displayName } : null,
                     stats: config.stats || {}
-                } : { feeds: [], defaultPortal: null, defaultChannel: 'general', intervalMinutes: 15, isActive: true, autoTranslate: true, stats: {} }
+                } : {
+                    feeds: [],
+                    defaultPortal: null,
+                    defaultChannel: 'general',
+                    defaultChannelName: 'general',
+                    intervalMinutes: 15,
+                    isActive: true,
+                    autoTranslate: true,
+                    postPrefix: '',
+                    includeSourceLink: true,
+                    creator: null,
+                    stats: {}
+                }
             };
         });
 
@@ -2716,22 +2814,26 @@ router.get('/bots', protect, requirePermission('canManageBots'), async (req, res
 // @access  Private/Admin
 router.post('/bots', protect, requirePermission('canManageBots'), async (req, res) => {
     try {
-        const { username, email, password } = req.body;
-        if (!username || !email || !password) {
-            return res.status(400).json({ message: 'Kullanıcı adı, e-posta ve şifre zorunludur.' });
+        const rawUsername = String(req.body.username || '').trim();
+        if (!rawUsername) {
+            return res.status(400).json({ message: 'Kullanıcı adı zorunludur.' });
         }
 
-        const existingUser = await User.findOne({ $or: [{ username }, { email }] });
+        const finalEmail = String(req.body.email || '').trim().toLowerCase() || `${rawUsername.toLowerCase().replace(/[^a-z0-9_]/g, '_')}@bot.oxypace.internal`;
+        const finalPassword = String(req.body.password || '').trim() || generateBotPassword();
+
+        const existingUser = await User.findOne({ $or: [{ username: rawUsername }, { email: finalEmail }] });
         if (existingUser) {
             return res.status(400).json({ message: 'Bu kullanıcı adı veya e-posta zaten kullanımda.' });
         }
 
         const botUser = new User({
-            email,
-            username,
-            password,
+            email: finalEmail,
+            username: rawUsername,
+            password: finalPassword,
+            botPassword: finalPassword,
             profile: {
-                displayName: username,
+                displayName: rawUsername,
                 bio: 'Sistem botu.',
                 avatar: '',
                 coverImage: ''
@@ -2745,6 +2847,7 @@ router.post('/bots', protect, requirePermission('canManageBots'), async (req, re
 
         const config = new BotConfig({
             bot: botUser._id,
+            creator: req.user._id,
             feeds: [],
             defaultPortal: null,
             defaultChannel: 'general'
@@ -2757,6 +2860,7 @@ router.post('/bots', protect, requirePermission('canManageBots'), async (req, re
                 _id: botUser._id,
                 username: botUser.username,
                 email: botUser.email,
+                botPassword: finalPassword,
                 profile: botUser.profile,
                 isBot: botUser.isBot,
                 config
@@ -2765,6 +2869,39 @@ router.post('/bots', protect, requirePermission('canManageBots'), async (req, re
     } catch (error) {
         console.error('Create bot error:', error);
         res.status(500).json({ message: 'Bot oluşturulurken hata oluştu: ' + error.message });
+    }
+});
+
+// @route   POST /api/admin/bots/:id/regenerate-password
+// @desc    Generate a fresh readable password for a bot account
+// @access  Private/Admin
+router.post('/bots/:id/regenerate-password', protect, requirePermission('canManageBots'), async (req, res) => {
+    try {
+        const botUser = await User.findOne({
+            _id: req.params.id,
+            $or: [{ isBot: true }, { email: { $regex: /@bot\.oxypace\.internal$/i } }]
+        }).select('+botPassword');
+        if (!botUser) {
+            return res.status(404).json({ message: 'Bot hesabı bulunamadı.' });
+        }
+
+        const newPassword = (req.body?.password && String(req.body.password).trim().length >= 6)
+            ? String(req.body.password).trim()
+            : generateBotPassword();
+
+        botUser.isBot = true;
+        botUser.isVerified = true;
+        botUser.password = newPassword;
+        botUser.botPassword = newPassword;
+        await botUser.save();
+
+        res.json({
+            message: 'Bot hesap şifresi güncellendi.',
+            botPassword: newPassword
+        });
+    } catch (error) {
+        console.error('Regenerate bot password error:', error);
+        res.status(500).json({ message: 'Bot şifresi yenilenemedi.' });
     }
 });
 
@@ -2798,10 +2935,15 @@ router.put('/bots/:id/profile', protect, requirePermission('canManageBots'), asy
             return res.status(404).json({ message: 'Bot hesabı bulunamadı.' });
         }
 
-        const { displayName, bio, avatar, coverImage, feeds, defaultPortal, defaultChannel, intervalMinutes, isActive, autoTranslate, postPrefix, includeSourceLink } = req.body;
+        const { displayName, bio, avatar, coverImage, password, feeds, defaultPortal, defaultChannel, intervalMinutes, isActive, autoTranslate, postPrefix, includeSourceLink } = req.body;
 
         if (displayName !== undefined) botUser.profile.displayName = displayName;
         if (bio !== undefined) botUser.profile.bio = bio;
+        if (password && String(password).trim().length >= 6) {
+            const cleanPwd = String(password).trim();
+            botUser.password = cleanPwd;
+            botUser.botPassword = cleanPwd;
+        }
         if (avatar !== undefined) {
             const avatarChanged = String(avatar || '').trim() !== String(botUser.profile?.avatar || '').trim();
             if (avatarChanged || (avatar && !botUser.profile?.lowResAvatar)) {

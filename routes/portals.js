@@ -17,6 +17,7 @@ import logActivity from '../utils/auditLogger.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { sendPushNotification } from '../services/pushService.js';
 import { pubClient } from '../sockets/redisAdapter.js';
+import { generateBotPassword } from '../utils/botPassword.js';
 
 async function getLiveOnlineUserIdSet() {
     const onlineSet = new Set();
@@ -649,6 +650,11 @@ router.get('/:id', optionalProtect, mongoIdValidation('id'), async (req, res) =>
         }
 
         const portalObj = portal.toObject();
+
+        // Oxypace Tanıtım portal never displays bot accounts as members
+        if (/^Oxypace Tan[ıi]t[ıi]m$/i.test(String(portalObj.name || '').trim())) {
+            portalObj.members = (portalObj.members || []).filter(m => m && !m.isBot && !/@bot\.oxypace\.internal$/i.test(m.email || ''));
+        }
 
         portalObj.humanMemberCount = (portalObj.members || []).filter(m => m && !m.isBot).length;
         portalObj.botMemberCount = (portalObj.members || []).filter(m => m && m.isBot).length;
@@ -2384,8 +2390,7 @@ router.post('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
             finalUsername = `${baseUsername.substring(0, 14)}_${counter++}`;
         }
 
-        const crypto = await import('crypto');
-        const password = crypto.randomBytes(16).toString('hex');
+        const password = generateBotPassword();
         const email = `${finalUsername}@bot.oxypace.internal`;
 
         const resolvedNewAvatar = avatar
@@ -2396,6 +2401,7 @@ router.post('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
             username: finalUsername,
             email,
             password,
+            botPassword: password,
             profile: {
                 displayName: name.trim(),
                 bio: bio ? bio.trim() : `${portal.name} portalı için otomatik haber ve içerik botu.`,

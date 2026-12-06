@@ -857,7 +857,7 @@ const AppLayout = () => {
                     />
                 </Suspense>
             )}
-            {user && user.securityQuestionsConfigured === false && localStorage.getItem(`isSecurityConfigured_${user._id}`) !== 'true' && (
+            {user && !user.isBot && user.securityQuestionsConfigured === false && localStorage.getItem(`isSecurityConfigured_${user._id}`) !== 'true' && (
                 <Suspense fallback={null}>
                     <LazySecurityQuestionsModal
                         user={user}

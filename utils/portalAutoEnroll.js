@@ -1,14 +1,21 @@
 import Portal from '../models/Portal.js';
 import User from '../models/User.js';
+import { isBotAccount } from './botPassword.js';
 
 /**
- * Auto-enroll a user into the default "Oxypace Tanıtım" portal
+ * Auto-enroll a user into the default "Oxypace Tanıtım" portal.
+ * Bot accounts are strictly excluded and will never be enrolled.
  * @param {string|mongoose.Types.ObjectId} userId
  * @returns {Promise<Object|null>} The portal object if enrolled
  */
 export async function enrollInTanitimPortal(userId) {
     if (!userId) return null;
     try {
+        const userDoc = await User.findById(userId).select('isBot email').lean();
+        if (!userDoc || isBotAccount(userDoc)) {
+            return null;
+        }
+
         const tanitimPortal = await Portal.findOne({
             name: { $regex: /^Oxypace Tanıtım$/i }
         });

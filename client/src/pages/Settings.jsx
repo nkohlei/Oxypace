@@ -987,7 +987,7 @@ const Settings = () => {
             </div>
 
             {/* Menu List */}
-            <div className="custom-scrollbar" style={{ flex: 1, padding: '16px 8px', overflowY: 'auto' }}>
+            <div className="custom-scrollbar" style={{ flex: '1 1 0', minHeight: 0, padding: '16px 8px 24px 8px', overflowY: 'auto', overflowX: 'hidden' }}>
                 <div style={{
                     padding: '0 8px 8px 8px',
                     color: '#949ba4',
@@ -1306,11 +1306,11 @@ const Settings = () => {
                     {/* E-posta */}
                     <div className="settings-item-row">
                         <div className="settings-item-info">
-                            <span className="settings-item-label">E-Posta Adresi</span>
+                            <span className="settings-item-label">{user?.isBot ? 'Bot Sistem Kimliği' : 'E-Posta Adresi'}</span>
                             <span className="settings-item-value">{user?.email}</span>
                         </div>
                         <span className="settings-badge success">
-                            ✓ Doğrulanmış
+                            {user?.isBot ? '🤖 Bot Hesabı' : '✓ Doğrulanmış'}
                         </span>
                     </div>
 
@@ -1328,19 +1328,21 @@ const Settings = () => {
                         </button>
                     </div>
 
-                    {/* Güvenlik Soruları */}
-                    <div className="settings-item-row">
-                        <div className="settings-item-info">
-                            <span className="settings-item-title">Güvenlik Soruları</span>
-                            <span className="settings-item-desc">Şifrenizi unutmanız durumunda hesabınızı kurtarmanızı sağlar.</span>
+                    {/* Güvenlik Soruları (Bot hesaplarında devre dışı) */}
+                    {!user?.isBot && (
+                        <div className="settings-item-row">
+                            <div className="settings-item-info">
+                                <span className="settings-item-title">Güvenlik Soruları</span>
+                                <span className="settings-item-desc">Şifrenizi unutmanız durumunda hesabınızı kurtarmanızı sağlar.</span>
+                            </div>
+                            <button
+                                className="settings-action-btn"
+                                onClick={() => openSettingsSection('privacy')}
+                            >
+                                Soruları Yönet
+                            </button>
                         </div>
-                        <button
-                            className="settings-action-btn"
-                            onClick={() => openSettingsSection('privacy')}
-                        >
-                            Soruları Yönet
-                        </button>
-                    </div>
+                    )}
                 </div>
             </div>
 
@@ -1742,7 +1744,8 @@ const Settings = () => {
                 </div>
             </div>
 
-            {/* Güvenlik Soruları Kartı */}
+            {/* Güvenlik Soruları Kartı (Bot hesapları muaftır) */}
+            {!user?.isBot && (
             <div className="settings-group-container" style={{ marginTop: '24px' }}>
                 <h3 className="settings-group-title">Hesap Kurtarma Soruları</h3>
                 <div className="settings-card security-questions-card">
@@ -1837,6 +1840,7 @@ const Settings = () => {
                     </form>
                 </div>
             </div>
+            )}
         </div>
     );
 

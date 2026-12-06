@@ -3922,6 +3922,8 @@ const AdminDashboard = () => {
     const [userDossierOpen, setUserDossierOpen] = useState(false);
     const [userDossierData, setUserDossierData] = useState(null);
     const [loadingDossier, setLoadingDossier] = useState(false);
+    const [copiedBotPwdId, setCopiedBotPwdId] = useState(null);
+    const [botStatusFilter, setBotStatusFilter] = useState('all');
 
     // User Posts Inspector State
     const [userPostsOpen, setUserPostsOpen] = useState(false);
@@ -4835,6 +4837,7 @@ const AdminDashboard = () => {
                         : u
                 )
             );
+            setBots(prev => prev.map(b => b._id === userId ? { ...b, customBadge: badgeObj } : b));
             setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, customBadge: badgeObj } : prev);
             alert('Özel rozet kullanıcıya atandı.');
         } catch (err) {
@@ -5084,8 +5087,10 @@ const AdminDashboard = () => {
                 await axios.put(`/api/admin/users/${userId}/ban`, { reason, expiresAt });
                 alert('Kullanıcı başarıyla engellendi.');
                 setUsers(prev => prev.map(u => u._id === userId ? { ...u, isBanned: true, banReason: reason, banExpiresAt: expiresAt } : u));
+                setBots(prev => prev.map(b => b._id === userId ? { ...b, isBanned: true, banReason: reason, banExpiresAt: expiresAt } : b));
                 setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, isBanned: true, banReason: reason, banExpiresAt: expiresAt } : prev);
                 if (activeTab === 'users') fetchUsers(searchTerm);
+                if (activeTab === 'bots') fetchBots();
             } else if (banModalTarget.type === 'ip') {
                 if (!checkActionPerm('ipbans', 'full', 'IP engelleme')) return;
                 const ip = banModalTarget.id;
@@ -5106,8 +5111,10 @@ const AdminDashboard = () => {
             await axios.put(`/api/admin/users/${userId}/unban`);
             alert('Kullanıcının engeli kaldırıldı.');
             setUsers(prev => prev.map(u => u._id === userId ? { ...u, isBanned: false, banReason: '', banExpiresAt: null } : u));
+            setBots(prev => prev.map(b => b._id === userId ? { ...b, isBanned: false, banReason: '', banExpiresAt: null } : b));
             setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, isBanned: false, banReason: '', banExpiresAt: null } : prev);
             if (activeTab === 'users') fetchUsers(searchTerm);
+            if (activeTab === 'bots') fetchBots();
         } catch (err) {
             alert('İşlem başarısız.');
         }
@@ -5379,6 +5386,35 @@ const AdminDashboard = () => {
         }
     };
 
+    const handleCopyBotPassword = async (botId, pwd) => {
+        if (!pwd) return;
+        try {
+            await navigator.clipboard.writeText(pwd);
+            setCopiedBotPwdId(botId);
+            setTimeout(() => setCopiedBotPwdId(prev => (prev === botId ? null : prev)), 2000);
+        } catch {
+            window.prompt('Bot şifresini kopyalayın:', pwd);
+        }
+    };
+
+    const handleRegenerateBotPassword = async (botId, username) => {
+        if (!checkActionPerm('bots', 'full', 'Bot şifresi yenileme')) return;
+        if (!window.confirm(`@${username} bot hesabı için yeni bir şifre oluşturulsun mu?`)) return;
+        try {
+            const { data } = await axios.post(`/api/admin/bots/${botId}/regenerate-password`);
+            const nextPwd = data.botPassword;
+            setBots(prev => prev.map(b => b._id === botId ? { ...b, botPassword: nextPwd } : b));
+            setUserDossierData(prev => prev && prev.user?._id === botId
+                ? { ...prev, user: { ...prev.user, botPassword: nextPwd } }
+                : prev
+            );
+            setEditingBot(prev => prev && prev._id === botId ? { ...prev, botPassword: nextPwd, newPassword: '' } : prev);
+            alert(`Yeni bot şifresi oluşturuldu: ${nextPwd}`);
+        } catch (err) {
+            alert('Şifre yenilenemedi: ' + (err.response?.data?.message || err.message));
+        }
+    };
+
     const handleUpdateBotProfile = async (e) => {
         e.preventDefault();
         if (!checkActionPerm('bots', 'full', 'Bot profili ve ayarları güncelleme')) return;
@@ -5389,6 +5425,9 @@ const AdminDashboard = () => {
                 bio: editingBot.profile?.bio,
                 avatar: editingBot.profile?.avatar,
                 coverImage: editingBot.profile?.coverImage,
+                ...(editingBot.newPassword && editingBot.newPassword.trim().length >= 6
+                    ? { password: editingBot.newPassword.trim() }
+                    : {}),
                 feeds: editingBot.config?.feeds,
                 defaultPortal: editingBot.config?.defaultPortal?._id || editingBot.config?.defaultPortal || null,
                 defaultChannel: editingBot.config?.defaultChannel,
@@ -5455,7 +5494,8 @@ const AdminDashboard = () => {
                         : user
                 )
             );
-            setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, verificationBadge: newBadge, isVerified: newBadge !== 'none' } : prev);
+            setBots(prev => prev.map(b => b._id === userId ? { ...b, verificationBadge: newBadge } : b));
+            setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, verificationBadge: newBadge, isVerified: prev.isBot ? true : newBadge !== 'none' } : prev);
         } catch (err) {
             alert('Rozet güncellenemedi.');
         }
@@ -5618,6 +5658,7 @@ const AdminDashboard = () => {
             });
             alert(data.message);
             setUsers(prev => prev.map(u => u._id === userId ? { ...u, isShadowbanned: data.user.isShadowbanned } : u));
+            setBots(prev => prev.map(b => b._id === userId ? { ...b, isShadowbanned: data.user.isShadowbanned } : b));
             setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, isShadowbanned: data.user.isShadowbanned } : prev);
         } catch (err) {
             alert('Hayalet mod durumu güncellenemedi.');
@@ -5632,8 +5673,10 @@ const AdminDashboard = () => {
             const { data } = await axios.put(`/api/admin/users/${userId}/deactivate`, { reason });
             alert(data.message || 'Kullanıcı hesabı pasife alındı.');
             setUsers(prev => prev.map(u => u._id === userId ? { ...u, isDeleted: true, status: 'passive', deletionReason: reason, deletedAt: new Date().toISOString() } : u));
+            setBots(prev => prev.map(b => b._id === userId ? { ...b, isDeleted: true, status: 'passive', deletionReason: reason, deletedAt: new Date().toISOString() } : b));
             setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, isDeleted: true, status: 'passive', deletionReason: reason, deletedAt: new Date().toISOString() } : prev);
             if (activeTab === 'users') fetchUsers(searchTerm, userAccountTypeFilter);
+            if (activeTab === 'bots') fetchBots();
         } catch (err) {
             alert(err.response?.data?.message || 'İşlem başarısız.');
         }
@@ -5646,8 +5689,10 @@ const AdminDashboard = () => {
             const { data } = await axios.put(`/api/admin/users/${userId}/restore`);
             alert(data.message || 'Kullanıcı hesabı başarıyla aktif edildi.');
             setUsers(prev => prev.map(u => u._id === userId ? { ...u, isDeleted: false, status: 'active', deletionReason: '', deletedAt: null } : u));
+            setBots(prev => prev.map(b => b._id === userId ? { ...b, isDeleted: false, status: 'active', deletionReason: '', deletedAt: null } : b));
             setSelectedUserDetail(prev => prev && prev._id === userId ? { ...prev, isDeleted: false, status: 'active', deletionReason: '', deletedAt: null } : prev);
             if (activeTab === 'users') fetchUsers(searchTerm, userAccountTypeFilter);
+            if (activeTab === 'bots') fetchBots();
         } catch (err) {
             alert(err.response?.data?.message || 'İşlem başarısız.');
         }
@@ -7670,25 +7715,23 @@ const AdminDashboard = () => {
                                                 />
                                             </div>
                                             <div className="form-group-modern">
-                                                <label>E-posta Adresi</label>
+                                                <label>E-posta Adresi (İsteğe Bağlı)</label>
                                                 <input
                                                     type="email"
                                                     value={newBotData.email}
                                                     onChange={(e) => setNewBotData({ ...newBotData, email: e.target.value })}
-                                                    placeholder="Örn: movienews@oxypace.com"
-                                                    required
+                                                    placeholder="Boş bırakılırsa @bot.oxypace.internal atanır"
                                                     className="reason-input-modern"
                                                     style={{ height: '40px', padding: '10px' }}
                                                 />
                                             </div>
                                             <div className="form-group-modern">
-                                                <label>Şifre</label>
+                                                <label>Bot Hesap Şifresi (İsteğe Bağlı)</label>
                                                 <input
-                                                    type="password"
+                                                    type="text"
                                                     value={newBotData.password}
                                                     onChange={(e) => setNewBotData({ ...newBotData, password: e.target.value })}
-                                                    placeholder="Şifre belirleyin"
-                                                    required
+                                                    placeholder="Boş bırakılırsa otomatik güçlü şifre atanır"
                                                     className="reason-input-modern"
                                                     style={{ height: '40px', padding: '10px' }}
                                                 />
@@ -7738,6 +7781,42 @@ const AdminDashboard = () => {
                                                     })}
                                                     className="reason-input-modern"
                                                     rows="3"
+                                                />
+                                            </div>
+                                            <div style={{ background: 'rgba(250, 204, 21, 0.06)', border: '1px solid rgba(250, 204, 21, 0.25)', borderRadius: '8px', padding: '12px' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                                                    <label style={{ fontSize: '12px', color: '#fde047', fontWeight: 700, margin: 0 }}>🔑 Bot Hesap Şifresi</label>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                        <code style={{ background: 'rgba(0,0,0,0.45)', color: '#fef08a', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', fontFamily: 'monospace', userSelect: 'all' }}>
+                                                            {editingBot.botPassword || 'Atanmamış'}
+                                                        </code>
+                                                        {editingBot.botPassword && (
+                                                            <button
+                                                                type="button"
+                                                                className="btn-modern-ghost"
+                                                                style={{ padding: '4px 8px', fontSize: '11px' }}
+                                                                onClick={() => handleCopyBotPassword(editingBot._id, editingBot.botPassword)}
+                                                            >
+                                                                {copiedBotPwdId === editingBot._id ? '✓ Kopyalandı' : '📋 Kopyala'}
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            className="btn-modern-ghost"
+                                                            style={{ padding: '4px 8px', fontSize: '11px', color: '#fde047', borderColor: 'rgba(250, 204, 21, 0.35)' }}
+                                                            onClick={() => handleRegenerateBotPassword(editingBot._id, editingBot.username)}
+                                                        >
+                                                            🔄 Yenile
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <input
+                                                    type="text"
+                                                    value={editingBot.newPassword || ''}
+                                                    onChange={(e) => setEditingBot({ ...editingBot, newPassword: e.target.value })}
+                                                    placeholder="Özel yeni şifre belirlemek için yazın (en az 6 karakter, isteğe bağlı)"
+                                                    className="reason-input-modern"
+                                                    style={{ height: '38px', padding: '8px 10px', fontSize: '12px' }}
                                                 />
                                             </div>
                                             <div style={{ display: 'flex', gap: '16px', marginBottom: '16px' }}>
@@ -8143,115 +8222,315 @@ const AdminDashboard = () => {
                             </div>
                         )}
 
+                        <div className="user-type-pills" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
+                            {[
+                                { id: 'all', label: `Tümü (${bots.length})`, icon: '🤖' },
+                                { id: 'active', label: 'Aktif', icon: '🟢' },
+                                { id: 'paused', label: 'Duraklatıldı', icon: '⏸️' },
+                                { id: 'error', label: 'Hatalı', icon: '⚠️' },
+                                { id: 'banned', label: 'Engelli', icon: '🚫' },
+                            ].map(item => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => setBotStatusFilter(item.id)}
+                                    style={{
+                                        background: botStatusFilter === item.id ? '#fff' : '#141414',
+                                        color: botStatusFilter === item.id ? '#000' : '#aaa',
+                                        border: botStatusFilter === item.id ? '1px solid #fff' : '1px solid #282828',
+                                        borderRadius: '4px',
+                                        padding: '4px 10px',
+                                        fontSize: '11px',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        transition: 'all 0.15s ease',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px'
+                                    }}
+                                >
+                                    <span>{item.icon}</span>
+                                    <span>{item.label}</span>
+                                </button>
+                            ))}
+                        </div>
+
                         {loading && <div className="admin-loading">Botlar Yükleniyor...</div>}
 
                         {!loading && bots.length === 0 ? (
                             <p className="no-data">Sistemde kayıtlı bot hesap bulunamadı.</p>
                         ) : (
-                            <div className="requests-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '20px' }}>
+                            <div className="admin-users-box-grid">
                                 {bots
-                                    .filter(bot => bot.username.toLowerCase().includes(searchTermBot.toLowerCase()))
+                                    .filter(bot => {
+                                        const q = searchTermBot.trim().toLowerCase();
+                                        if (q) {
+                                            const matchesQuery =
+                                                (bot.username || '').toLowerCase().includes(q) ||
+                                                (bot.profile?.displayName || '').toLowerCase().includes(q) ||
+                                                (bot.email || '').toLowerCase().includes(q) ||
+                                                (bot.config?.defaultPortal?.name || '').toLowerCase().includes(q) ||
+                                                (bot.config?.creator?.username || '').toLowerCase().includes(q);
+                                            if (!matchesQuery) return false;
+                                        }
+                                        const isActive = bot.config?.isActive !== false;
+                                        const hasError = Boolean(bot.config?.stats?.lastError);
+                                        if (botStatusFilter === 'active') return isActive && !hasError && !bot.isBanned;
+                                        if (botStatusFilter === 'paused') return !isActive;
+                                        if (botStatusFilter === 'error') return hasError;
+                                        if (botStatusFilter === 'banned') return Boolean(bot.isBanned);
+                                        return true;
+                                    })
                                     .map(bot => {
                                         const isRunning = runningBotId === bot._id;
                                         const isActive = bot.config?.isActive !== false;
                                         const hasError = Boolean(bot.config?.stats?.lastError);
                                         const creatorInfo = bot.config?.creator;
+                                        const channelLabel = bot.config?.defaultChannelName || bot.config?.defaultChannel || 'general';
 
                                         return (
-                                            <div key={bot._id} className="request-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.02)', padding: '20px', borderRadius: '12px', gap: '16px' }}>
-                                                <div>
-                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                                            <img
-                                                                src={getImageUrl(bot.profile?.avatar) || '/system/deleted-user.png'}
-                                                                alt={bot.username}
-                                                                style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid rgba(255,255,255,0.1)' }}
-                                                            />
-                                                            <div>
-                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                    <h3 style={{ fontSize: '16px', color: '#fff', margin: 0 }}>{bot.profile?.displayName || bot.username}</h3>
-                                                                    <span style={{ background: 'rgba(59,130,246,0.2)', color: '#60a5fa', border: '1px solid rgba(59,130,246,0.3)', padding: '1px 5px', borderRadius: '4px', fontSize: '10px', fontWeight: 700 }}>BOT</span>
-                                                                </div>
-                                                                <span style={{ fontSize: '13px', color: '#888' }}>@{bot.username}</span>
-                                                            </div>
+                                            <div
+                                                key={bot._id}
+                                                className={`admin-user-box-card ${bot.isDeleted ? 'deleted' : ''} ${bot.isBanned ? 'banned' : ''} ${bot.isShadowbanned ? 'shadowbanned' : ''}`}
+                                            >
+                                                <div className="user-box-header">
+                                                    <AdminMedia
+                                                        src={bot.profile?.lowResAvatar || bot.profile?.avatar}
+                                                        alt={bot.username}
+                                                        className="user-box-avatar"
+                                                        isAvatar={true}
+                                                    />
+                                                    <div className="user-box-meta">
+                                                        <div className="user-box-title">
+                                                            {bot.profile?.displayName || bot.username}
+                                                            <UserBadges user={bot} size={16} />
                                                         </div>
-
-                                                        {/* Status Pill */}
-                                                        <div>
-                                                            {hasError ? (
-                                                                <span style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#ef4444' }}></span> Hata
-                                                                </span>
-                                                            ) : !isActive ? (
-                                                                <span style={{ background: 'rgba(234,179,8,0.15)', color: '#facc15', border: '1px solid rgba(234,179,8,0.3)', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#eab308' }}></span> Duraklatıldı
-                                                                </span>
-                                                            ) : (
-                                                                <span style={{ background: 'rgba(34,197,94,0.15)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.3)', padding: '3px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                                                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e' }}></span> Aktif
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Şecere & Bilgi Listesi */}
-                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '12px', color: '#cbd5e1', background: 'rgba(0,0,0,0.3)', padding: '12px', borderRadius: '8px' }}>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                                            <span style={{ color: '#888' }}>📜 Şecere / Sahip:</span>
-                                                            <strong style={{ color: '#38bdf8' }}>
-                                                                {creatorInfo ? `@${creatorInfo.username || 'Kullanıcı'}` : 'Sistem / Global Admin'}
-                                                            </strong>
-                                                        </div>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                                            <span style={{ color: '#888' }}>🌐 Hedef Portal:</span>
-                                                            <strong style={{ color: '#a78bfa' }}>{bot.config?.defaultPortal?.name || 'Genel / Global'}</strong>
-                                                        </div>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                                            <span style={{ color: '#888' }}>🎯 Hedef Kanal:</span>
-                                                            <strong>#{bot.config?.defaultChannel || 'general'}</strong>
-                                                        </div>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                                            <span style={{ color: '#888' }}>⏱️ Kontrol Aralığı:</span>
-                                                            <strong>Her {bot.config?.intervalMinutes || 15} dakikada bir</strong>
-                                                        </div>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                                            <span style={{ color: '#888' }}>📊 Toplam Paylaşım:</span>
-                                                            <strong style={{ color: '#4ade80' }}>{bot.config?.stats?.totalPosts || 0} gönderi</strong>
-                                                        </div>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                                            <span style={{ color: '#888' }}>🕒 Son Çalışma:</span>
-                                                            <span style={{ color: '#cbd5e1' }}>
-                                                                {bot.config?.stats?.lastRunAt ? new Date(bot.config.stats.lastRunAt).toLocaleString('tr-TR') : 'Henüz çalışmadı'}
-                                                            </span>
-                                                        </div>
-                                                        <div style={{ marginTop: '4px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '6px' }}>
-                                                            <span style={{ color: '#888', display: 'block', marginBottom: '2px' }}>📡 RSS/Web Kaynakları:</span>
-                                                            <span style={{ color: '#aaa', wordBreak: 'break-all', fontSize: '11px' }}>
-                                                                {(bot.config?.feeds || []).join(', ') || 'Kaynak yok'}
-                                                            </span>
-                                                        </div>
-                                                        {hasError && (
-                                                            <div style={{ marginTop: '4px', padding: '6px 8px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '4px', color: '#f87171', fontSize: '11px' }}>
-                                                                <strong>⚠️ Son Hata:</strong> {bot.config.stats.lastError}
-                                                            </div>
-                                                        )}
+                                                        <div className="user-box-username">@{bot.username}</div>
+                                                        <div className="user-box-email">{bot.email || `${bot.username}@bot.oxypace.internal`}</div>
                                                     </div>
                                                 </div>
 
-                                                <div style={{ display: 'flex', gap: '6px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', flexWrap: 'wrap' }}>
+                                                {/* Tags / Status */}
+                                                <div className="user-box-tags">
+                                                    <span className="mono-tag" style={{ border: '1px solid rgba(59,130,246,0.45)', color: '#60a5fa', background: 'rgba(59,130,246,0.12)', fontWeight: 700 }}>
+                                                        🤖 BOT HESAP
+                                                    </span>
+                                                    {hasError ? (
+                                                        <span className="mono-tag" style={{ border: '1px solid rgba(239,68,68,0.45)', color: '#f87171', background: 'rgba(239,68,68,0.12)' }}>
+                                                            ⚠️ HATA
+                                                        </span>
+                                                    ) : !isActive ? (
+                                                        <span className="mono-tag" style={{ border: '1px solid rgba(234,179,8,0.45)', color: '#facc15', background: 'rgba(234,179,8,0.12)' }}>
+                                                            ⏸ DURAKLATILDI
+                                                        </span>
+                                                    ) : (
+                                                        <span className="mono-tag" style={{ border: '1px solid #10b981', color: '#10b981', background: 'rgba(16, 185, 129, 0.08)' }}>
+                                                            🟢 AKTİF
+                                                        </span>
+                                                    )}
+                                                    {bot.isBanned && <span className="mono-tag" style={{ border: '1px solid #ffffff' }}>🚫 ENGELLİ</span>}
+                                                    {bot.isShadowbanned && <span className="mono-tag">👻 GÖLGE BAN</span>}
+                                                    <span className="mono-tag muted">🔒 E-POSTA/GÜVENLİK MUAF</span>
+                                                </div>
+
+                                                {/* Şecere & Bot Hesap Şifresi */}
+                                                <div className="user-box-stats">
+                                                    {/* Prominent Bot Password Block */}
+                                                    <div
+                                                        className="user-stat-item"
+                                                        style={{
+                                                            gridColumn: 'span 2',
+                                                            background: 'rgba(250, 204, 21, 0.07)',
+                                                            padding: '8px 10px',
+                                                            borderRadius: '6px',
+                                                            border: '1px solid rgba(250, 204, 21, 0.3)',
+                                                            display: 'flex',
+                                                            alignItems: 'center',
+                                                            justifyContent: 'space-between',
+                                                            gap: '8px',
+                                                            flexWrap: 'wrap'
+                                                        }}
+                                                    >
+                                                        <div style={{ minWidth: 0 }}>
+                                                            <span className="user-stat-label" style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: '#fde047', fontWeight: 700, display: 'block' }}>
+                                                                🔑 BOT HESAP ŞİFRESİ
+                                                            </span>
+                                                            <code
+                                                                style={{
+                                                                    display: 'inline-block',
+                                                                    marginTop: '3px',
+                                                                    fontSize: '13px',
+                                                                    fontWeight: 700,
+                                                                    color: '#fef08a',
+                                                                    fontFamily: 'monospace',
+                                                                    letterSpacing: '0.4px',
+                                                                    userSelect: 'all',
+                                                                    wordBreak: 'break-all'
+                                                                }}
+                                                            >
+                                                                {bot.botPassword || 'Atanmamış'}
+                                                            </code>
+                                                        </div>
+                                                        <div style={{ display: 'flex', gap: '5px', flexShrink: 0 }}>
+                                                            {bot.botPassword && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleCopyBotPassword(bot._id, bot.botPassword)}
+                                                                    style={{
+                                                                        background: copiedBotPwdId === bot._id ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.08)',
+                                                                        color: copiedBotPwdId === bot._id ? '#4ade80' : '#fef08a',
+                                                                        border: '1px solid rgba(250, 204, 21, 0.35)',
+                                                                        padding: '4px 8px',
+                                                                        borderRadius: '4px',
+                                                                        fontSize: '11px',
+                                                                        fontWeight: 600,
+                                                                        cursor: 'pointer'
+                                                                    }}
+                                                                    title="Bot şifresini panoya kopyala"
+                                                                >
+                                                                    {copiedBotPwdId === bot._id ? '✓ Kopyalandı' : '📋 Kopyala'}
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleRegenerateBotPassword(bot._id, bot.username)}
+                                                                style={{
+                                                                    background: 'rgba(255,255,255,0.05)',
+                                                                    color: '#e2e8f0',
+                                                                    border: '1px solid rgba(255,255,255,0.16)',
+                                                                    padding: '4px 8px',
+                                                                    borderRadius: '4px',
+                                                                    fontSize: '11px',
+                                                                    cursor: 'pointer'
+                                                                }}
+                                                                title="Yeni bot şifresi oluştur"
+                                                            >
+                                                                🔄
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">📜 Şecere / Oluşturan</span>
+                                                        <span className="user-stat-value" style={{ color: '#38bdf8' }}>
+                                                            {creatorInfo ? `@${creatorInfo.username || 'Kullanıcı'}` : 'Sistem / Admin'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">🌐 Hedef Portal / Kanal</span>
+                                                        <span className="user-stat-value" style={{ color: '#a78bfa' }}>
+                                                            {bot.config?.defaultPortal?.name ? `${bot.config.defaultPortal.name} (#${channelLabel})` : 'Genel / Global'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">📊 Gönderi Sayısı</span>
+                                                        <span className="user-stat-value" style={{ color: '#4ade80' }}>{bot.postCount || 0}</span>
+                                                    </div>
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">⏱️ Kontrol Aralığı</span>
+                                                        <span className="user-stat-value">Her {bot.config?.intervalMinutes || 15} dk</span>
+                                                    </div>
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">Takipçi / Takip</span>
+                                                        <span className="user-stat-value">{bot.followerCount || 0} / {bot.followingCount || 0}</span>
+                                                    </div>
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">🕒 Son Çalışma</span>
+                                                        <span className="user-stat-value">
+                                                            {bot.config?.stats?.lastRunAt ? new Date(bot.config.stats.lastRunAt).toLocaleString('tr-TR') : 'Henüz yok'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">Kayıt Tarihi</span>
+                                                        <span className="user-stat-value">{bot.createdAt ? new Date(bot.createdAt).toLocaleDateString('tr-TR') : '-'}</span>
+                                                    </div>
+                                                    <div className="user-stat-item">
+                                                        <span className="user-stat-label">📡 RSS Kaynakları</span>
+                                                        <span className="user-stat-value" style={{ fontSize: '11px', color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }} title={(bot.config?.feeds || []).join(', ')}>
+                                                            {(bot.config?.feeds || []).length > 0 ? `${bot.config.feeds.length} kaynak` : 'Kaynak yok'}
+                                                        </span>
+                                                    </div>
+                                                    {hasError && (
+                                                        <div className="user-stat-item" style={{ gridColumn: 'span 2', background: 'rgba(239,68,68,0.1)', padding: '6px 10px', borderRadius: '4px', border: '1px solid rgba(239,68,68,0.3)' }}>
+                                                            <span className="user-stat-label" style={{ color: '#f87171', fontWeight: 700 }}>⚠️ Son Hata</span>
+                                                            <span className="user-stat-value" style={{ color: '#fca5a5', fontSize: '11px' }}>{bot.config.stats.lastError}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Üye Olduğu Portallar (Kullanıcılar sayfasıyla aynı yapı) */}
+                                                <div className="user-box-portals-section">
+                                                    <div className="user-box-portals-header">
+                                                        <span className="user-box-portals-title">
+                                                            🌐 ÜYE OLDUĞU PORTALLAR ({bot.memberPortals?.length || 0})
+                                                        </span>
+                                                    </div>
+                                                    {bot.memberPortals && bot.memberPortals.length > 0 ? (
+                                                        <div className="user-box-portals-chips">
+                                                            {bot.memberPortals.map((mp) => (
+                                                                <div
+                                                                    key={mp._id}
+                                                                    className="user-portal-chip-item"
+                                                                    onClick={() => openPortalDetail(mp)}
+                                                                    title={`${mp.name} (${mp.isOwner ? 'Kurucu' : 'Üye'}) - Portal Detaylarını Aç`}
+                                                                >
+                                                                    <AdminMedia
+                                                                        src={mp.avatar}
+                                                                        alt={mp.name}
+                                                                        className="user-portal-chip-avatar"
+                                                                        isAvatar={true}
+                                                                        fallbackText={mp.name?.substring(0, 2).toUpperCase()}
+                                                                    />
+                                                                    <span className="user-portal-chip-name">{mp.name}</span>
+                                                                    <span className="user-portal-chip-badge">{mp.isOwner ? 'KURUCU' : 'BOT'}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="user-box-portals-none">Kayıtlı portal üyeliği bulunamadı.</span>
+                                                    )}
+                                                </div>
+
+                                                {/* Action Buttons: Hem Kullanıcılar Modülü Aksiyonları hem Bot Kontrolleri */}
+                                                <div className="user-box-actions">
                                                     <button
                                                         type="button"
-                                                        className="approve-btn"
-                                                        style={{ flex: 1, minWidth: '100px', padding: '8px 10px', fontSize: '11px', background: 'linear-gradient(135deg, #0284c7, #2563eb)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                                                        className="user-box-btn"
+                                                        title="Bot hesabının tam şeceresini, hesap şifresini ve işlem geçmişini gör"
+                                                        onClick={() => openUserDossier(bot)}
+                                                    >
+                                                        📋 Şecere
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="user-box-btn"
+                                                        title="Botun paylaştığı tüm gönderileri incele ve yönet"
+                                                        onClick={() => openUserPosts(bot)}
+                                                    >
+                                                        📝 Postlar ({bot.postCount || 0})
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="user-box-btn"
+                                                        title="Bot rozetlerini ve hesap yönetimini aç"
+                                                        onClick={() => openUserDetail(bot)}
+                                                    >
+                                                        ⚙️ Roller
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="user-box-btn"
+                                                        style={{ color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.35)' }}
                                                         disabled={isRunning}
                                                         onClick={() => handleRunBot(bot._id)}
                                                         title="RSS beslemesini hemen tara ve yeni içerik paylaş"
                                                     >
-                                                        {isRunning ? 'Çalışıyor...' : '⚡ Şimdi Çalıştır'}
+                                                        {isRunning ? '⏳ Çalışıyor' : '⚡ Çalıştır'}
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        style={{ padding: '8px 10px', fontSize: '11px', background: 'rgba(255,255,255,0.05)', color: isActive ? '#facc15' : '#4ade80', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', cursor: 'pointer' }}
+                                                        className="user-box-btn"
+                                                        style={{ color: isActive ? '#facc15' : '#4ade80' }}
                                                         onClick={() => handleToggleBot(bot._id)}
                                                         title={isActive ? 'Botu Duraklat' : 'Botu Başlat'}
                                                     >
@@ -8259,34 +8538,56 @@ const AdminDashboard = () => {
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        className="approve-btn"
-                                                        style={{ padding: '8px 10px', fontSize: '11px', background: '#3b82f6' }}
+                                                        className="user-box-btn"
                                                         onClick={() => {
-                                                            setEditingBot(JSON.parse(JSON.stringify(bot)));
+                                                            setEditingBot({ ...JSON.parse(JSON.stringify(bot)), newPassword: '' });
                                                             setFeedInput('');
                                                         }}
+                                                        title="Bot profili, RSS kaynakları, portal/kanal ve şifre ayarlarını düzenle"
                                                     >
-                                                        📝 Düzenle
+                                                        🛠️ Bot Ayarları
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        className="approve-btn"
-                                                        style={{ padding: '8px 10px', fontSize: '11px', background: '#10b981' }}
+                                                        className="user-box-btn"
                                                         onClick={() => {
                                                             setBotPostTarget(bot);
                                                             setBotPostData({ content: '', portalId: bot.config?.defaultPortal?._id || '', channel: bot.config?.defaultChannel || 'general', mediaUrl: '', mediaType: 'image' });
                                                             setBotPostModalOpen(true);
                                                         }}
+                                                        title="Bu bot adına manuel gönderi paylaş"
                                                     >
                                                         🚀 Paylaş
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        className="reject-btn"
-                                                        style={{ padding: '8px 10px', fontSize: '11px' }}
-                                                        onClick={() => handleDeleteBot(bot._id)}
+                                                        className="user-box-btn"
+                                                        onClick={() => handleUserShadowbanToggle(bot._id, bot.isShadowbanned)}
                                                     >
-                                                        🗑
+                                                        {bot.isShadowbanned ? '👻 Gölgeyi Aç' : '👻 Gölge Ban'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="user-box-btn"
+                                                        onClick={() => {
+                                                            if (bot.isBanned) {
+                                                                handleUnbanUser(bot._id);
+                                                            } else {
+                                                                setBanModalTarget({ type: 'user', id: bot._id });
+                                                                setBanModalOpen(true);
+                                                            }
+                                                        }}
+                                                    >
+                                                        {bot.isBanned ? '🔓 Banı Kaldır' : '🚫 Engelle'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="user-box-btn"
+                                                        style={{ color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.35)' }}
+                                                        onClick={() => handleDeleteBot(bot._id)}
+                                                        title="Bot hesabını ve ayarlarını kalıcı olarak sil"
+                                                    >
+                                                        🗑️ Sil
                                                     </button>
                                                 </div>
                                             </div>
@@ -8456,7 +8757,6 @@ const AdminDashboard = () => {
                                             <option value="standard">👤 Standart Kullanıcılar</option>
                                             <option value="admin">👑 Yöneticiler</option>
                                             <option value="tourist">🛡️ Turist Adminler</option>
-                                            <option value="bot">🤖 Bot / Sistem Hesapları</option>
                                             <option value="verified">✅ Onaylı Hesaplar</option>
                                             <option value="deleted">🗑️ Silinmiş / Pasif Hesaplar</option>
                                             <option value="banned">🚫 Engelli Hesaplar</option>
@@ -8491,7 +8791,6 @@ const AdminDashboard = () => {
                                         { id: 'standard', label: 'Standart', icon: '👤' },
                                         { id: 'admin', label: 'Yöneticiler', icon: '👑' },
                                         { id: 'tourist', label: 'Turist Admin', icon: '🛡️' },
-                                        { id: 'bot', label: 'Botlar', icon: '🤖' },
                                         { id: 'verified', label: 'Onaylı', icon: '✅' },
                                         { id: 'deleted', label: 'Silinmiş / Pasif', icon: '🗑️' },
                                         { id: 'banned', label: 'Engelli', icon: '🚫' },
@@ -8526,7 +8825,7 @@ const AdminDashboard = () => {
                         {loading && <div className="admin-loading">Kullanıcı verileri yükleniyor...</div>}
 
                         <div className="admin-users-box-grid">
-                            {users.map((user) => (
+                            {users.filter((u) => !u.isBot && !/@bot\.oxypace\.internal$/i.test(u.email || '')).map((user) => (
                                 <div
                                     key={user._id}
                                     className={`admin-user-box-card ${user.isDeleted ? 'deleted' : ''} ${user.isBanned ? 'banned' : ''} ${user.isShadowbanned ? 'shadowbanned' : ''}`}
@@ -11778,6 +12077,68 @@ const AdminDashboard = () => {
                                             <span className="label">E-Posta</span>
                                             <span className="val">{userDossierData.user.email || '-'}</span>
                                         </div>
+                                        {userDossierData.user.isBot && (
+                                            <div
+                                                className="dossier-key-val"
+                                                style={{
+                                                    background: 'rgba(250, 204, 21, 0.08)',
+                                                    border: '1px solid rgba(250, 204, 21, 0.35)',
+                                                    borderRadius: '6px',
+                                                    padding: '10px 12px',
+                                                    margin: '6px 0',
+                                                    flexDirection: 'column',
+                                                    alignItems: 'stretch',
+                                                    gap: '6px'
+                                                }}
+                                            >
+                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                    <span className="label" style={{ color: '#fde047', fontWeight: 800 }}>🔑 BOT HESAP ŞİFRESİ</span>
+                                                    <div style={{ display: 'flex', gap: '6px' }}>
+                                                        {userDossierData.user.botPassword && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCopyBotPassword(userDossierData.user._id, userDossierData.user.botPassword)}
+                                                                style={{
+                                                                    background: copiedBotPwdId === userDossierData.user._id ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.08)',
+                                                                    color: copiedBotPwdId === userDossierData.user._id ? '#4ade80' : '#fef08a',
+                                                                    border: '1px solid rgba(250, 204, 21, 0.4)',
+                                                                    padding: '3px 8px',
+                                                                    borderRadius: '4px',
+                                                                    fontSize: '11px',
+                                                                    fontWeight: 600,
+                                                                    cursor: 'pointer'
+                                                                }}
+                                                            >
+                                                                {copiedBotPwdId === userDossierData.user._id ? '✓ Kopyalandı' : '📋 Kopyala'}
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRegenerateBotPassword(userDossierData.user._id, userDossierData.user.username)}
+                                                            style={{
+                                                                background: 'rgba(255,255,255,0.06)',
+                                                                color: '#e2e8f0',
+                                                                border: '1px solid rgba(255,255,255,0.2)',
+                                                                padding: '3px 8px',
+                                                                borderRadius: '4px',
+                                                                fontSize: '11px',
+                                                                cursor: 'pointer'
+                                                            }}
+                                                        >
+                                                            🔄 Yenile
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <code style={{ color: '#fef08a', fontSize: '14px', fontWeight: 700, fontFamily: 'monospace', userSelect: 'all', wordBreak: 'break-all' }}>
+                                                    {userDossierData.user.botPassword || 'Atanmamış'}
+                                                </code>
+                                                {userDossierData.botConfig?.creator && (
+                                                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                                                        Oluşturan: <strong style={{ color: '#38bdf8' }}>@{userDossierData.botConfig.creator.username}</strong>
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
                                         <div className="dossier-key-val">
                                             <span className="label">Kayıt Tarihi</span>
                                             <span className="val">{userDossierData.user.createdAt ? new Date(userDossierData.user.createdAt).toLocaleString('tr-TR') : '-'}</span>
@@ -11816,7 +12177,9 @@ const AdminDashboard = () => {
                                         )}
                                         <div className="dossier-key-val">
                                             <span className="label">Güvenlik Sorusu</span>
-                                            <span className="val">{userDossierData.user.securityQuestionSet ? 'AYARLANDI' : 'AYARLANMAMIŞ'}</span>
+                                            <span className="val">
+                                                {userDossierData.user.isBot ? 'MUAF (BOT HESABI)' : (userDossierData.user.securityQuestionSet ? 'AYARLANDI' : 'AYARLANMAMIŞ')}
+                                            </span>
                                         </div>
                                         <div className="dossier-key-val">
                                             <span className="label">2FA Durumu</span>

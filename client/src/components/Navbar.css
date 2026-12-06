@@ -312,6 +312,26 @@ body.dark-mode .logo-text {
     color: #ffffff;
 }
 
+:root[data-theme='light'] .event-horizon-nav-btn .eh-line1,
+[data-theme='light'] .event-horizon-nav-btn .eh-line1 {
+    color: #0f172a;
+}
+
+:root[data-theme='light'] .event-horizon-nav-btn .eh-line2,
+[data-theme='light'] .event-horizon-nav-btn .eh-line2 {
+    color: #475569;
+}
+
+:root[data-theme='light'] .event-horizon-nav-btn:hover,
+[data-theme='light'] .event-horizon-nav-btn:hover {
+    background: rgba(15, 23, 42, 0.06);
+}
+
+:root[data-theme='light'] .event-horizon-nav-btn:hover .eh-line2,
+[data-theme='light'] .event-horizon-nav-btn:hover .eh-line2 {
+    color: #0f172a;
+}
+
 /* Oxypace Portal Nav Button (White pill button replacing Login when user is logged in on Blog page) */
 .oxypace-portal-nav-btn {
     display: inline-flex;

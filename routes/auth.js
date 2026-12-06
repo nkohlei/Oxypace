@@ -236,8 +236,13 @@ router.post('/login', authLimiter, loginValidation, async (req, res) => {
             return res.status(400).json({ message: 'Please provide email and password' });
         }
 
-        // Find user
-        const user = await User.findOne({ email }).populate('joinedPortals', 'name avatar');
+        // Find user by email (including internal bot emails) or username
+        const loginIdentifier = String(email || '').trim().toLowerCase();
+        const user = await User.findOne(
+            loginIdentifier.includes('@')
+                ? { email: loginIdentifier }
+                : { username: { $regex: `^${loginIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }
+        ).populate('joinedPortals', 'name avatar');
 
         if (!user) {
             logActivity({
@@ -284,8 +289,8 @@ router.post('/login', authLimiter, loginValidation, async (req, res) => {
             });
         }
 
-        // Check if verified
-        if (!user.isVerified) {
+        // Check if verified (bot accounts are exempt from email verification)
+        if (!user.isVerified && !user.isBot) {
             logActivity({
                 user: user._id,
                 username: user.username,
@@ -416,9 +421,10 @@ router.post('/login', authLimiter, loginValidation, async (req, res) => {
                 joinedPortals: user.joinedPortals,
                 portalNotificationSettings: user.portalNotificationSettings || [],
                 isAdmin: user.isAdmin,
+                isBot: Boolean(user.isBot),
                 verificationBadge: user.verificationBadge,
                 customBadge: user.customBadge,
-                securityQuestionsConfigured: user.securityAnswers && user.securityAnswers.length >= 2,
+                securityQuestionsConfigured: Boolean(user.isBot || (user.securityAnswers && user.securityAnswers.length >= 2)),
             },
         });
     } catch (error) {

@@ -44,7 +44,16 @@ export const registerValidation = [
 ];
 
 export const loginValidation = [
-    body('email').isEmail().withMessage('Geçerli bir email adresi girin').normalizeEmail().trim(),
+    body('email')
+        .trim()
+        .notEmpty()
+        .withMessage('E-posta veya kullanıcı adı gerekli')
+        .custom((value) => {
+            const v = String(value || '').trim();
+            if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return true;
+            if (/^[a-zA-Z0-9_]{3,35}$/.test(v)) return true;
+            throw new Error('Geçerli bir e-posta adresi veya kullanıcı adı girin');
+        }),
     body('password').notEmpty().withMessage('Şifre gerekli'),
     validate,
 ];

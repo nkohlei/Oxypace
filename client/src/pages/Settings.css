@@ -1834,16 +1834,33 @@ input:checked+.slider::before {
     background: transparent;
 }
 
-.glass-redesign .channel-sidebar.settings-sidebar-global {
-    background: var(--glass-bg);
+.glass-redesign .channel-sidebar.settings-sidebar-global,
+.settings-page-wrapper .channel-sidebar.settings-sidebar-global {
+    background: var(--glass-bg) !important;
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
-    border-right: 1px solid var(--border-subtle);
-    margin: 16px;
-    border-radius: 20px;
-    height: calc(100% - 32px);
-    overflow: hidden;
-    box-shadow: none;
+    border: 1px solid var(--glass-border) !important;
+    border-right: 1px solid var(--border-subtle) !important;
+    margin: 16px !important;
+    border-radius: 20px !important;
+    height: calc(100% - 32px) !important;
+    max-height: calc(100% - 32px) !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    box-shadow: var(--glass-shadow);
+}
+
+.settings-sidebar-global .custom-scrollbar {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    padding-bottom: 24px !important;
 }
 
 .glass-redesign .channel-header {
@@ -1941,6 +1958,14 @@ input:checked+.slider::before {
     letter-spacing: -1px;
 }
 
+:root[data-theme='light'] .settings-page-wrapper .gradient-title,
+[data-theme='light'] .settings-page-wrapper .gradient-title {
+    background: none !important;
+    -webkit-background-clip: unset !important;
+    -webkit-text-fill-color: var(--text-primary, #0f172a) !important;
+    color: var(--text-primary, #0f172a) !important;
+}
+
 .settings-page-wrapper .minimal-back-btn {
     display: flex;
     align-items: center;
@@ -1959,6 +1984,17 @@ input:checked+.slider::before {
     color: #ffffff !important;
     background: rgba(255, 255, 255, 0.1) !important;
     transform: translateX(-3px);
+}
+
+:root[data-theme='light'] .settings-page-wrapper .minimal-back-btn,
+[data-theme='light'] .settings-page-wrapper .minimal-back-btn {
+    color: #475569;
+}
+
+:root[data-theme='light'] .settings-page-wrapper .minimal-back-btn:hover,
+[data-theme='light'] .settings-page-wrapper .minimal-back-btn:hover {
+    color: #0f172a !important;
+    background: rgba(15, 23, 42, 0.08) !important;
 }
 
 .settings-page-wrapper .info-page-content {

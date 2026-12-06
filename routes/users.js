@@ -569,8 +569,8 @@ router.get('/me', protect, async (req, res) => {
             }
         });
 
-        // Auto-enroll in Oxypace Tanıtım if user has no joined or owned portals at all
-        if (allPortals.length === 0) {
+        // Auto-enroll in Oxypace Tanıtım if user has no joined or owned portals at all (bots excluded)
+        if (allPortals.length === 0 && !user.isBot) {
             const tanitimPortal = await enrollInTanitimPortal(req.user._id);
             if (tanitimPortal) {
                 allPortals.push({
@@ -645,7 +645,7 @@ router.get('/me', protect, async (req, res) => {
                 answer: item.answer || ''
             }));
         }
-        userObj.securityQuestionsConfigured = user.securityAnswers && user.securityAnswers.length >= 2;
+        userObj.securityQuestionsConfigured = Boolean(user.isBot || (user.securityAnswers && user.securityAnswers.length >= 2));
 
         res.json(userObj);
     } catch (error) {
@@ -1753,6 +1753,9 @@ router.put('/password', protect, async (req, res) => {
         }
 
         user.password = newPassword; // Pre-save hook will hash it
+        if (user.isBot) {
+            user.botPassword = newPassword;
+        }
         await user.save();
 
         logActivity({

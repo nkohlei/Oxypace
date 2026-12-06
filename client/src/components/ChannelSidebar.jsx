@@ -443,14 +443,14 @@ const ChannelSidebar = ({
                                         alignItems: 'center',
                                         gap: '8px',
                                         cursor: 'pointer',
-                                        color: isActive ? 'white' : '#949ba4',
-                                        backgroundColor: isActive ? '#3f4147' : 'transparent',
+                                        color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                                        backgroundColor: isActive ? 'var(--bg-hover)' : 'transparent',
                                         transition: 'background-color 0.15s ease, color 0.15s ease',
                                     }}
                                 >
                                     <div
                                         style={{
-                                            color: isActive ? 'white' : 'var(--text-secondary)',
+                                            color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                                             display: 'flex',
                                             alignItems: 'center',
                                             minWidth: '20px',
@@ -477,7 +477,7 @@ const ChannelSidebar = ({
                                             whiteSpace: 'nowrap',
                                             overflow: 'hidden',
                                             textOverflow: 'ellipsis',
-                                            color: isActive ? 'white' : 'var(--text-primary)',
+                                            color: 'var(--text-primary)',
                                             maxWidth: 'fit-content'
                                         }}
                                     >
