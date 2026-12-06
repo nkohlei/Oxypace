@@ -10,13 +10,42 @@ import BotConfig from '../models/BotConfig.js';
 import logActivity from '../utils/auditLogger.js';
 import { formatBotPostContent } from '../utils/botPostFormatter.js';
 
+const BROWSER_FEED_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Accept': 'application/rss+xml, application/rdf+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+    'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
+    'Cache-Control': 'no-cache',
+    'Pragma': 'no-cache',
+};
+
 const parser = new Parser({
-    headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Accept': 'application/rss+xml, application/rdf+xml, application/atom+xml, application/xml, text/xml, */*'
-    },
+    headers: BROWSER_FEED_HEADERS,
     timeout: 15000
 });
+
+// Fetch RSS/Atom XML via axios with full browser headers first (avoids bare-client 403s), fallback to rss-parser
+async function parseFeedUrlSafely(url) {
+    try {
+        const res = await axios.get(url, {
+            responseType: 'text',
+            timeout: 15000,
+            maxRedirects: 5,
+            headers: BROWSER_FEED_HEADERS,
+            validateStatus: (status) => status >= 200 && status < 400,
+        });
+        if (typeof res.data === 'string' && res.data.trim().length > 0) {
+            return await parser.parseString(res.data);
+        }
+    } catch (axiosErr) {
+        // If HTTP 403/401/404 or XML parse error, try rss-parser directly as fallback before surfacing error
+        try {
+            return await parser.parseURL(url);
+        } catch (_) {
+            throw axiosErr;
+        }
+    }
+    return await parser.parseURL(url);
+}
 
 const DEFAULT_CHECK_INTERVAL_MS = 15 * 60 * 1000; // 15 Minutes fallback
 const SCHEDULER_TICK_MS = 60 * 1000; // Check due bots every 1 minute
@@ -359,7 +388,7 @@ export async function discoverRssFeed(inputUrl) {
     // 1. Test candidates directly
     for (const cand of candidates) {
         try {
-            const feed = await parser.parseURL(cand);
+            const feed = await parseFeedUrlSafely(cand);
             if (feed && Array.isArray(feed.items) && feed.items.length > 0) {
                 return {
                     feedUrl: cand,
@@ -374,8 +403,9 @@ export async function discoverRssFeed(inputUrl) {
     try {
         const response = await axios.get(rawUrl, {
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+                'User-Agent': BROWSER_FEED_HEADERS['User-Agent'],
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': BROWSER_FEED_HEADERS['Accept-Language']
             },
             timeout: 8000,
             maxContentLength: 2 * 1024 * 1024
@@ -392,7 +422,7 @@ export async function discoverRssFeed(inputUrl) {
                     let feedHref = hrefMatch[1].trim();
                     try {
                         const resolvedFeedUrl = new URL(feedHref, rawUrl).href;
-                        const feed = await parser.parseURL(resolvedFeedUrl);
+                        const feed = await parseFeedUrlSafely(resolvedFeedUrl);
                         if (feed && Array.isArray(feed.items) && feed.items.length > 0) {
                             return {
                                 feedUrl: resolvedFeedUrl,
@@ -419,7 +449,7 @@ export async function fetchFeedSafely(url, { allowDiscovery = false } = {}) {
     let lastError = null;
 
     try {
-        const feed = await parser.parseURL(rawUrl);
+        const feed = await parseFeedUrlSafely(rawUrl);
         if (feed && Array.isArray(feed.items) && feed.items.length > 0) {
             return { feed, resolvedUrl: rawUrl };
         }
@@ -436,7 +466,7 @@ export async function fetchFeedSafely(url, { allowDiscovery = false } = {}) {
     try {
         const discovered = await discoverRssFeed(rawUrl);
         if (discovered && discovered.feedUrl) {
-            const feed = await parser.parseURL(discovered.feedUrl);
+            const feed = await parseFeedUrlSafely(discovered.feedUrl);
             if (feed && Array.isArray(feed.items) && feed.items.length > 0) {
                 return { feed, resolvedUrl: discovered.feedUrl };
             }
@@ -674,9 +704,13 @@ export const checkNewsForBot = async (botContext) => {
             const existingNormalized = Array.isArray(config?.feeds)
                 ? config.feeds.map(f => String(f).trim().replace(/\/+$/, ''))
                 : [];
-            if (resolvedUrl && resolvedUrl !== url && config && Array.isArray(config.feeds) && !existingNormalized.includes(normResolved)) {
-                config.feeds.push(resolvedUrl);
-                await config.save().catch(() => {});
+            if (resolvedUrl && resolvedUrl !== url && config && Array.isArray(config.feeds)) {
+                const oldIdx = config.feeds.findIndex(f => String(f).trim() === String(url).trim());
+                if (oldIdx !== -1 && !existingNormalized.includes(normResolved)) {
+                    config.feeds[oldIdx] = resolvedUrl;
+                    config.markModified('feeds');
+                    await config.save().catch(() => {});
+                }
             }
 
             if (!feed.items || feed.items.length === 0) {
@@ -813,6 +847,19 @@ export default async function startBotLoop(io, isLeaderFn = () => true) {
             mongoose.connection.once('connected', resolve);
         });
         console.log('✅ DB Connected, proceeding with bots startup...');
+    }
+
+    // Drop legacy single-field `guid_1` unique index if still present so multiple bots can share RSS sources cleanly
+    try {
+        const indexes = await BotHistory.collection.indexes();
+        if (indexes.some((idx) => idx.name === 'guid_1' && idx.unique)) {
+            await BotHistory.collection.dropIndex('guid_1');
+            console.log('✅ Dropped legacy single-field BotHistory guid_1 unique index');
+        }
+    } catch (idxErr) {
+        if (idxErr?.code !== 27) {
+            console.warn('⚠️ BotHistory index check warning:', idxErr.message);
+        }
     }
 
     // Ensure system default bots exist

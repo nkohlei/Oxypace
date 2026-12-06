@@ -2846,6 +2846,29 @@ router.put('/bots/:id/profile', protect, requirePermission('canManageBots'), asy
             config.defaultChannel = defaultChannel || 'general';
         }
 
+        // Normalize defaultChannel against target portal & ensure portal membership
+        if (config.defaultPortal) {
+            const targetPortal = await Portal.findById(config.defaultPortal);
+            if (targetPortal) {
+                await Portal.updateOne({ _id: targetPortal._id }, { $addToSet: { members: botUser._id } });
+                await User.updateOne({ _id: botUser._id }, { $addToSet: { joinedPortals: targetPortal._id } });
+
+                const channels = Array.isArray(targetPortal.channels) ? targetPortal.channels : [];
+                if (channels.length > 0) {
+                    const rawCh = String(config.defaultChannel || '').trim();
+                    const lowerCh = rawCh.toLowerCase();
+                    const matched = rawCh
+                        ? channels.find(
+                            (c) =>
+                                (c._id && c._id.toString() === rawCh) ||
+                                (c.name && c.name.toLowerCase() === lowerCh)
+                        )
+                        : null;
+                    config.defaultChannel = (matched || channels[0])._id.toString();
+                }
+            }
+        }
+
         if (intervalMinutes !== undefined) {
             config.intervalMinutes = Math.max(5, Math.min(1440, Number(intervalMinutes) || 15));
         }
@@ -2864,6 +2887,10 @@ router.put('/bots/:id/profile', protect, requirePermission('canManageBots'), asy
 
         if (includeSourceLink !== undefined) {
             config.includeSourceLink = Boolean(includeSourceLink);
+        }
+
+        if (feeds !== undefined || defaultPortal !== undefined || defaultChannel !== undefined || isActive !== undefined) {
+            config.stats = { ...(config.stats || {}), lastError: '' };
         }
 
         await config.save();

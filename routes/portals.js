@@ -2272,6 +2272,25 @@ router.get('/:id/audit-logs', protect, mongoIdValidation('id'), async (req, res)
 // 🤖 PORTAL BOT MANAGEMENT ENDPOINTS
 // ==========================================
 
+const isSystemAdminUser = (user) =>
+    Boolean(user && (user.isAdmin || user.role === 'admin' || user.role === 'superadmin'));
+
+const resolvePortalChannelId = (portal, requestedChannel) => {
+    const channels = Array.isArray(portal?.channels) ? portal.channels : [];
+    const raw = requestedChannel ? String(requestedChannel).trim() : '';
+    if (channels.length === 0) return raw || 'general';
+    if (raw) {
+        const lower = raw.toLowerCase();
+        const matched = channels.find(
+            (c) =>
+                (c._id && c._id.toString() === raw) ||
+                (c.name && c.name.toLowerCase() === lower)
+        );
+        if (matched && matched._id) return matched._id.toString();
+    }
+    return channels[0]?._id ? channels[0]._id.toString() : (raw || 'general');
+};
+
 // @route   GET /api/portals/:id/bots
 // @desc    Get all bots configured for this portal
 // @access  Private (Portal Owner / Admin / System Admin)
@@ -2282,7 +2301,7 @@ router.get('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
 
         const isOwner = portal.owner.toString() === req.user._id.toString();
         const isPortalAdmin = Array.isArray(portal.admins) && portal.admins.some(a => a.toString() === req.user._id.toString());
-        const isSystemAdmin = req.user.isAdmin;
+        const isSystemAdmin = isSystemAdminUser(req.user);
 
         if (!isOwner && !isPortalAdmin && !isSystemAdmin) {
             return res.status(403).json({ message: 'Bu portalın botlarını görüntüleme yetkiniz yok.' });
@@ -2328,7 +2347,7 @@ router.post('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
 
         const isOwner = portal.owner.toString() === req.user._id.toString();
         const isPortalAdmin = Array.isArray(portal.admins) && portal.admins.some(a => a.toString() === req.user._id.toString());
-        const isSystemAdmin = req.user.isAdmin;
+        const isSystemAdmin = isSystemAdminUser(req.user);
 
         if (!isOwner && !isPortalAdmin && !isSystemAdmin) {
             return res.status(403).json({ message: 'Bu portalda bot oluşturma yetkiniz yok.' });
@@ -2378,13 +2397,11 @@ router.post('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
 
         await botUser.save();
 
-        // Add to portal members
-        if (!portal.members.includes(botUser._id)) {
-            portal.members.push(botUser._id);
-            await portal.save();
-        }
+        // Add to portal members & bot's joinedPortals
+        await Portal.updateOne({ _id: portal._id }, { $addToSet: { members: botUser._id } });
+        await User.updateOne({ _id: botUser._id }, { $addToSet: { joinedPortals: portal._id } });
 
-        const resolvedChannel = channel || (portal.channels[0]?._id?.toString() || 'general');
+        const resolvedChannel = resolvePortalChannelId(portal, channel);
         const cleanFeeds = Array.isArray(feeds) 
             ? feeds.map(f => String(f).trim()).filter(Boolean) 
             : (feeds ? [String(feeds).trim()] : []);
@@ -2458,7 +2475,7 @@ router.put('/:id/bots/:botId', protect, mongoIdValidation('id'), async (req, res
 
         const isOwner = portal.owner.toString() === req.user._id.toString();
         const isPortalAdmin = Array.isArray(portal.admins) && portal.admins.some(a => a.toString() === req.user._id.toString());
-        const isSystemAdmin = req.user.isAdmin;
+        const isSystemAdmin = isSystemAdminUser(req.user);
 
         if (!isOwner && !isPortalAdmin && !isSystemAdmin) {
             return res.status(403).json({ message: 'Bu portalın botunu düzenleme yetkiniz yok.' });
@@ -2482,7 +2499,15 @@ router.put('/:id/bots/:botId', protect, mongoIdValidation('id'), async (req, res
         if (avatar) botUser.profile.avatar = avatar;
         await botUser.save();
 
-        if (channel) botConfig.defaultChannel = channel;
+        botConfig.defaultPortal = portal._id;
+        await Portal.updateOne({ _id: portal._id }, { $addToSet: { members: botUser._id } });
+        await User.updateOne({ _id: botUser._id }, { $addToSet: { joinedPortals: portal._id } });
+
+        if (channel !== undefined) {
+            botConfig.defaultChannel = resolvePortalChannelId(portal, channel);
+        } else if (botConfig.defaultChannel) {
+            botConfig.defaultChannel = resolvePortalChannelId(portal, botConfig.defaultChannel);
+        }
         if (feeds !== undefined) {
             botConfig.feeds = Array.isArray(feeds) 
                 ? feeds.map(f => String(f).trim()).filter(Boolean) 
@@ -2492,6 +2517,10 @@ router.put('/:id/bots/:botId', protect, mongoIdValidation('id'), async (req, res
         if (isActive !== undefined) botConfig.isActive = !!isActive;
         if (autoTranslate !== undefined) botConfig.autoTranslate = !!autoTranslate;
         if (postPrefix !== undefined) botConfig.postPrefix = postPrefix;
+
+        if (feeds !== undefined || channel !== undefined || isActive !== undefined) {
+            botConfig.stats = { ...(botConfig.stats || {}), lastError: '' };
+        }
 
         await botConfig.save();
 
@@ -2527,7 +2556,7 @@ router.delete('/:id/bots/:botId', protect, mongoIdValidation('id'), async (req, 
 
         const isOwner = portal.owner.toString() === req.user._id.toString();
         const isPortalAdmin = Array.isArray(portal.admins) && portal.admins.some(a => a.toString() === req.user._id.toString());
-        const isSystemAdmin = req.user.isAdmin;
+        const isSystemAdmin = isSystemAdminUser(req.user);
 
         if (!isOwner && !isPortalAdmin && !isSystemAdmin) {
             return res.status(403).json({ message: 'Bu portalın botunu silme yetkiniz yok.' });
@@ -2559,7 +2588,7 @@ router.post('/:id/bots/:botId/run', protect, mongoIdValidation('id'), async (req
 
         const isOwner = portal.owner.toString() === req.user._id.toString();
         const isPortalAdmin = Array.isArray(portal.admins) && portal.admins.some(a => a.toString() === req.user._id.toString());
-        const isSystemAdmin = req.user.isAdmin;
+        const isSystemAdmin = isSystemAdminUser(req.user);
 
         if (!isOwner && !isPortalAdmin && !isSystemAdmin) {
             return res.status(403).json({ message: 'Bot çalıştırma yetkiniz yok.' });
