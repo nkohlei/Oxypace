@@ -43,13 +43,15 @@
 }
 
 .app-container.guest-mode .content-scroll-area {
+    height: auto;
+    max-height: none;
     overflow: visible;
     background-color: transparent !important;
 }
 
 .app-container.guest-mode .horizontal-layout-container {
-    overflow: visible;
-    padding-top: 0;
+    overflow: visible !important;
+    padding-top: 0 !important;
 }
 
 /* Sidebar Wrapper - Fixed Left Rail */

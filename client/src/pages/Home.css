@@ -31,6 +31,23 @@
   width: 100%;
 }
 
+/* Ensure SPA landing page matches Next.js Tailwind v4 baseline (no Inter/margin-bottom leakage) */
+@layer app-base {
+  .oxypace-landing * {
+    font-family: inherit;
+  }
+
+  .oxypace-landing h1,
+  .oxypace-landing h2,
+  .oxypace-landing h3,
+  .oxypace-landing h4,
+  .oxypace-landing h5,
+  .oxypace-landing h6,
+  .oxypace-landing p {
+    margin: 0;
+  }
+}
+
 /* Clear any legacy .app-wrapper background rules */
 .app-wrapper.advanced-home::before,
 .advanced-home::before {
@@ -239,16 +256,19 @@
 }
 
 /* Tab Pill - No borders */
-.oxy-tab-pill {
+.oxy-tab-pill,
+.oxypace-landing button.oxy-tab-pill {
   position: relative;
   overflow: hidden;
   padding: 0.65rem 1.25rem;
-  border-radius: 0.85rem;
+  border-radius: 0.85rem !important;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--oxy-silver-400);
   background: transparent;
   border: none !important;
+  box-shadow: none !important;
+  transform: none;
   transition: all 0.2s ease;
   cursor: pointer;
   display: inline-flex;
@@ -256,16 +276,22 @@
   justify-content: center;
 }
 
-.oxy-tab-pill:hover {
+.oxy-tab-pill:hover,
+.oxypace-landing button.oxy-tab-pill:hover {
   color: var(--oxy-silver-100);
   background: rgba(255, 255, 255, 0.05);
+  box-shadow: none !important;
+  transform: none;
 }
 
-.oxy-tab-pill.active {
+.oxy-tab-pill.active,
+.oxypace-landing button.oxy-tab-pill.active,
+.oxypace-landing button.oxy-tab-pill.active:hover {
   color: #020204;
   background: linear-gradient(135deg, #FFFFFF 0%, #E2E8F0 100%);
   border: none !important;
-  box-shadow: 0 4px 20px rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 20px rgba(255, 255, 255, 0.3) !important;
+  transform: none;
 }
 
 /* ==========================================================================

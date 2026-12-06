@@ -329,23 +329,25 @@ html {
   overflow-x: hidden !important;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@layer app-base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-body {
-  background: var(--background);
-  background-color: var(--background);
-  background-attachment: fixed;
-  color: var(--text-primary);
-  height: 100%;
-  min-height: 100dvh;
-  overflow-x: hidden !important;
-  transition: background-color 0.3s ease, color 0.3s ease;
-  padding: 0;
-  margin: 0;
+  body {
+    background: var(--background);
+    background-color: var(--background);
+    background-attachment: fixed;
+    color: var(--text-primary);
+    height: 100%;
+    min-height: 100dvh;
+    overflow-x: hidden !important;
+    transition: background-color 0.3s ease, color 0.3s ease;
+    padding: 0;
+    margin: 0;
+  }
 }
 
 /* Native Mobile Feel: Disable browser interactions */
@@ -568,19 +570,15 @@ textarea:focus {
 }
 
 /* GLOBAL IMAGE SAFETY */
-img {
-  max-width: 100%;
-  height: auto;
-  display: block;
+@layer app-base {
+  img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+  }
 }
 
 /* Fluid Utility Classes */
-.w-full {
-  width: 100% !important;
-  max-width: 100% !important;
-  box-sizing: border-box !important;
-}
-
 .flex-wrap {
   flex-wrap: wrap !important;
 }
