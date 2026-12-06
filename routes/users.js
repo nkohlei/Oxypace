@@ -10,7 +10,7 @@ import User from '../models/User.js';
 import Post from '../models/Post.js';
 import Notification from '../models/Notification.js';
 import { constructProxiedUrl } from '../utils/mediaConfig.js';
-import { processAndUploadMultiResAvatars, processAndUploadOptimizedBanner } from '../utils/avatarOptimizer.js';
+import { processAndUploadMultiResAvatars, processAndUploadOptimizedBanner, resolveAvatarAndLowRes } from '../utils/avatarOptimizer.js';
 import Comment from '../models/Comment.js';
 import Portal from '../models/Portal.js';
 import { pubClient } from '../sockets/redisAdapter.js';
@@ -699,7 +699,12 @@ router.put('/me', protect, profileValidation, async (req, res) => {
             user.profile.bio = bio;
         }
         if (avatar !== undefined) {
-            user.profile.avatar = avatar;
+            const avatarChanged = String(avatar || '').trim() !== String(user.profile?.avatar || '').trim();
+            if (avatarChanged) {
+                const resolvedAvatar = await resolveAvatarAndLowRes(avatar);
+                user.profile.avatar = resolvedAvatar.avatar;
+                user.profile.lowResAvatar = resolvedAvatar.lowResAvatar;
+            }
         }
 
         await user.save();

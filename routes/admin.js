@@ -13,7 +13,7 @@ import transporter from '../config/email.js';
 import CustomBadge from '../models/CustomBadge.js';
 import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 import r2 from '../config/r2.js';
-import { processAndUploadMultiResAvatars } from '../utils/avatarOptimizer.js';
+import { processAndUploadMultiResAvatars, resolveAvatarAndLowRes } from '../utils/avatarOptimizer.js';
 import { escapeRegex } from '../utils/security.js';
 import Post from '../models/Post.js';
 import Portal from '../models/Portal.js';
@@ -2803,29 +2803,32 @@ router.put('/bots/:id/profile', protect, requirePermission('canManageBots'), asy
         if (displayName !== undefined) botUser.profile.displayName = displayName;
         if (bio !== undefined) botUser.profile.bio = bio;
         if (avatar !== undefined) {
-            botUser.profile.avatar = avatar;
-            try {
-                // Extract R2 key from avatar URL if possible
-                let mediaKey = avatar;
-                if (avatar.includes('/r2-media/')) {
-                    mediaKey = avatar.substring(avatar.indexOf('/r2-media/') + 10);
-                } else if (avatar.includes('/api/media/')) {
-                    mediaKey = decodeURIComponent(avatar.substring(avatar.indexOf('/api/media/') + 11));
-                }
-                
-                // Only optimize if it's on R2 (not a static /system/ fallback or data URI)
-                if (mediaKey && !mediaKey.startsWith('http') && !mediaKey.startsWith('data:') && !mediaKey.startsWith('blob:') && !mediaKey.startsWith('/system/')) {
-                    const result = await processAndUploadMultiResAvatars(mediaKey);
-                    botUser.profile.avatar = result.original;
-                    botUser.profile.lowResAvatar = result.lowRes;
-                }
-            } catch (optErr) {
-                console.error('Failed to optimize bot avatar:', optErr);
+            const avatarChanged = String(avatar || '').trim() !== String(botUser.profile?.avatar || '').trim();
+            if (avatarChanged || (avatar && !botUser.profile?.lowResAvatar)) {
+                const resolvedAvatar = await resolveAvatarAndLowRes(avatar);
+                botUser.profile.avatar = resolvedAvatar.avatar;
+                botUser.profile.lowResAvatar = resolvedAvatar.lowResAvatar;
             }
         }
         if (coverImage !== undefined) botUser.profile.coverImage = coverImage;
 
         await botUser.save();
+
+        if (global.io) {
+            const profilePayload = {
+                _id: botUser._id,
+                username: botUser.username,
+                profile: {
+                    displayName: botUser.profile?.displayName,
+                    bio: botUser.profile?.bio,
+                    avatar: botUser.profile?.avatar,
+                    lowResAvatar: botUser.profile?.lowResAvatar,
+                    coverImage: botUser.profile?.coverImage,
+                },
+                updatedAt: new Date().toISOString(),
+            };
+            global.io.emit('user:profile_updated', profilePayload);
+        }
 
         let config = await BotConfig.findOne({ bot: botUser._id });
         if (!config) {

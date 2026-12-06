@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import r2 from '../config/r2.js';
-import { constructProxiedUrl } from './mediaConfig.js';
+import { constructProxiedUrl, R2_DOMAIN } from './mediaConfig.js';
 import path from 'path';
 
 /**
@@ -174,5 +174,88 @@ export async function processAndUploadOptimizedBanner(mediaKeyOrFile) {
     } catch (err) {
         console.warn('[BannerOptimizer] Falling back to original banner:', err.message);
         return constructProxiedUrl(originalKey);
+    }
+}
+
+/**
+ * Extracts an R2 object key from any Oxypace avatar URL (CDN custom domain,
+ * legacy r2.dev domain, /r2-media/, /api/media/, or raw R2 key).
+ * Returns null for external/non-R2/static/data/blob URLs.
+ */
+export function extractR2KeyFromAvatarUrl(avatarUrl) {
+    if (!avatarUrl || typeof avatarUrl !== 'string') return null;
+    let raw = avatarUrl.trim();
+    if (!raw || raw.startsWith('data:') || raw.startsWith('blob:') || raw.startsWith('/system/') || raw.startsWith('/uploads/')) {
+        return null;
+    }
+
+    // Peel proxy prefixes first (and decode nested URLs like /api/media/https%3A%2F%2F...)
+    for (let i = 0; i < 2; i++) {
+        if (raw.includes('/api/media/')) {
+            raw = raw.substring(raw.indexOf('/api/media/') + 11);
+        } else if (raw.includes('/r2-media/')) {
+            raw = raw.substring(raw.indexOf('/r2-media/') + 10);
+        }
+        try {
+            raw = decodeURIComponent(raw);
+        } catch (_) {
+            // keep as-is
+        }
+    }
+
+    // Strip known R2 CDN / r2.dev hosts
+    const knownHosts = [
+        R2_DOMAIN,
+        'https://cdn.oxypace.com.tr',
+        'https://pub-094a78010abf4ebf9726834268946cb8.r2.dev',
+    ].filter(Boolean);
+
+    for (const host of knownHosts) {
+        const cleanHost = host.replace(/\/+$/, '');
+        if (raw.startsWith(`${cleanHost}/`)) {
+            raw = raw.substring(cleanHost.length + 1);
+            break;
+        }
+    }
+
+    // Also accept any *.r2.dev URL
+    if (/^https?:\/\/[^/]+\.r2\.dev\//i.test(raw)) {
+        raw = raw.replace(/^https?:\/\/[^/]+\.r2\.dev\//i, '');
+    }
+
+    // Strip query string / hash
+    raw = raw.split('?')[0].split('#')[0].replace(/^\/+/, '');
+
+    if (!raw || raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('system/') || raw.startsWith('uploads/')) {
+        return null;
+    }
+    return raw;
+}
+
+/**
+ * Given a new avatar URL/key, generates a matching lowResAvatar in R2 whenever possible,
+ * and ALWAYS clears stale lowResAvatar if optimization cannot run (e.g. external URL or GIF).
+ */
+export async function resolveAvatarAndLowRes(avatarUrl) {
+    const clean = typeof avatarUrl === 'string' ? avatarUrl.trim() : '';
+    if (!clean) {
+        return { avatar: '', lowResAvatar: '' };
+    }
+
+    const mediaKey = extractR2KeyFromAvatarUrl(clean);
+    if (!mediaKey) {
+        return { avatar: clean, lowResAvatar: '' };
+    }
+
+    try {
+        const result = await processAndUploadMultiResAvatars(mediaKey);
+        const isGif = Boolean(result.original && /\.gif($|\?)/i.test(result.original));
+        return {
+            avatar: result.original || clean,
+            lowResAvatar: isGif ? '' : (result.lowRes || ''),
+        };
+    } catch (optErr) {
+        console.warn('[AvatarOptimizer] Failed to generate lowResAvatar, clearing stale lowRes:', optErr.message);
+        return { avatar: clean, lowResAvatar: '' };
     }
 }

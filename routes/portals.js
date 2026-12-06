@@ -6,7 +6,7 @@ import User from '../models/User.js';
 import BotConfig from '../models/BotConfig.js';
 import Notification from '../models/Notification.js';
 import { constructProxiedUrl } from '../utils/mediaConfig.js';
-import { processAndUploadMultiResAvatars, processAndUploadOptimizedBanner } from '../utils/avatarOptimizer.js';
+import { processAndUploadMultiResAvatars, processAndUploadOptimizedBanner, resolveAvatarAndLowRes } from '../utils/avatarOptimizer.js';
 import { protect, optionalProtect } from '../middleware/auth.js';
 import { mongoIdValidation } from '../middleware/validation.js';
 import multer from 'multer';
@@ -2380,6 +2380,10 @@ router.post('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
         const password = crypto.randomBytes(16).toString('hex');
         const email = `${finalUsername}@bot.oxypace.internal`;
 
+        const resolvedNewAvatar = avatar
+            ? await resolveAvatarAndLowRes(avatar)
+            : { avatar: '/uploads/bot_avatar_default.png', lowResAvatar: '' };
+
         const botUser = new User({
             username: finalUsername,
             email,
@@ -2387,7 +2391,8 @@ router.post('/:id/bots', protect, mongoIdValidation('id'), async (req, res) => {
             profile: {
                 displayName: name.trim(),
                 bio: bio ? bio.trim() : `${portal.name} portalı için otomatik haber ve içerik botu.`,
-                avatar: avatar || '/uploads/bot_avatar_default.png',
+                avatar: resolvedNewAvatar.avatar || '/uploads/bot_avatar_default.png',
+                lowResAvatar: resolvedNewAvatar.lowResAvatar || '',
                 coverImage: ''
             },
             isBot: true,
@@ -2496,8 +2501,30 @@ router.put('/:id/bots/:botId', protect, mongoIdValidation('id'), async (req, res
 
         if (name) botUser.profile.displayName = name.trim();
         if (bio !== undefined) botUser.profile.bio = bio.trim();
-        if (avatar) botUser.profile.avatar = avatar;
+        if (avatar !== undefined) {
+            const avatarChanged = String(avatar || '').trim() !== String(botUser.profile?.avatar || '').trim();
+            if (avatarChanged || (avatar && !botUser.profile?.lowResAvatar)) {
+                const resolvedAvatar = await resolveAvatarAndLowRes(avatar);
+                botUser.profile.avatar = resolvedAvatar.avatar;
+                botUser.profile.lowResAvatar = resolvedAvatar.lowResAvatar;
+            }
+        }
         await botUser.save();
+
+        if (global.io) {
+            global.io.emit('user:profile_updated', {
+                _id: botUser._id,
+                username: botUser.username,
+                profile: {
+                    displayName: botUser.profile?.displayName,
+                    bio: botUser.profile?.bio,
+                    avatar: botUser.profile?.avatar,
+                    lowResAvatar: botUser.profile?.lowResAvatar,
+                    coverImage: botUser.profile?.coverImage,
+                },
+                updatedAt: new Date().toISOString(),
+            });
+        }
 
         botConfig.defaultPortal = portal._id;
         await Portal.updateOne({ _id: portal._id }, { $addToSet: { members: botUser._id } });
