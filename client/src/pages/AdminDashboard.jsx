@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useBadges } from '../context/BadgeContext';
 import { useSocket } from '../context/SocketContext';
 import { getImageUrl } from '../utils/imageUtils';
-import { Home, Pencil, Trash2, LayoutDashboard, KeyRound, Users, ShieldAlert, Award, FileBadge, Globe, AlertTriangle, Send, Settings, ShieldCheck, CheckCircle2, Menu, X, Bot, FileText, BookOpen, Plus, Check, Eye, Edit3, UserCheck, Calculator, Image, Smartphone, Monitor, History, Sparkles, RefreshCw, User, Search, Copy, Sliders, Sun, Moon, Layers, Zap, ArrowRight, Shield, Volume2, Video, Hash, Radio, Lock, Unlock, MessageSquare, Download, Pause, Play, Filter, Server, HardDrive, Terminal, Activity } from 'lucide-react';
+import { Home, Pencil, Trash2, LayoutDashboard, KeyRound, Users, ShieldAlert, Award, FileBadge, Globe, AlertTriangle, Send, Settings, ShieldCheck, CheckCircle2, Menu, X, Bot, FileText, BookOpen, Plus, Check, Eye, Edit3, UserCheck, Calculator, Image, Smartphone, Monitor, History, Sparkles, RefreshCw, User, Search, Copy, Sliders, Sun, Moon, Layers, Zap, ArrowRight, Shield, Volume2, Video, Hash, Radio, Lock, Unlock, MessageSquare, Download, Pause, Play, Filter, Server, HardDrive, Terminal, Activity, ChevronDown, Ban, ExternalLink } from 'lucide-react';
 import Badge from '../components/Badge';
 import PortalBadges from '../components/PortalBadges';
 import UserBadges from '../components/UserBadges';
@@ -1210,6 +1210,267 @@ const FeedbackResponseModal = ({ isOpen, onClose, feedback, onSubmit }) => {
 };
 
 
+// Visual Verification Badge Picker — shows every badge with its real rendered appearance
+const VisualVerificationBadgePicker = ({ value = 'none', badges = [], onChange, defaultOpen = false }) => {
+    const [open, setOpen] = useState(defaultOpen);
+    const [query, setQuery] = useState('');
+
+    const normalizedValue = value || 'none';
+    const selectedBadge = badges.find((b) => b.slug === normalizedValue) || null;
+
+    const filtered = query.trim()
+        ? badges.filter((b) => {
+              const q = query.trim().toLowerCase();
+              return (
+                  (b.name || '').toLowerCase().includes(q) ||
+                  (b.slug || '').toLowerCase().includes(q)
+              );
+          })
+        : badges;
+
+    return (
+        <div className="visual-badge-picker">
+            <button
+                type="button"
+                className={`vbp-trigger ${open ? 'open' : ''}`}
+                onClick={() => setOpen((prev) => !prev)}
+            >
+                <div className="vbp-trigger-left">
+                    <div className="vbp-trigger-icon">
+                        {normalizedValue !== 'none' ? (
+                            <Badge
+                                type={normalizedValue}
+                                badge={selectedBadge?._id ? selectedBadge : undefined}
+                                size={22}
+                            />
+                        ) : (
+                            <Ban size={16} color="#71717a" />
+                        )}
+                    </div>
+                    <div className="vbp-trigger-text">
+                        <span className="vbp-trigger-name">
+                            {normalizedValue === 'none'
+                                ? 'Rozet Yok'
+                                : (selectedBadge?.name || normalizedValue)}
+                        </span>
+                        <span className="vbp-trigger-sub">
+                            {normalizedValue === 'none'
+                                ? 'Görsel seçiciyi açmak için tıklayın'
+                                : `@${normalizedValue} • Değiştirmek için tıklayın`}
+                        </span>
+                    </div>
+                </div>
+                <ChevronDown size={16} className="vbp-chevron" />
+            </button>
+
+            {open && (
+                <div className="vbp-panel">
+                    {badges.length > 6 && (
+                        <div className="vbp-search-wrap">
+                            <Search size={13} className="vbp-search-icon" />
+                            <input
+                                type="text"
+                                className="vbp-search-input"
+                                placeholder="Doğrulama rozeti ara..."
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                            />
+                        </div>
+                    )}
+                    <div className="vbp-grid">
+                        {!query.trim() && (
+                            <button
+                                type="button"
+                                className={`vbp-tile ${normalizedValue === 'none' ? 'selected' : ''}`}
+                                onClick={() => {
+                                    onChange('none');
+                                    setOpen(false);
+                                }}
+                            >
+                                {normalizedValue === 'none' && (
+                                    <span className="vbp-tile-check">
+                                        <Check size={11} />
+                                    </span>
+                                )}
+                                <div className="vbp-tile-preview">
+                                    <Ban size={20} color="#71717a" />
+                                </div>
+                                <span className="vbp-tile-name">Rozet Yok</span>
+                            </button>
+                        )}
+                        {filtered.map((b) => {
+                            const isSelected = normalizedValue === b.slug;
+                            return (
+                                <button
+                                    key={b.slug}
+                                    type="button"
+                                    className={`vbp-tile ${isSelected ? 'selected' : ''}`}
+                                    title={`${b.name} (@${b.slug})`}
+                                    onClick={() => {
+                                        onChange(b.slug);
+                                        setOpen(false);
+                                    }}
+                                >
+                                    {isSelected && (
+                                        <span className="vbp-tile-check">
+                                            <Check size={11} />
+                                        </span>
+                                    )}
+                                    <div className="vbp-tile-preview">
+                                        <Badge
+                                            type={b.slug}
+                                            badge={b._id ? b : undefined}
+                                            size={28}
+                                        />
+                                    </div>
+                                    <span className="vbp-tile-name">{b.name}</span>
+                                </button>
+                            );
+                        })}
+                        {filtered.length === 0 && (
+                            <div className="vbp-empty">Aramanıza uygun rozet bulunamadı.</div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+// Visual Custom Icon Badge Picker — shows every custom badge with its actual image & frame shape
+const VisualCustomBadgePicker = ({ value = '', currentBadge = null, customBadges = [], onChange, defaultOpen = false }) => {
+    const [open, setOpen] = useState(defaultOpen);
+    const [query, setQuery] = useState('');
+
+    const selectedUrl = value || '';
+    const activeBadge =
+        customBadges.find((b) => b.url === selectedUrl) ||
+        (selectedUrl ? currentBadge : null);
+
+    const filtered = query.trim()
+        ? customBadges.filter((b) =>
+              (b.name || '').toLowerCase().includes(query.trim().toLowerCase())
+          )
+        : customBadges;
+
+    return (
+        <div className="visual-badge-picker">
+            <button
+                type="button"
+                className={`vbp-trigger ${open ? 'open' : ''}`}
+                onClick={() => setOpen((prev) => !prev)}
+            >
+                <div className="vbp-trigger-left">
+                    <div className="vbp-trigger-icon">
+                        {selectedUrl ? (
+                            <span
+                                className={`custom-badge-frame shape-${activeBadge?.shape || 'round'} border-${activeBadge?.borderStyle || 'thin'}`}
+                                style={{ width: '24px', height: '24px' }}
+                            >
+                                <img
+                                    src={getImageUrl(selectedUrl)}
+                                    alt={activeBadge?.name || ''}
+                                    className="custom-badge-icon"
+                                />
+                            </span>
+                        ) : (
+                            <Ban size={16} color="#71717a" />
+                        )}
+                    </div>
+                    <div className="vbp-trigger-text">
+                        <span className="vbp-trigger-name">
+                            {selectedUrl ? (activeBadge?.name || 'Özel İkon Rozeti') : 'Özel İkon Rozeti Yok'}
+                        </span>
+                        <span className="vbp-trigger-sub">
+                            {selectedUrl
+                                ? 'Değiştirmek veya kaldırmak için tıklayın'
+                                : `${customBadges.length} özel rozet arasından görsel seçin`}
+                        </span>
+                    </div>
+                </div>
+                <ChevronDown size={16} className="vbp-chevron" />
+            </button>
+
+            {open && (
+                <div className="vbp-panel">
+                    {customBadges.length > 6 && (
+                        <div className="vbp-search-wrap">
+                            <Search size={13} className="vbp-search-icon" />
+                            <input
+                                type="text"
+                                className="vbp-search-input"
+                                placeholder="Özel ikon rozeti ara..."
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                            />
+                        </div>
+                    )}
+                    <div className="vbp-grid">
+                        {!query.trim() && (
+                            <button
+                                type="button"
+                                className={`vbp-tile ${!selectedUrl ? 'selected' : ''}`}
+                                onClick={() => {
+                                    onChange(null);
+                                    setOpen(false);
+                                }}
+                            >
+                                {!selectedUrl && (
+                                    <span className="vbp-tile-check">
+                                        <Check size={11} />
+                                    </span>
+                                )}
+                                <div className="vbp-tile-preview">
+                                    <Ban size={20} color="#71717a" />
+                                </div>
+                                <span className="vbp-tile-name">Rozet Yok</span>
+                            </button>
+                        )}
+                        {filtered.map((badge) => {
+                            const isSelected = selectedUrl === badge.url;
+                            return (
+                                <button
+                                    key={badge._id || badge.url}
+                                    type="button"
+                                    className={`vbp-tile ${isSelected ? 'selected' : ''}`}
+                                    title={badge.name}
+                                    onClick={() => {
+                                        onChange(badge);
+                                        setOpen(false);
+                                    }}
+                                >
+                                    {isSelected && (
+                                        <span className="vbp-tile-check">
+                                            <Check size={11} />
+                                        </span>
+                                    )}
+                                    <div className="vbp-tile-preview">
+                                        <span
+                                            className={`custom-badge-frame shape-${badge.shape || 'round'} border-${badge.borderStyle || 'thin'}`}
+                                            style={{ width: '28px', height: '28px' }}
+                                        >
+                                            <img
+                                                src={getImageUrl(badge.url)}
+                                                alt={badge.name}
+                                                className="custom-badge-icon"
+                                            />
+                                        </span>
+                                    </div>
+                                    <span className="vbp-tile-name">{badge.name}</span>
+                                </button>
+                            );
+                        })}
+                        {filtered.length === 0 && (
+                            <div className="vbp-empty">Aramanıza uygun özel rozet bulunamadı.</div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+
 // Portal Detay & Kanallar Dosyası (Comprehensive Portal Dossier & Channel Manager)
 const PortalDetailModal = ({
     isOpen,
@@ -2044,57 +2305,57 @@ const PortalDetailModal = ({
 
                             {/* Rozet ve NSFW Ayarları */}
                             <div className="detail-section-card">
-                                <h4 className="detail-section-title">PORTAL GÜVENLİK & ROZET YAPILANDIRMASI</h4>
-                                <div className="flex-control-row" style={{ gap: '16px', flexWrap: 'wrap' }}>
+                                <h4 className="detail-section-title">Portal Güvenlik ve Rozet Yapılandırması</h4>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                     <div>
-                                        <span style={{ fontSize: '12px', color: '#888', display: 'block', marginBottom: '6px' }}>Doğrulama Rozeti</span>
-                                        <select
-                                            className="badge-select"
-                                            value={portal.badges && portal.badges.length > 0 ? portal.badges[0] : 'none'}
-                                            onChange={(e) => handlePortalBadge(portal._id, e.target.value)}
-                                            style={{ minWidth: '160px' }}
-                                        >
-                                            <option value="none">Rozet Yok</option>
-                                            {(() => {
-                                                const portalBadges = contextBadges.filter(b => b.category === 'portal' || b.category === 'both');
-                                                const slugs = new Set(portalBadges.map(b => b.slug));
-                                                const LEGACY = [
-                                                    { slug: 'blue', name: 'Mavi Onay' },
-                                                    { slug: 'gold', name: 'Altın Onay' },
-                                                    { slug: 'verified', name: 'Onaylı Portal' },
-                                                    { slug: 'partner', name: 'Partner' },
-                                                    { slug: 'official', name: 'Resmi Hesap' },
-                                                ];
-                                                const merged = [...portalBadges];
-                                                LEGACY.forEach(l => { if (!slugs.has(l.slug)) merged.push(l); });
-                                                const currentBadge = portal.badges?.[0];
-                                                if (currentBadge && currentBadge !== 'none' && !slugs.has(currentBadge) && !LEGACY.find(l => l.slug === currentBadge)) {
-                                                    merged.push({ slug: currentBadge, name: currentBadge });
-                                                }
-                                                return merged.map(b => (<option key={b.slug} value={b.slug}>{b.name}</option>));
-                                            })()}
-                                        </select>
+                                        <span style={{ fontSize: '12px', color: '#888', display: 'block', marginBottom: '8px' }}>Doğrulama Rozeti</span>
+                                        {(() => {
+                                            const portalBadges = contextBadges.filter(b => b.category === 'portal' || b.category === 'both');
+                                            const slugs = new Set(portalBadges.map(b => b.slug));
+                                            const LEGACY = [
+                                                { slug: 'blue', name: 'Mavi Onay' },
+                                                { slug: 'gold', name: 'Altın Onay' },
+                                                { slug: 'verified', name: 'Onaylı Portal' },
+                                                { slug: 'partner', name: 'Partner' },
+                                                { slug: 'official', name: 'Resmi Hesap' },
+                                            ];
+                                            const merged = [...portalBadges];
+                                            LEGACY.forEach(l => { if (!slugs.has(l.slug)) merged.push(l); });
+                                            const currentBadge = portal.badges?.[0];
+                                            if (currentBadge && currentBadge !== 'none' && !slugs.has(currentBadge) && !LEGACY.find(l => l.slug === currentBadge)) {
+                                                merged.push({ slug: currentBadge, name: currentBadge });
+                                            }
+                                            return (
+                                                <VisualVerificationBadgePicker
+                                                    value={portal.badges && portal.badges.length > 0 ? portal.badges[0] : 'none'}
+                                                    badges={merged}
+                                                    onChange={(slug) => handlePortalBadge(portal._id, slug)}
+                                                />
+                                            );
+                                        })()}
                                     </div>
 
-                                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                        <span style={{ fontSize: '12px', color: '#888', display: 'block', marginBottom: '6px' }}>+18 NSFW Durumu</span>
-                                        <label className="nsfw-toggle-label">
-                                            <input
-                                                type="checkbox"
-                                                checked={portal.isNSFW || false}
-                                                onChange={() => handleNSFWToggle(portal._id, portal.isNSFW)}
-                                                className="nsfw-toggle-input"
-                                            />
-                                            <span className="nsfw-toggle-slider"></span>
-                                            <span className="nsfw-toggle-text">+18 NSFW İçerik</span>
-                                        </label>
-                                    </div>
+                                    <div className="flex-control-row" style={{ gap: '16px', flexWrap: 'wrap' }}>
+                                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                            <span style={{ fontSize: '12px', color: '#888', display: 'block', marginBottom: '6px' }}>+18 NSFW Durumu</span>
+                                            <label className="nsfw-toggle-label">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={portal.isNSFW || false}
+                                                    onChange={() => handleNSFWToggle(portal._id, portal.isNSFW)}
+                                                    className="nsfw-toggle-input"
+                                                />
+                                                <span className="nsfw-toggle-slider"></span>
+                                                <span className="nsfw-toggle-text">+18 NSFW İçerik</span>
+                                            </label>
+                                        </div>
 
-                                    <div>
-                                        <span style={{ fontSize: '12px', color: '#888', display: 'block', marginBottom: '6px' }}>Portal Durumu</span>
-                                        <span className={`badge-pill-status ${portal.status}`}>
-                                            {portal.status === 'active' ? 'Aktif' : portal.status === 'suspended' ? 'Askıya Alındı' : 'Kapatıldı'}
-                                        </span>
+                                        <div>
+                                            <span style={{ fontSize: '12px', color: '#888', display: 'block', marginBottom: '6px' }}>Portal Durumu</span>
+                                            <span className={`badge-pill-status ${portal.status}`}>
+                                                {portal.status === 'active' ? 'Aktif' : portal.status === 'suspended' ? 'Askıya Alındı' : 'Kapatıldı'}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -2102,12 +2363,11 @@ const PortalDetailModal = ({
                             {/* Custom Badge Assignment */}
                             <div className="detail-section-card">
                                 <h4 className="detail-section-title">Özel İkon Rozeti (Yönetici Rozeti)</h4>
-                                <select
-                                    className="badge-select"
+                                <VisualCustomBadgePicker
                                     value={portal.customBadge?.url || ''}
-                                    onChange={(e) => {
-                                        const selectedUrl = e.target.value;
-                                        const selectedBadge = customBadges.find(b => b.url === selectedUrl);
+                                    currentBadge={portal.customBadge}
+                                    customBadges={customBadges}
+                                    onChange={(selectedBadge) => {
                                         handlePortalCustomBadgeAssign(
                                             portal._id,
                                             selectedBadge ? selectedBadge.url : '',
@@ -2116,27 +2376,7 @@ const PortalDetailModal = ({
                                             selectedBadge ? (selectedBadge.borderStyle || 'thin') : 'thin'
                                         );
                                     }}
-                                    style={{ width: '100%', background: '#0a0a0a', border: '1px solid #333', color: '#fff', padding: '10px', borderRadius: '8px' }}
-                                >
-                                    <option value="">Rozet Yok</option>
-                                    {customBadges.map((badge) => (
-                                        <option key={badge._id} value={badge.url}>
-                                            {badge.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {portal.customBadge?.url && (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
-                                        <span style={{ fontSize: '13px', color: '#888' }}>Mevcut:</span>
-                                        <span
-                                            className={`custom-badge-frame shape-${portal.customBadge.shape || 'round'} border-${portal.customBadge.borderStyle || 'thin'}`}
-                                            style={{ width: '22px', height: '22px' }}
-                                        >
-                                            <img src={portal.customBadge.url} alt={portal.customBadge.name} className="custom-badge-icon" />
-                                        </span>
-                                        <span style={{ fontSize: '13px', color: '#fff' }}>{portal.customBadge.name}</span>
-                                    </div>
-                                )}
+                                />
                             </div>
 
                             {/* Sahiplik Devri (Transfer Ownership) */}
@@ -2434,7 +2674,7 @@ const UserDetailModal = ({
     isOpen,
     onClose,
     user,
-    contextBadges,
+    contextBadges = [],
     handleBadgeChange,
     handleUnbanUser,
     setBanModalTarget,
@@ -2446,248 +2686,553 @@ const UserDetailModal = ({
     handleRejectRecovery,
     customBadges = [],
     handleCustomBadgeAssign,
-    hasPerm = () => true
+    hasPerm = () => true,
+    openUserDossier,
+    openUserPosts,
+    openPortalDetail,
+    handleDeactivateUser,
+    handleRestoreUser,
+    handleSendUpdatePrompt,
+    onNavigateProfile
 }) => {
+    const [activeModalTab, setActiveModalTab] = useState('overview');
+    const [copiedId, setCopiedId] = useState(false);
+
+    useEffect(() => {
+        setActiveModalTab('overview');
+        setCopiedId(false);
+    }, [user?._id, isOpen]);
+
     if (!isOpen || !user) return null;
 
+    const mergedUserBadges = (() => {
+        const userBadges = contextBadges.filter((b) => b.category === 'user' || b.category === 'both');
+        const slugs = new Set(userBadges.map((b) => b.slug));
+        const LEGACY = [
+            { slug: 'blue', name: 'Mavi Onay' },
+            { slug: 'gold', name: 'Altın Onay' },
+            { slug: 'platinum', name: 'Platin Onay' },
+            { slug: 'special', name: 'Özel Rozet' },
+            { slug: 'staff', name: 'Platform Yöneticisi' },
+            { slug: 'partner', name: 'Partner' },
+            { slug: 'official', name: 'Resmi Hesap' },
+        ];
+        const merged = [...userBadges];
+        LEGACY.forEach((l) => {
+            if (!slugs.has(l.slug)) merged.push(l);
+        });
+        if (
+            user.verificationBadge &&
+            user.verificationBadge !== 'none' &&
+            !slugs.has(user.verificationBadge) &&
+            !LEGACY.find((l) => l.slug === user.verificationBadge)
+        ) {
+            merged.push({ slug: user.verificationBadge, name: user.verificationBadge });
+        }
+        return merged;
+    })();
+
+    const handleCopyUserId = () => {
+        try {
+            navigator.clipboard?.writeText(String(user._id));
+            setCopiedId(true);
+            setTimeout(() => setCopiedId(false), 1800);
+        } catch (_) {}
+    };
+
+    const roleLabel = user.isAdmin
+        ? 'Sistem Yöneticisi'
+        : user.isTouristAdmin
+            ? 'Turist Admin'
+            : user.isBot
+                ? 'Otomatik Bot Hesabı'
+                : 'Standart Üye';
+
+    const appPlatformLabel = user.appPlatform === 'android'
+        ? `Android v${user.appVersion || '?'}${user.otaVersion ? ` • OTA ${user.otaVersion}` : ''}`
+        : user.appPlatform === 'ios'
+            ? `iOS v${user.appVersion || '?'}`
+            : 'Web Tarayıcı';
+
     return (
-        <div className="modal-overlay-modern">
-            <div className="modal-content-modern user-detail-modal">
-                <div className="modal-header-modern" style={{ paddingBottom: '16px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                    <h2>👤 Kullanıcı Yönetimi</h2>
-                    <button className="close-btn-modern" onClick={onClose}>&times;</button>
+        <div className="modal-overlay-modern" onClick={onClose}>
+            <div
+                className="modal-content-modern user-detail-modal udm-modern"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="udm-header">
+                    <h2 className="udm-header-title">
+                        <span className="udm-header-icon">
+                            <User size={18} />
+                        </span>
+                        Kullanıcı Yönetimi
+                    </h2>
+                    <button className="close-btn-modern" onClick={onClose} aria-label="Kapat">
+                        <X size={18} />
+                    </button>
                 </div>
 
-                <div className="modal-body-modern" style={{ gap: '20px', overflowY: 'auto', maxHeight: '70vh' }}>
-                    {/* Profile Summary */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px', background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
-                        <img 
-                            src={user.profile?.avatar || 'https://via.placeholder.com/150'} 
-                            alt="" 
-                            style={{ width: '64px', height: '64px', borderRadius: '50%', objectFit: 'cover', border: '2px solid rgba(255,255,255,0.08)' }} 
-                        />
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                            <strong style={{ fontSize: '16px', color: '#fff', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                {user.profile?.displayName || user.username}
-                                <UserBadges user={user} size={18} />
-                            </strong>
-                            <span style={{ fontSize: '13px', color: '#888' }}>@{user.username}</span>
-                            <span style={{ fontSize: '12px', color: '#666' }}>{user.email}</span>
+                <div className="udm-body">
+                    {/* Hero Identity Card */}
+                    <div className="udm-hero">
+                        <div className="udm-hero-left">
+                            <AdminMedia
+                                src={user.profile?.lowResAvatar || user.profile?.avatar}
+                                alt={user.username}
+                                className="udm-avatar"
+                                isAvatar={true}
+                            />
+                            <div className="udm-identity">
+                                <div className="udm-display-name">
+                                    <span>{user.profile?.displayName || user.username}</span>
+                                    <UserBadges user={user} size={18} />
+                                </div>
+                                <div className="udm-subline">
+                                    <span>@{user.username}</span>
+                                    <button
+                                        type="button"
+                                        className="udm-id-chip"
+                                        onClick={handleCopyUserId}
+                                        title="Kullanıcı ID kopyala"
+                                    >
+                                        {copiedId ? <Check size={11} color="#4ade80" /> : <Copy size={11} />}
+                                        {copiedId ? 'Kopyalandı' : String(user._id).slice(-8)}
+                                    </button>
+                                </div>
+                                <div className="udm-subline" style={{ color: '#71717a', fontSize: '12px' }}>
+                                    {user.email || 'E-posta kayıtlı değil'}
+                                </div>
+                                <div className="udm-status-pills">
+                                    {user.isDeleted ? (
+                                        <span className="udm-pill danger">Pasif (Silinmiş)</span>
+                                    ) : (
+                                        <span className="udm-pill active">Aktif Hesap</span>
+                                    )}
+                                    {user.isAdmin && <span className="udm-pill purple">Yönetici</span>}
+                                    {user.isTouristAdmin && <span className="udm-pill info">Turist Admin</span>}
+                                    {user.isBot && <span className="udm-pill info">Bot</span>}
+                                    {user.isBanned && <span className="udm-pill danger">Engelli</span>}
+                                    {user.isShadowbanned && <span className="udm-pill warn">Hayalet Mod</span>}
+                                    {user.recoveryStatus === 'pending' && <span className="udm-pill warn">Kurtarma Talebi</span>}
+                                </div>
+                            </div>
+                        </div>
+
+                        {onNavigateProfile && (
+                            <button
+                                type="button"
+                                className="badge-btn-secondary"
+                                onClick={() => onNavigateProfile(user.username)}
+                                title="Kullanıcı profilini görüntüle"
+                            >
+                                <ExternalLink size={14} />
+                                Profili Gör
+                            </button>
+                        )}
+                    </div>
+
+                    {/* 4-Tile Metrics Strip */}
+                    <div className="udm-metrics-grid">
+                        <div className="udm-metric-card">
+                            <span className="udm-metric-label">Gönderiler</span>
+                            <span className="udm-metric-value">{user.postCount || 0}</span>
+                        </div>
+                        <div className="udm-metric-card">
+                            <span className="udm-metric-label">Takipçi / Takip</span>
+                            <span className="udm-metric-value">
+                                {user.followerCount || 0} / {user.followingCount || 0}
+                            </span>
+                        </div>
+                        <div className="udm-metric-card">
+                            <span className="udm-metric-label">Üye Portallar</span>
+                            <span className="udm-metric-value">{user.memberPortals?.length || 0}</span>
+                        </div>
+                        <div className="udm-metric-card">
+                            <span className="udm-metric-label">Kayıtlı Cihaz</span>
+                            <span className="udm-metric-value">{user.registeredDevices?.length || 0}</span>
                         </div>
                     </div>
 
-                    {/* Shadowban (Hayalet Mod) */}
-                    {hasPerm('canManageUsers') && (
-                        <div className="read-only-toggle-container" style={{ margin: 0 }}>
-                            <div className="read-only-info">
-                                <strong>Hayalet Modu (Shadowban)</strong>
-                                <span>Aktif edildiğinde kullanıcının gönderi ve yorumları sadece kendisine gösterilir.</span>
-                            </div>
-                            <div 
-                                className={`read-only-toggle-switch ${user.isShadowbanned ? 'active' : ''}`}
-                                onClick={() => handleUserShadowbanToggle(user._id, user.isShadowbanned)}
-                            />
-                        </div>
-                    )}
+                    {/* Section Sub-Tabs */}
+                    <div className="udm-tabs" role="tablist">
+                        <button
+                            type="button"
+                            className={`udm-tab ${activeModalTab === 'overview' ? 'active' : ''}`}
+                            onClick={() => setActiveModalTab('overview')}
+                        >
+                            <User size={14} />
+                            Genel & Bilgiler
+                        </button>
+                        <button
+                            type="button"
+                            className={`udm-tab ${activeModalTab === 'badges' ? 'active' : ''}`}
+                            onClick={() => setActiveModalTab('badges')}
+                        >
+                            <Award size={14} />
+                            Rozetler & Görünüm
+                        </button>
+                        <button
+                            type="button"
+                            className={`udm-tab ${activeModalTab === 'security' ? 'active' : ''}`}
+                            onClick={() => setActiveModalTab('security')}
+                        >
+                            <Shield size={14} />
+                            Güvenlik & Yetkiler
+                        </button>
+                    </div>
 
-                    {/* Badge Selection */}
-                    {hasPerm('canManageBadges') && (
+                    {/* TAB 1: GENEL & BİLGİLER */}
+                    {activeModalTab === 'overview' && (
                         <>
                             <div className="detail-section-card">
-                                <h4 className="detail-section-title">Doğrulama Rozeti</h4>
-                                <select
-                                    className={`badge-select ${user.verificationBadge}`}
-                                    value={user.verificationBadge}
-                                    onChange={(e) => handleBadgeChange(user._id, e.target.value)}
-                                    style={{ width: '100%', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', padding: '10px', borderRadius: '8px' }}
-                                >
-                                    <option value="none">Rozet Yok</option>
-                                    {(() => {
-                                        const userBadges = contextBadges.filter(b => b.category === 'user' || b.category === 'both');
-                                        const slugs = new Set(userBadges.map(b => b.slug));
-                                        const LEGACY = [
-                                            { slug: 'blue', name: 'Mavi Onay' },
-                                            { slug: 'gold', name: 'Altın Onay' },
-                                            { slug: 'platinum', name: 'Platin Onay' },
-                                            { slug: 'special', name: 'Özel Rozet' },
-                                            { slug: 'staff', name: 'Platform Yöneticisi' },
-                                            { slug: 'partner', name: 'Partner' },
-                                            { slug: 'official', name: 'Resmi Hesap' },
-                                        ];
-                                        const merged = [...userBadges];
-                                        LEGACY.forEach(l => { if (!slugs.has(l.slug)) merged.push(l); });
-                                        if (user.verificationBadge && user.verificationBadge !== 'none' && !slugs.has(user.verificationBadge) && !LEGACY.find(l => l.slug === user.verificationBadge)) {
-                                            merged.push({ slug: user.verificationBadge, name: user.verificationBadge });
-                                        }
-                                        return merged.map(b => (<option key={b.slug} value={b.slug}>{b.name}</option>));
-                                    })()}
-                                </select>
-                            </div>
-
-                            {/* Custom Badge Assignment */}
-                            <div className="detail-section-card">
-                                <h4 className="detail-section-title">Özel İkon Rozeti (Yönetici Rozeti)</h4>
-                                <select
-                                    className="badge-select"
-                                    value={user.customBadge?.url || ''}
-                                    onChange={(e) => {
-                                        const selectedUrl = e.target.value;
-                                        const selectedBadge = customBadges.find(b => b.url === selectedUrl);
-                                        handleCustomBadgeAssign(
-                                            user._id,
-                                            selectedBadge ? selectedBadge.url : '',
-                                            selectedBadge ? selectedBadge.name : '',
-                                            selectedBadge ? (selectedBadge.shape || 'round') : 'round',
-                                            selectedBadge ? (selectedBadge.borderStyle || 'thin') : 'thin'
-                                        );
-                                    }}
-                                    style={{ width: '100%', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', padding: '10px', borderRadius: '8px' }}
-                                >
-                                    <option value="">Rozet Yok</option>
-                                    {customBadges.map((badge) => (
-                                        <option key={badge._id} value={badge.url}>
-                                            {badge.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {user.customBadge?.url && (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
-                                        <span style={{ fontSize: '13px', color: '#888' }}>Mevcut:</span>
-                                        <span
-                                            className={`custom-badge-frame shape-${user.customBadge.shape || 'round'} border-${user.customBadge.borderStyle || 'thin'}`}
-                                            style={{ width: '22px', height: '22px' }}
-                                        >
-                                            <img src={user.customBadge.url} alt={user.customBadge.name} className="custom-badge-icon" />
+                                <h4 className="detail-section-title">Hesap ve Cihaz Telemetrisi</h4>
+                                <div className="udm-info-grid">
+                                    <div className="udm-info-item">
+                                        <span className="udm-info-label">Hesap Rolü</span>
+                                        <span className="udm-info-val">{roleLabel}</span>
+                                    </div>
+                                    <div className="udm-info-item">
+                                        <span className="udm-info-label">Uygulama / Platform</span>
+                                        <span className="udm-info-val">{appPlatformLabel}</span>
+                                    </div>
+                                    <div className="udm-info-item">
+                                        <span className="udm-info-label">Kayıt Tarihi</span>
+                                        <span className="udm-info-val">
+                                            {user.createdAt ? new Date(user.createdAt).toLocaleString('tr-TR') : 'Bilinmiyor'}
                                         </span>
-                                        <span style={{ fontSize: '13px', color: '#fff' }}>{user.customBadge.name}</span>
+                                    </div>
+                                    <div className="udm-info-item">
+                                        <span className="udm-info-label">Son Aktiflik</span>
+                                        <span className="udm-info-val">
+                                            {user.lastActive ? new Date(user.lastActive).toLocaleString('tr-TR') : 'Kayıt Yok'}
+                                        </span>
+                                    </div>
+                                    <div className="udm-info-item">
+                                        <span className="udm-info-label">Son IP Adresi</span>
+                                        <span className="udm-info-val" style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+                                            {user.lastIP || 'Kayıtlı Değil'}
+                                        </span>
+                                    </div>
+                                    <div className="udm-info-item">
+                                        <span className="udm-info-label">E-posta Doğrulama</span>
+                                        <span className="udm-info-val">
+                                            {user.isVerified || user.emailVerified ? 'Doğrulanmış' : 'Standart'}
+                                        </span>
+                                    </div>
+                                </div>
+                                {user.profile?.bio && (
+                                    <div className="udm-info-item" style={{ marginTop: '10px' }}>
+                                        <span className="udm-info-label">Profil Biyografisi</span>
+                                        <span className="udm-info-val" style={{ fontWeight: 400, color: '#d4d4d8', lineHeight: 1.5 }}>
+                                            {user.profile.bio}
+                                        </span>
                                     </div>
                                 )}
+                            </div>
+
+                            {/* Member Portals */}
+                            <div className="detail-section-card">
+                                <h4 className="detail-section-title">
+                                    Üye Olduğu Portallar ({user.memberPortals?.length || 0})
+                                </h4>
+                                {user.memberPortals && user.memberPortals.length > 0 ? (
+                                    <div className="user-box-portals-chips">
+                                        {user.memberPortals.map((mp) => (
+                                            <div
+                                                key={mp._id}
+                                                className="user-portal-chip-item"
+                                                onClick={() => {
+                                                    if (openPortalDetail) {
+                                                        onClose();
+                                                        openPortalDetail(mp);
+                                                    }
+                                                }}
+                                                title={`${mp.name} (${mp.isOwner ? 'Kurucu' : 'Üye'})`}
+                                            >
+                                                <AdminMedia
+                                                    src={mp.avatar}
+                                                    alt={mp.name}
+                                                    className="user-portal-chip-avatar"
+                                                    isAvatar={true}
+                                                    fallbackText={mp.name?.substring(0, 2).toUpperCase()}
+                                                />
+                                                <span className="user-portal-chip-name">{mp.name}</span>
+                                                <span className={`user-portal-chip-badge ${mp.isOwner ? 'owner' : ''}`}>
+                                                    {mp.isOwner ? 'Kurucu' : 'Üye'}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <span className="user-box-portals-none">Kayıtlı portal üyeliği bulunmuyor.</span>
+                                )}
+                            </div>
+
+                            {/* Quick Investigation Shortcuts */}
+                            <div className="detail-section-card">
+                                <h4 className="detail-section-title">Hızlı İnceleme ve Araçlar</h4>
+                                <div className="udm-actions-grid">
+                                    {openUserDossier && (
+                                        <button
+                                            type="button"
+                                            className="udm-action-btn"
+                                            onClick={() => {
+                                                onClose();
+                                                openUserDossier(user);
+                                            }}
+                                        >
+                                            <FileText size={15} />
+                                            Tam Şecereyi İncele
+                                        </button>
+                                    )}
+                                    {openUserPosts && (
+                                        <button
+                                            type="button"
+                                            className="udm-action-btn"
+                                            onClick={() => {
+                                                onClose();
+                                                openUserPosts(user);
+                                            }}
+                                        >
+                                            <MessageSquare size={15} />
+                                            Gönderileri Gör ({user.postCount || 0})
+                                        </button>
+                                    )}
+                                    {handleSendUpdatePrompt && user.appPlatform === 'android' && (
+                                        <button
+                                            type="button"
+                                            className="udm-action-btn accent"
+                                            onClick={() => handleSendUpdatePrompt(user._id, user.username)}
+                                        >
+                                            <Smartphone size={15} />
+                                            Güncelleme Bildirimi Yolla
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </>
                     )}
 
-                    {/* Security Info (IP & Device info) */}
-                    <div className="detail-section-card">
-                        <h4 className="detail-section-title">Güvenlik Bilgisi</h4>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', color: '#ccc' }}>
-                            <div>
-                                <span style={{ color: '#666' }}>Son IP Adresi: </span>
-                                <strong style={{ fontFamily: 'monospace' }}>{user.lastIP || 'Kayıtlı Değil'}</strong>
+                    {/* TAB 2: ROZETLER & GÖRÜNÜM */}
+                    {activeModalTab === 'badges' && (
+                        <>
+                            {/* Live Preview */}
+                            <div className="udm-badge-live-preview">
+                                <AdminMedia
+                                    src={user.profile?.lowResAvatar || user.profile?.avatar}
+                                    alt={user.username}
+                                    style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                                    isAvatar={true}
+                                />
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                                    <span style={{ fontSize: '11px', color: '#8e8e93' }}>Akışta Canlı Görünüm</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                        <strong style={{ fontSize: '14px', color: '#fff' }}>
+                                            {user.profile?.displayName || user.username}
+                                        </strong>
+                                        <UserBadges user={user} size={17} />
+                                        <span style={{ fontSize: '12.5px', color: '#71717a' }}>@{user.username}</span>
+                                    </div>
+                                </div>
                             </div>
-                            {user.isBanned && (
-                                <div style={{ padding: '10px', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '8px', marginTop: '4px' }}>
-                                    <div style={{ color: '#f87171', fontWeight: 'bold', marginBottom: '4px' }}>⚠️ Hesap Engellendi (Ban)</div>
-                                    <div style={{ fontSize: '12px' }}><span style={{ color: '#888' }}>Sebep:</span> {user.banReason || 'Belirtilmedi'}</div>
-                                    <div style={{ fontSize: '12px' }}><span style={{ color: '#888' }}>Bitiş:</span> {user.banExpiresAt ? new Date(user.banExpiresAt).toLocaleString() : 'Kalıcı / Süresiz'}</div>
+
+                            {hasPerm('canManageBadges') ? (
+                                <>
+                                    <div className="detail-section-card">
+                                        <h4 className="detail-section-title">Doğrulama Rozeti</h4>
+                                        <VisualVerificationBadgePicker
+                                            value={user.verificationBadge || 'none'}
+                                            badges={mergedUserBadges}
+                                            onChange={(slug) => handleBadgeChange(user._id, slug)}
+                                            defaultOpen={true}
+                                        />
+                                    </div>
+
+                                    <div className="detail-section-card">
+                                        <h4 className="detail-section-title">Özel İkon Rozeti (Yönetici Rozeti)</h4>
+                                        <VisualCustomBadgePicker
+                                            value={user.customBadge?.url || ''}
+                                            currentBadge={user.customBadge}
+                                            customBadges={customBadges}
+                                            onChange={(selectedBadge) => {
+                                                handleCustomBadgeAssign(
+                                                    user._id,
+                                                    selectedBadge ? selectedBadge.url : '',
+                                                    selectedBadge ? selectedBadge.name : '',
+                                                    selectedBadge ? (selectedBadge.shape || 'round') : 'round',
+                                                    selectedBadge ? (selectedBadge.borderStyle || 'thin') : 'thin'
+                                                );
+                                            }}
+                                        />
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="detail-section-card">
+                                    <span style={{ fontSize: '13px', color: '#8e8e93' }}>
+                                        Rozet düzenleme yetkiniz bulunmuyor.
+                                    </span>
                                 </div>
                             )}
-                        </div>
-                    </div>
-
-                    {/* Hesap Kurtarma Talebi */}
-                    {user.recoveryStatus === 'pending' && hasPerm('canManageRecovery') && (
-                        <div className="detail-section-card" style={{ border: '1px solid rgba(239, 68, 68, 0.3)', background: 'rgba(239, 68, 68, 0.04)' }}>
-                            <h4 className="detail-section-title" style={{ color: '#ef4444' }}>⏳ Hesap Kurtarma Talebi</h4>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px', color: '#ccc' }}>
-                                <div>
-                                    <span style={{ color: '#888', display: 'block', marginBottom: '2px' }}>Kurtarma Gerekçesi:</span>
-                                    <strong style={{ fontSize: '14px', color: '#fff' }}>{user.recoveryReason || 'Gerekçe belirtilmemiş.'}</strong>
-                                </div>
-                                {user.securityAnswers && user.securityAnswers.length > 0 && (
-                                    <div>
-                                        <span style={{ color: '#888', display: 'block', marginBottom: '6px' }}>Güvenlik Soruları & Cevapları:</span>
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(0,0,0,0.2)', padding: '10px', borderRadius: '8px' }}>
-                                            {user.securityAnswers.map((item, idx) => (
-                                                <div key={idx} style={{ borderBottom: idx < user.securityAnswers.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', paddingBottom: idx < user.securityAnswers.length - 1 ? '6px' : 0 }}>
-                                                    <div style={{ color: '#aaa', fontSize: '12px' }}>Soru: {item.question}</div>
-                                                    <div style={{ color: '#4ade80', fontWeight: '600', marginTop: '2px' }}>Cevap: {item.answer}</div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                                <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                                    <button
-                                        onClick={() => handleApproveRecovery(user._id)}
-                                        style={{
-                                            flex: 1,
-                                            background: '#22c55e',
-                                            color: '#fff',
-                                            border: 'none',
-                                            padding: '10px',
-                                            borderRadius: '8px',
-                                            fontWeight: 'bold',
-                                            cursor: 'pointer',
-                                            fontSize: '12px'
-                                        }}
-                                    >
-                                        Talebi Onayla (Hesabı Aç)
-                                    </button>
-                                    <button
-                                        onClick={() => handleRejectRecovery(user._id)}
-                                        style={{
-                                            flex: 1,
-                                            background: '#ef4444',
-                                            color: '#fff',
-                                            border: 'none',
-                                            padding: '10px',
-                                            borderRadius: '8px',
-                                            fontWeight: 'bold',
-                                            cursor: 'pointer',
-                                            fontSize: '12px'
-                                        }}
-                                    >
-                                        Talebi Reddet
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
+                        </>
                     )}
 
-                    {/* Operations */}
-                    {(hasPerm('canBanUsers') || (isOxypace && user.username !== 'oxypace')) && (
-                        <div className="detail-section-card">
-                            <h4 className="detail-section-title">Yönetim Eylemleri</h4>
-                            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                                {hasPerm('canBanUsers') && (
-                                    user.isBanned ? (
-                                        <button 
-                                            className="btn-modern-primary"
-                                            onClick={() => handleUnbanUser(user._id)}
-                                            style={{ background: 'rgba(34, 197, 94, 0.15)', color: '#4ade80', border: '1px solid #4ade80', textTransform: 'none', padding: '10px 16px' }}
-                                        >
-                                            Engeli Kaldır
-                                        </button>
-                                    ) : (
-                                        <button 
-                                            className="btn-modern-primary"
-                                            onClick={() => {
-                                                setBanModalTarget({ type: 'user', id: user._id });
-                                                setBanModalOpen(true);
-                                            }}
-                                            style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', border: '1px solid #f87171', textTransform: 'none', padding: '10px 16px' }}
-                                        >
-                                            Kullanıcıyı Engelle
-                                        </button>
-                                    )
-                                )}
+                    {/* TAB 3: GÜVENLİK & YETKİLER */}
+                    {activeModalTab === 'security' && (
+                        <>
+                            {/* Shadowban (Hayalet Mod) */}
+                            {hasPerm('canManageUsers') && (
+                                <div className="read-only-toggle-container" style={{ margin: 0 }}>
+                                    <div className="read-only-info">
+                                        <strong>Hayalet Modu (Shadowban)</strong>
+                                        <span>Aktif edildiğinde kullanıcının gönderi ve yorumları sadece kendisine gösterilir.</span>
+                                    </div>
+                                    <div
+                                        className={`read-only-toggle-switch ${user.isShadowbanned ? 'active' : ''}`}
+                                        onClick={() => handleUserShadowbanToggle(user._id, user.isShadowbanned)}
+                                    />
+                                </div>
+                            )}
 
-                                {isOxypace && user.username !== 'oxypace' && (
-                                    <button
-                                        className="btn-modern-primary"
-                                        onClick={() => handleImpersonate(user._id)}
-                                        style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8', border: '1px solid #6366f1', textTransform: 'none', padding: '10px 16px' }}
-                                    >
-                                        👤 Taklit Et (Ghost Mode)
-                                    </button>
-                                )}
-                            </div>
-                        </div>
+                            {/* Active Ban / Passive Status Details */}
+                            {(user.isBanned || user.isDeleted) && (
+                                <div className="detail-section-card" style={{ borderColor: 'rgba(239, 68, 68, 0.28)', background: 'rgba(239, 68, 68, 0.05)' }}>
+                                    <h4 className="detail-section-title" style={{ color: '#f87171' }}>Hesap Kısıtlama Durumu</h4>
+                                    {user.isBanned && (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', color: '#e4e4e7', marginBottom: user.isDeleted ? '10px' : 0 }}>
+                                            <strong style={{ color: '#f87171' }}>Hesap Engellendi (Ban)</strong>
+                                            <span><span style={{ color: '#9ca3af' }}>Sebep:</span> {user.banReason || 'Belirtilmedi'}</span>
+                                            <span><span style={{ color: '#9ca3af' }}>Bitiş:</span> {user.banExpiresAt ? new Date(user.banExpiresAt).toLocaleString('tr-TR') : 'Kalıcı / Süresiz'}</span>
+                                        </div>
+                                    )}
+                                    {user.isDeleted && (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12.5px', color: '#e4e4e7' }}>
+                                            <strong style={{ color: '#f87171' }}>Hesap Pasife Alındı (Silinmiş)</strong>
+                                            <span><span style={{ color: '#9ca3af' }}>Tarih:</span> {user.deletedAt ? new Date(user.deletedAt).toLocaleString('tr-TR') : 'Arşivlenmiş'}</span>
+                                            <span><span style={{ color: '#9ca3af' }}>Gerekçe:</span> {user.deletionReason || 'Belirtilmedi'}</span>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Hesap Kurtarma Talebi */}
+                            {user.recoveryStatus === 'pending' && hasPerm('canManageRecovery') && (
+                                <div className="detail-section-card" style={{ border: '1px solid rgba(239, 68, 68, 0.3)', background: 'rgba(239, 68, 68, 0.04)' }}>
+                                    <h4 className="detail-section-title" style={{ color: '#ef4444' }}>Hesap Kurtarma Talebi</h4>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px', color: '#ccc' }}>
+                                        <div>
+                                            <span style={{ color: '#888', display: 'block', marginBottom: '2px' }}>Kurtarma Gerekçesi:</span>
+                                            <strong style={{ fontSize: '14px', color: '#fff' }}>{user.recoveryReason || 'Gerekçe belirtilmemiş.'}</strong>
+                                        </div>
+                                        {user.securityAnswers && user.securityAnswers.length > 0 && (
+                                            <div>
+                                                <span style={{ color: '#888', display: 'block', marginBottom: '6px' }}>Güvenlik Soruları ve Cevapları:</span>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(0,0,0,0.2)', padding: '10px', borderRadius: '8px' }}>
+                                                    {user.securityAnswers.map((item, idx) => (
+                                                        <div key={idx} style={{ borderBottom: idx < user.securityAnswers.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', paddingBottom: idx < user.securityAnswers.length - 1 ? '6px' : 0 }}>
+                                                            <div style={{ color: '#aaa', fontSize: '12px' }}>Soru: {item.question}</div>
+                                                            <div style={{ color: '#4ade80', fontWeight: '600', marginTop: '2px' }}>Cevap: {item.answer}</div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                        <div className="udm-actions-grid">
+                                            <button
+                                                type="button"
+                                                className="udm-action-btn success"
+                                                onClick={() => handleApproveRecovery(user._id)}
+                                            >
+                                                <CheckCircle2 size={15} />
+                                                Talebi Onayla (Hesabı Aç)
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="udm-action-btn danger"
+                                                onClick={() => handleRejectRecovery(user._id)}
+                                            >
+                                                <X size={15} />
+                                                Talebi Reddet
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Moderation & Access Actions */}
+                            {(hasPerm('canBanUsers') || hasPerm('canManageUsers') || (isOxypace && user.username !== 'oxypace')) && (
+                                <div className="detail-section-card">
+                                    <h4 className="detail-section-title">Moderasyon ve Hesap Eylemleri</h4>
+                                    <div className="udm-actions-grid">
+                                        {hasPerm('canBanUsers') && (
+                                            user.isBanned ? (
+                                                <button
+                                                    type="button"
+                                                    className="udm-action-btn success"
+                                                    onClick={() => handleUnbanUser(user._id)}
+                                                >
+                                                    <Unlock size={15} />
+                                                    Engeli Kaldır
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    className="udm-action-btn danger"
+                                                    onClick={() => {
+                                                        setBanModalTarget({ type: 'user', id: user._id });
+                                                        setBanModalOpen(true);
+                                                    }}
+                                                >
+                                                    <Ban size={15} />
+                                                    Kullanıcıyı Engelle
+                                                </button>
+                                            )
+                                        )}
+
+                                        {hasPerm('canManageUsers') && user.username !== 'oxypace' && (
+                                            user.isDeleted ? (
+                                                handleRestoreUser && (
+                                                    <button
+                                                        type="button"
+                                                        className="udm-action-btn success"
+                                                        onClick={() => handleRestoreUser(user._id)}
+                                                    >
+                                                        <RefreshCw size={15} />
+                                                        Hesabı Yeniden Aktif Et
+                                                    </button>
+                                                )
+                                            ) : (
+                                                handleDeactivateUser && (
+                                                    <button
+                                                        type="button"
+                                                        className="udm-action-btn danger"
+                                                        onClick={() => handleDeactivateUser(user._id)}
+                                                    >
+                                                        <Trash2 size={15} />
+                                                        Hesabı Pasife Al
+                                                    </button>
+                                                )
+                                            )
+                                        )}
+
+                                        {isOxypace && user.username !== 'oxypace' && (
+                                            <button
+                                                type="button"
+                                                className="udm-action-btn accent"
+                                                onClick={() => handleImpersonate(user._id)}
+                                            >
+                                                <Eye size={15} />
+                                                Taklit Et (Ghost Mode)
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </>
                     )}
                 </div>
 
-                <div className="modal-footer-modern" style={{ padding: '10px 28px 24px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                    <button type="button" className="btn-modern-ghost" onClick={onClose}>
+                <div className="udm-footer">
+                    <button type="button" className="badge-btn-secondary" onClick={onClose}>
                         Kapat
                     </button>
                 </div>
@@ -8440,8 +8985,8 @@ const AdminDashboard = () => {
                             <div className="badge-studio-header">
                                 <div className="badge-studio-title-row">
                                     <div className="badge-studio-title">
-                                        <ShieldCheck size={20} className="text-white" />
-                                        <span>ROZET STÜDYOSU & DOĞRULAMA MERKEZİ</span>
+                                        <ShieldCheck size={20} />
+                                        <span>Rozetler ve Doğrulama Merkezi</span>
                                     </div>
                                     <div className="badge-studio-actions">
                                         <button
@@ -10342,6 +10887,16 @@ const AdminDashboard = () => {
                 customBadges={customBadges}
                 handleCustomBadgeAssign={handleCustomBadgeAssign}
                 hasPerm={hasPerm}
+                openUserDossier={openUserDossier}
+                openUserPosts={openUserPosts}
+                openPortalDetail={openPortalDetail}
+                handleDeactivateUser={handleDeactivateUser}
+                handleRestoreUser={handleRestoreUser}
+                handleSendUpdatePrompt={handleSendUpdatePrompt}
+                onNavigateProfile={(uname) => {
+                    setUserDetailModalOpen(false);
+                    navigate(`/profile/${uname}`);
+                }}
             />
 
             {/* Image Cropper Modal for Custom Badges */}
