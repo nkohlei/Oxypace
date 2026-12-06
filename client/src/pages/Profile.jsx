@@ -2504,7 +2504,7 @@ const Profile = () => {
                                                                         src={getImageUrl(u.profile?.avatar)}
                                                                         alt=""
                                                                     />
-                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+                                                                    <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '2.5px', minWidth: 0, flex: 1 }}>
                                                                         <span className="f-name">
                                                                             {u.profile?.displayName || u.username}
                                                                         </span>

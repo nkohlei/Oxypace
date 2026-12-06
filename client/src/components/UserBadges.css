@@ -1,4 +1,5 @@
 /* Twitter / X Millimetric Calibration:
+   - Cap-height optical centering (-0.04em lift across all pages, modals & menus)
    - Inline gap from username -> badge: 2.5px desktop / 2px mobile
    - Gap between verified badge & custom icon badge: 2.5px desktop / 2px mobile
    - Custom icon badge is 0.875x of verified badge (15.5px vs 17.5px in feed)
@@ -13,6 +14,7 @@
     margin-right: 0;
     line-height: 1;
     flex-shrink: 0;
+    transform: translateY(-0.04em);
 }
 
 .user-badges-container .verification-badge {
@@ -42,7 +44,9 @@
 .account-name-row .user-badges-container,
 .user-box-title .user-badges-container,
 .udm-display-name .user-badges-container,
-.badge-preview-user-row .user-badges-container {
+.badge-preview-user-row .user-badges-container,
+.friend-name-row .user-badges-container,
+.verification-badge-preview-row .user-badges-container {
     margin-left: 0 !important;
 }
 
@@ -73,7 +77,8 @@
     .result-name,
     .account-name-row,
     .user-box-title,
-    .udm-display-name {
+    .udm-display-name,
+    .friend-name-row {
         gap: 2px;
     }
 
@@ -95,7 +100,9 @@
     .account-name-row .user-badges-container,
     .user-box-title .user-badges-container,
     .udm-display-name .user-badges-container,
-    .badge-preview-user-row .user-badges-container {
+    .badge-preview-user-row .user-badges-container,
+    .friend-name-row .user-badges-container,
+    .verification-badge-preview-row .user-badges-container {
         margin-left: 0 !important;
     }
 }

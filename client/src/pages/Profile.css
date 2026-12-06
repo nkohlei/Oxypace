@@ -6,12 +6,15 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: 0 15px; /* Removed vertical padding to prevent scroll */
+    padding: 0 15px;
+    /* Removed vertical padding to prevent scroll */
     width: 100%;
-    height: calc(100vh - 65px); /* Lock to exact viewport minus navbar */
+    height: calc(100vh - 65px);
+    /* Lock to exact viewport minus navbar */
     font-family: 'Outfit', sans-serif;
     background-color: transparent;
-    overflow: hidden; /* Ensure the whole page never scrolls */
+    overflow: hidden;
+    /* Ensure the whole page never scrolls */
 }
 
 .profile-card-back-btn {
@@ -52,11 +55,13 @@
     border: 1px solid var(--glass-border);
     max-width: 1000px;
     width: 100%;
-    margin: 0 auto; /* Removed vertical margin to let container align it */
+    margin: 0 auto;
+    /* Removed vertical margin to let container align it */
     display: flex;
     flex-direction: column;
     height: 100%;
-    max-height: calc(100vh - 100px); /* Leaves a sleek 15px gap above and below */
+    max-height: calc(100vh - 100px);
+    /* Leaves a sleek 15px gap above and below */
     transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease, transform 0.14s ease;
 }
 
@@ -162,7 +167,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-bottom: 15px; /* Add slight margin to align visually near center of avatar */
+    margin-bottom: 15px;
+    /* Add slight margin to align visually near center of avatar */
 }
 
 .profile-avatar-container {
@@ -241,7 +247,7 @@
     align-items: center;
     margin-bottom: 0;
     line-height: 1;
-    transform: translateY(0.5px);
+    transform: none;
 }
 
 .badge-alignment-container .user-badges-container,
@@ -388,8 +394,8 @@
     background: var(--primary-cyan);
     border-radius: 10px;
     transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-                width 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-                opacity 0.15s ease;
+        width 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 0.15s ease;
     pointer-events: none;
     will-change: transform, width;
     z-index: 2;
@@ -414,6 +420,7 @@
         opacity: 0;
         transform: translateY(4px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -658,9 +665,11 @@
         align-items: stretch;
         gap: 12px;
     }
+
     .profile-minimal-search {
         width: 100%;
     }
+
     .profile-minimal-search:focus-within {
         width: 100%;
     }
@@ -675,6 +684,7 @@
 }
 
 @media (max-width: 768px) {
+
     .portals-grid,
     .friends-grid {
         grid-template-columns: 1fr;
@@ -1089,8 +1099,15 @@
 }
 
 @keyframes composeFadeIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .compose-tools {
@@ -1176,7 +1193,9 @@
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* ===== PROFILE POSTS FEED ===== */
@@ -1638,6 +1657,7 @@
         border-radius: 8px;
     }
 }
+
 /* Mobile Adjustments for Split View */
 @media (max-width: 768px) {
     .wishlist-split-view {
@@ -1787,8 +1807,13 @@
 }
 
 @keyframes profileModalFadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
 }
 
 @keyframes profileModalSlideUp {
@@ -1796,6 +1821,7 @@
         opacity: 0;
         transform: translateY(14px) scale(0.99);
     }
+
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -1807,6 +1833,7 @@
         opacity: 0;
         transform: translateY(-4px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -2557,6 +2584,7 @@
         opacity: 0;
         transform: scale(0.95);
     }
+
     to {
         opacity: 1;
         transform: scale(1);
@@ -2764,8 +2792,13 @@
 }
 
 @keyframes profileSpin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* Mobile Optimizations */
@@ -2792,7 +2825,8 @@
 
     .profile-edit-input,
     .profile-edit-textarea {
-        font-size: 16px; /* Prevents auto-zoom on iOS */
+        font-size: 16px;
+        /* Prevents auto-zoom on iOS */
     }
 
     .profile-edit-modal-footer {
@@ -2867,6 +2901,7 @@
     gap: 12px;
     margin-top: 10px;
 }
+
 .archived-portal-card {
     background: var(--bg-secondary, #ffffff);
     border: 1px solid var(--border-color, #e0e0e0);
@@ -2879,11 +2914,13 @@
     color: var(--text-primary);
     cursor: pointer;
 }
+
 .archived-portal-card:hover {
     background: var(--bg-hover, #f0f2f5);
     transform: translateY(-2px);
     border-color: var(--primary-color);
 }
+
 .archived-portal-avatar {
     width: 40px;
     height: 40px;
@@ -2898,16 +2935,19 @@
     font-weight: 600;
     font-size: 16px;
 }
+
 .archived-portal-avatar img {
     width: 100%;
     height: 100%;
     object-fit: cover;
 }
+
 .archived-portal-info {
     display: flex;
     flex-direction: column;
     min-width: 0;
 }
+
 .archived-portal-name {
     font-weight: 600;
     font-size: 14px;
@@ -2915,10 +2955,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
 .archived-portal-count {
     font-size: 12px;
     color: var(--text-secondary, #70757a);
 }
+
 .archived-detail-header {
     display: flex;
     align-items: center;
@@ -2927,6 +2969,7 @@
     padding-bottom: 12px;
     border-bottom: 1px solid var(--border-color, #e0e0e0);
 }
+
 .archived-back-btn {
     background: none;
     border: none;
@@ -2939,7 +2982,7 @@
     color: var(--text-primary);
     transition: background-color 0.2s;
 }
+
 .archived-back-btn:hover {
     background-color: var(--bg-hover, #f0f2f5);
 }
-

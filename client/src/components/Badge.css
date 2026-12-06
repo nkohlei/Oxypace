@@ -19,19 +19,19 @@
     transform: scale(1.18);
 }
 
-/* Subtle default drop shadow for high contrast on any background */
+/* Subtle default drop shadow for crisp contrast without halo strips */
 .verification-badge svg {
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+    filter: drop-shadow(0 0.5px 1px rgba(0, 0, 0, 0.22));
     transition: filter 0.25s ease;
 }
 
 .verification-badge:hover svg {
-    filter: drop-shadow(0 2px 6px var(--badge-glow-color, rgba(0, 0, 0, 0.4)));
+    filter: drop-shadow(0 1px 3px var(--badge-glow-color, rgba(0, 0, 0, 0.35)));
 }
 
 /* ---- Neon / Cyberpunk Glow ---- */
 .badge-style-neon svg {
-    filter: drop-shadow(0 0 3px var(--badge-glow-color)) drop-shadow(0 0 8px var(--badge-glow-color)) !important;
+    filter: drop-shadow(0 0 1.5px var(--badge-glow-color)) drop-shadow(0 0 3px var(--badge-glow-color)) !important;
 }
 
 /* ---- Iridescent / Holographic Rainbow Rotation ---- */
@@ -69,10 +69,10 @@
 
 @keyframes badgeGlow {
     0%, 100% {
-        filter: drop-shadow(0 0 2px var(--badge-glow-color, rgba(29, 155, 240, 0.4)));
+        filter: drop-shadow(0 0 1px var(--badge-glow-color, rgba(29, 155, 240, 0.3)));
     }
     50% {
-        filter: drop-shadow(0 0 8px var(--badge-glow-color, rgba(29, 155, 240, 0.85)));
+        filter: drop-shadow(0 0 3px var(--badge-glow-color, rgba(29, 155, 240, 0.65)));
     }
 }
 
@@ -90,7 +90,7 @@
     }
 }
 
-/* ---- Shimmer: Dynamic Specular Reflection Sweep ---- */
+/* ---- Shimmer: Crisp Metallic Specular Sheen (zero blurry halo strip) ---- */
 .badge-anim-shimmer {
     animation: badgeShimmer 2.8s ease-in-out infinite;
     position: relative;
@@ -98,10 +98,10 @@
 
 @keyframes badgeShimmer {
     0%, 100% {
-        filter: brightness(1) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+        filter: brightness(1) contrast(1);
     }
     50% {
-        filter: brightness(1.45) drop-shadow(0 0 6px rgba(255, 255, 255, 0.6));
+        filter: brightness(1.22) contrast(1.06);
     }
 }
 

@@ -1,5 +1,5 @@
 /* Twitter / X Millimetric Portal Badge Calibration:
-   - Cap-height optical centering (-0.08em lift so badges never droop below uppercase portal names)
+   - Cap-height optical centering (-0.05em lift, zero clipping across all pages/modals/menus)
    - Tight Twitter/X spacing: 2.5px desktop / 2px mobile
    - Custom icon badge = 0.875x verified badge; proportional 0.88x mobile scale */
 .portal-badges-container {
@@ -12,7 +12,7 @@
     margin-right: 0;
     line-height: 1;
     flex-shrink: 0;
-    transform: translateY(-0.08em);
+    transform: translateY(-0.05em);
 }
 
 .portal-badges-container .verification-badge {
@@ -27,12 +27,36 @@
     height: var(--pb-custom-size, 0.9688rem);
 }
 
-/* When placed inside a flex row with gap, eliminate double-spacing margin */
+/* Unified Twitter/X spacing across ALL portal title flex rows in every page, modal & menu */
+.internal-card-title,
+.psm-mobile-topbar-title,
+.sidebar-portal-name,
+.quoted-portal-tag,
+.hero-name-row,
+.classic-card-title-row,
+.portal-detail-name,
+.portal-box-title,
+.post-portal-badge,
+.portal-item-info {
+    align-items: center;
+    gap: 2.5px;
+}
+
+/* When placed inside ANY flex row with gap, eliminate double-spacing margin */
 .portal-title-text .portal-badges-container,
 .promoted-title-row .portal-badges-container,
 .sidebar-portal-name .portal-badges-container,
+.psm-mobile-topbar-title .portal-badges-container,
 .card-title .portal-badges-container,
-.portal-info-header h1 .portal-badges-container {
+.portal-info-header h1 .portal-badges-container,
+.internal-card-title .portal-badges-container,
+.quoted-portal-tag .portal-badges-container,
+.hero-name-row .portal-badges-container,
+.classic-card-title-row .portal-badges-container,
+.portal-detail-name .portal-badges-container,
+.portal-box-title .portal-badges-container,
+.post-portal-badge .portal-badges-container,
+.portal-item-info .portal-badges-container {
     margin-left: 0 !important;
 }
 
@@ -54,11 +78,36 @@
         height: calc(var(--pb-custom-size, 0.9688rem) * 0.88);
     }
 
+    .portal-title-text,
+    .promoted-title-row,
+    .card-title,
+    .internal-card-title,
+    .psm-mobile-topbar-title,
+    .sidebar-portal-name,
+    .quoted-portal-tag,
+    .hero-name-row,
+    .classic-card-title-row,
+    .portal-detail-name,
+    .portal-box-title,
+    .post-portal-badge,
+    .portal-item-info {
+        gap: 2px;
+    }
+
     .portal-title-text .portal-badges-container,
     .promoted-title-row .portal-badges-container,
     .sidebar-portal-name .portal-badges-container,
+    .psm-mobile-topbar-title .portal-badges-container,
     .card-title .portal-badges-container,
-    .portal-info-header h1 .portal-badges-container {
+    .portal-info-header h1 .portal-badges-container,
+    .internal-card-title .portal-badges-container,
+    .quoted-portal-tag .portal-badges-container,
+    .hero-name-row .portal-badges-container,
+    .classic-card-title-row .portal-badges-container,
+    .portal-detail-name .portal-badges-container,
+    .portal-box-title .portal-badges-container,
+    .post-portal-badge .portal-badges-container,
+    .portal-item-info .portal-badges-container {
         margin-left: 0 !important;
     }
 }

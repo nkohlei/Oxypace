@@ -228,13 +228,13 @@
     flex: 1 1 0;
     cursor: pointer;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
     position: relative;
 }
 .portal-title-text {
     font-size: 17px;
     font-weight: 800;
-    line-height: 1.15;
+    line-height: 1.22;
     color: var(--text-primary);
     margin: 0 0 4px 0;
     display: flex;
@@ -243,7 +243,7 @@
     min-width: 0;
     max-width: 100%;
     white-space: nowrap;
-    overflow: hidden;
+    overflow: visible;
 }
 .portal-title-name {
     min-width: 0;

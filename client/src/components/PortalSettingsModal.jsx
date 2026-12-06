@@ -923,7 +923,7 @@ const PortalSettingsModal = ({
                 {/* Sidebar */}
                 <div className="settings-sidebar">
                     <div className="sidebar-header">
-                        <div className="sidebar-portal-name" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div className="sidebar-portal-name" style={{ display: 'flex', alignItems: 'center', gap: '2.5px' }}>
                             <span>{portal.name}</span>
                             <PortalBadges portal={portal} size={16} />
                         </div>

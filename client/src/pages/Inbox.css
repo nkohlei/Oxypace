@@ -274,7 +274,8 @@
     min-width: 0;
     flex: 1;
     overflow: hidden;
-    padding-right: 6px;
+    padding: 2px 6px 2px 0;
+    margin: -2px 0;
 }
 
 .conv-name {

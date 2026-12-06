@@ -201,6 +201,8 @@
     min-width: 0;
     flex: 1;
     overflow: hidden;
+    padding: 2px 0;
+    margin: -2px 0;
 }
 
 .member-name {
