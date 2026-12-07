@@ -338,8 +338,13 @@ export const buildOptimisticPostMedia = (drafts = [], detectedYouTube = null) =>
     };
 };
 
-const uploadDraftItem = async (draft, uploadFileFn, targetId, onDraftProgress) => {
-    const key = await uploadFileFn(draft.file, 'post', targetId, onDraftProgress);
+const uploadDraftItem = async (draft, uploadFileFn, targetId, onDraftProgress, signal) => {
+    const key = await uploadFileFn(draft.file, 'post', targetId, onDraftProgress, { signal });
+    if (signal?.aborted) {
+        const abortErr = new Error('Yükleme iptal edildi.');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+    }
     let thumbnailKey = '';
     let coverKey = '';
     let palette = Array.isArray(draft.palette) ? draft.palette : [];
@@ -351,9 +356,9 @@ const uploadDraftItem = async (draft, uploadFileFn, targetId, onDraftProgress) =
             const meta = await getVideoDimensionsAndPoster(draft.file);
             width = meta.width || 0;
             height = meta.height || 0;
-            if (meta.posterBlob) {
+            if (meta.posterBlob && !signal?.aborted) {
                 const thumbFile = new File([meta.posterBlob], `thumb-${Date.now()}.jpg`, { type: 'image/jpeg' });
-                thumbnailKey = await uploadFileFn(thumbFile, 'post', targetId);
+                thumbnailKey = await uploadFileFn(thumbFile, 'post', targetId, null, { signal });
             }
         } catch (_) {}
     } else if (draft.kind === 'audio' && !draft.isVoiceRecording) {
@@ -364,11 +369,11 @@ const uploadDraftItem = async (draft, uploadFileFn, targetId, onDraftProgress) =
             if (Array.isArray(extracted?.palette) && extracted.palette.length >= 2) {
                 palette = extracted.palette;
             }
-            if (extracted?.coverBlob) {
+            if (extracted?.coverBlob && !signal?.aborted) {
                 const mime = extracted.coverBlob.type || 'image/jpeg';
                 const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
                 const coverFile = new File([extracted.coverBlob], `cover-${Date.now()}.${ext}`, { type: mime });
-                coverKey = (await uploadFileFn(coverFile, 'post', targetId)) || '';
+                coverKey = (await uploadFileFn(coverFile, 'post', targetId, null, { signal })) || '';
             }
         } catch (_) {}
     }
@@ -403,6 +408,7 @@ export const prepareAndUploadPostAttachments = async ({
     targetId,
     onProgress,
     hasAutoYouTube = false,
+    signal = undefined,
 }) => {
     if (!drafts || drafts.length === 0) {
         onProgress?.(100);
@@ -423,7 +429,7 @@ export const prepareAndUploadPostAttachments = async ({
                         progresses[idx] = p;
                         const avg = Math.round(progresses.reduce((a, b) => a + b, 0) / restDrafts.length);
                         onProgress?.(avg);
-                    })
+                    }, signal)
                 )
             );
         }
@@ -443,7 +449,7 @@ export const prepareAndUploadPostAttachments = async ({
                 progresses[idx] = p;
                 const avg = Math.round(progresses.reduce((a, b) => a + b, 0) / total);
                 onProgress?.(avg);
-            })
+            }, signal)
         )
     );
 

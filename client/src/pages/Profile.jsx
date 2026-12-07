@@ -1825,7 +1825,7 @@ const Profile = () => {
                                             </span>
                                         )}
                                         <div className="badge-alignment-container">
-                                            <UserBadges user={profileUser} size={20} />
+                                            <UserBadges user={profileUser} size={20} interactive />
                                         </div>
                                     </div>
                                     <span className="profile-username-tag">

@@ -583,37 +583,11 @@ router.post(
                 recipientPref?.mutedUntil && new Date(recipientPref.mutedUntil) > new Date()
             );
 
-            // Generate PDF thumbnail if applicable
+            // Queue PDF thumbnail generation asynchronously after creating the message so DM send returns instantly
+            const shouldGenPdfThumb = Boolean(
+                mediaKey && (mediaKey.toLowerCase().endsWith('.pdf') || mediaType === 'application/pdf')
+            );
             let mediaThumbnail = undefined;
-            if (mediaKey && (mediaKey.toLowerCase().endsWith('.pdf') || mediaType === 'application/pdf')) {
-                try {
-                    console.log('📄 [Message Route] PDF detected. Downloading for thumbnail generation...');
-                    const pdfFullUrl = constructProxiedUrl(mediaKey);
-                    const response = await axios.get(pdfFullUrl, { responseType: 'arraybuffer' });
-                    const pdfBuffer = Buffer.from(response.data);
-
-                    console.log('📄 [Message Route] Extracting first page thumbnail...');
-                    const thumbnailBuffer = await generatePdfThumbnail(pdfBuffer);
-
-                    console.log('📄 [Message Route] Uploading PDF thumbnail to Cloudflare R2...');
-                    const bucketName = process.env.R2_BUCKET_NAME || 'oxypace';
-                    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-                    const thumbnailKey = `messages/pdf-thumb-${uniqueSuffix}.jpg`;
-
-                    const putCommand = new PutObjectCommand({
-                        Bucket: bucketName,
-                        Key: thumbnailKey,
-                        ContentType: 'image/jpeg',
-                        Body: thumbnailBuffer,
-                    });
-                    await r2.send(putCommand);
-
-                    mediaThumbnail = constructProxiedUrl(thumbnailKey);
-                    console.log('✅ [Message Route] PDF thumbnail uploaded successfully:', mediaThumbnail);
-                } catch (thumbError) {
-                    console.error('⚠️ [Message Route] Failed to generate PDF thumbnail:', thumbError);
-                }
-            }
 
             const io = req.app.get('io');
             let isRecipientActiveInChat = false;
@@ -643,6 +617,38 @@ router.post(
             };
 
             const message = await Message.create(messageData);
+
+            if (shouldGenPdfThumb) {
+                const bgMsgId = message._id;
+                const bgKey = mediaKey;
+                const bgSender = req.user._id.toString();
+                const bgRecipient = recipientId.toString();
+                (async () => {
+                    try {
+                        const pdfFullUrl = constructProxiedUrl(bgKey);
+                        const pdfResp = await axios.get(pdfFullUrl, { responseType: 'arraybuffer', timeout: 20000 });
+                        const thumbnailBuffer = await generatePdfThumbnail(Buffer.from(pdfResp.data));
+                        const bucketName = process.env.R2_BUCKET_NAME || 'oxypace';
+                        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+                        const thumbnailKey = `messages/pdf-thumb-${uniqueSuffix}.jpg`;
+                        await r2.send(new PutObjectCommand({
+                            Bucket: bucketName,
+                            Key: thumbnailKey,
+                            ContentType: 'image/jpeg',
+                            CacheControl: 'public, max-age=31536000, immutable',
+                            Body: thumbnailBuffer,
+                        }));
+                        const thumbUrl = constructProxiedUrl(thumbnailKey);
+                        await Message.updateOne({ _id: bgMsgId }, { $set: { mediaThumbnail: thumbUrl } });
+                        if (io) {
+                            io.to(bgSender).emit('messageUpdated', { _id: bgMsgId, mediaThumbnail: thumbUrl });
+                            io.to(bgRecipient).emit('messageUpdated', { _id: bgMsgId, mediaThumbnail: thumbUrl });
+                        }
+                    } catch (thumbErr) {
+                        console.warn('⚠️ [Message Route] Background PDF thumbnail failed:', thumbErr?.message || thumbErr);
+                    }
+                })();
+            }
 
             logActivity({
                 user: req.user._id,

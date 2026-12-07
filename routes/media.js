@@ -269,11 +269,14 @@ router.post('/presigned-url', auth, async (req, res) => {
         const key = `${folder}/${fieldName}-${uniqueSuffix}${ext}`;
 
         const bucketName = process.env.R2_BUCKET_NAME || 'oxypace';
+        const wantsImmutableCache = req.body.immutableCache === true;
+        const cacheControl = wantsImmutableCache ? 'public, max-age=31536000, immutable' : undefined;
 
         const command = new PutObjectCommand({
             Bucket: bucketName,
             Key: key,
-            ContentType: fileType,
+            ContentType: effectiveFileType,
+            ...(cacheControl ? { CacheControl: cacheControl } : {}),
         });
 
         // Generate the presigned URL for PUT
@@ -300,6 +303,7 @@ router.post('/presigned-url', auth, async (req, res) => {
         res.json({
             uploadUrl,
             mediaKey: key,
+            ...(cacheControl ? { cacheControl } : {}),
         });
     } catch (error) {
         console.error('Presigned URL Generation Error:', error);
@@ -499,6 +503,7 @@ router.post('/process-gif', auth, (req, res, next) => {
             Bucket: bucketName,
             Key: processedKey,
             ContentType: 'image/gif',
+            CacheControl: 'public, max-age=31536000, immutable',
             Body: outputBuffer,
         });
 

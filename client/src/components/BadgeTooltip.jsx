@@ -19,6 +19,7 @@ const BadgeTooltip = ({
     children,
     className = '',
     disabled = false,
+    allowClick = false,
 }) => {
     const triggerRef = useRef(null);
     const popoverRef = useRef(null);
@@ -113,6 +114,7 @@ const BadgeTooltip = ({
     };
 
     const handleClick = (e) => {
+        if (!allowClick) return;
         e.preventDefault();
         e.stopPropagation();
         setHovered(false);
@@ -132,12 +134,12 @@ const BadgeTooltip = ({
         <>
             <span
                 ref={triggerRef}
-                className={`badge-tooltip-trigger ${className}`.trim()}
+                className={`badge-tooltip-trigger ${allowClick ? 'is-clickable' : ''} ${className}`.trim()}
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
-                onClick={handleClick}
-                role="button"
-                tabIndex={-1}
+                onClick={allowClick ? handleClick : undefined}
+                role={allowClick ? 'button' : undefined}
+                tabIndex={allowClick ? -1 : undefined}
                 aria-label={label}
             >
                 {children}

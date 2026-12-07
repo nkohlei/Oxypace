@@ -272,14 +272,13 @@ router.post(
                     }
                 }
 
-                if (portal.isReadOnly) {
+                if (portal.isReadOnly && !isTanitimPortal) {
                     const isPortalManager =
                         portal.owner?.toString() === req.user._id.toString() ||
                         (Array.isArray(portal.admins) && portal.admins.some((a) => a.toString() === req.user._id.toString()));
-                    const isOxypaceUser = req.user.username?.toLowerCase() === 'oxypace' || req.user.isAdmin;
                     const isRegisteredBot = Boolean(req.user.isBot);
-                    if (!isOxypaceUser && !isPortalManager && !isRegisteredBot) {
-                        return res.status(403).json({ message: 'Bu portal salt okunurdur. Yeni gönderi paylaşılamaz.' });
+                    if (!isPortalManager && !isRegisteredBot) {
+                        return res.status(403).json({ message: 'Bu portal salt okunurdur. Yalnızca portal yöneticileri ve kayıtlı botlar paylaşım yapabilir.' });
                     }
                 }
 
@@ -303,16 +302,15 @@ router.post(
                 const channelId = matchedChannel ? matchedChannel._id.toString() : String(rawChannel);
                 postData.channel = channelId;
 
-                // Announcement / Read-Only Channel Enforcement: only portal admins/owner, site admins, and registered bots may post
+                // Announcement / Read-Only Channel Enforcement: ONLY portal owner/admins and registered bots may post (NOT site admins)
                 if (matchedChannel && (matchedChannel.isReadOnly || matchedChannel.type === 'announcement')) {
                     const isPortalManager =
                         portal.owner?.toString() === req.user._id.toString() ||
                         (Array.isArray(portal.admins) && portal.admins.some((a) => a.toString() === req.user._id.toString()));
-                    const isSiteAdmin = req.user.username?.toLowerCase() === 'oxypace' || Boolean(req.user.isAdmin);
                     const isRegisteredBot = Boolean(req.user.isBot);
-                    if (!isPortalManager && !isSiteAdmin && !isRegisteredBot) {
+                    if (!isPortalManager && !isRegisteredBot) {
                         return res.status(403).json({
-                            message: 'Bu duyuru kanalında yalnızca yöneticiler ve kayıtlı botlar paylaşım yapabilir.',
+                            message: 'Bu duyuru kanalında yalnızca portal yöneticileri ve kayıtlı botlar paylaşım yapabilir.',
                         });
                     }
                 }
@@ -375,6 +373,7 @@ router.post(
             let pdfKey = null;
             let pdfName = '';
             let pdfSize = 0;
+            let asyncPdfThumbKey = null;
             let primaryVideoKeyForTranscode = null;
 
             if (parsedAttachments.length > 0) {
@@ -401,11 +400,11 @@ router.post(
                     });
                 }
 
-                // PDF thumbnail for first PDF attachment if needed
+                // PDF thumbnail for first PDF attachment — queue asynchronously after post creation so upload returns instantly
                 const firstPdfAtt = enriched.find((a) => a.kind === 'pdf');
                 if (firstPdfAtt) {
                     if (!firstPdfAtt.thumbnailUrl && firstPdfAtt.key) {
-                        firstPdfAtt.thumbnailUrl = await generateAndUploadPdfThumbnail(firstPdfAtt.key, postData.portal);
+                        asyncPdfThumbKey = firstPdfAtt.key;
                     }
                     postData.pdfUrl = firstPdfAtt.url;
                     postData.pdfName = firstPdfAtt.name || 'Doküman.pdf';
@@ -495,10 +494,7 @@ router.post(
                     postData.pdfUrl = constructProxiedUrl(pdfKey);
                     postData.pdfName = pdfName;
                     postData.pdfSize = pdfSize;
-                    const thumbUrl = await generateAndUploadPdfThumbnail(pdfKey, postData.portal);
-                    if (thumbUrl) {
-                        postData.pdfThumbnailUrl = thumbUrl;
-                    }
+                    asyncPdfThumbKey = pdfKey;
                 } else if (req.file) {
                     postData.media = constructProxiedUrl(req.file.key);
                     console.log('📤 Media Proxied URL (from utility):', postData.media);
@@ -559,6 +555,32 @@ router.post(
 
             const post = await Post.create(postData);
             console.log('✅ Post created successfully! ID:', post._id);
+
+            // Generate PDF preview thumbnail in background (never block post creation HTTP response)
+            if (asyncPdfThumbKey) {
+                const bgPostId = post._id;
+                const bgPortalId = post.portal ? post.portal.toString() : null;
+                const bgIo = req.app.get('io');
+                generateAndUploadPdfThumbnail(asyncPdfThumbKey, bgPortalId)
+                    .then(async (thumbUrl) => {
+                        if (!thumbUrl) return;
+                        const updateSet = { pdfThumbnailUrl: thumbUrl };
+                        if (Array.isArray(post.attachments) && post.attachments.length > 0) {
+                            const nextAtts = post.attachments.map((a) =>
+                                a.kind === 'pdf' && !a.thumbnailUrl ? { ...(a.toObject ? a.toObject() : a), thumbnailUrl: thumbUrl } : a
+                            );
+                            updateSet.attachments = nextAtts;
+                        }
+                        await Post.updateOne({ _id: bgPostId }, { $set: updateSet });
+                        if (bgIo && bgPortalId) {
+                            bgIo.to(`portal_${bgPortalId}`).emit('postUpdated', {
+                                _id: bgPostId,
+                                pdfThumbnailUrl: thumbUrl,
+                            });
+                        }
+                    })
+                    .catch((err) => console.warn('[POST Route] Background PDF thumbnail error:', err?.message || err));
+            }
 
             const resolvedVideoKey = primaryVideoKeyForTranscode
                 || req.body.mediaKey

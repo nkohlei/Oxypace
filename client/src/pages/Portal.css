@@ -2352,3 +2352,78 @@ img, video, iframe {
 
 
 
+
+
+/* ── Post Upload Cancel Button (Composer & Optimistic Card) ── */
+.compose-uploading-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.compose-cancel-upload-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(239, 68, 68, 0.38);
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+    white-space: nowrap;
+}
+
+.compose-cancel-upload-btn:hover {
+    background: rgba(239, 68, 68, 0.24);
+    border-color: rgba(239, 68, 68, 0.62);
+    color: #ffffff;
+}
+
+.compose-cancel-upload-btn:active {
+    transform: scale(0.95);
+}
+
+:root[data-theme='light'] .compose-cancel-upload-btn,
+[data-theme='light'] .compose-cancel-upload-btn {
+    background: rgba(220, 38, 38, 0.1);
+    border-color: rgba(220, 38, 38, 0.32);
+    color: #b91c1c;
+}
+
+:root[data-theme='light'] .compose-cancel-upload-btn:hover,
+[data-theme='light'] .compose-cancel-upload-btn:hover {
+    background: rgba(220, 38, 38, 0.18);
+    color: #991b1b;
+}
+
+.post-upload-cancel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(15, 18, 26, 0.86);
+    color: #f4f4f5;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.post-upload-cancel-btn:hover {
+    background: rgba(220, 38, 38, 0.85);
+    border-color: rgba(248, 113, 113, 0.65);
+    color: #ffffff;
+}
+
+.post-upload-cancel-btn:active {
+    transform: scale(0.96);
+}

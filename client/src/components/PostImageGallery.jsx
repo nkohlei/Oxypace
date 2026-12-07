@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, ZoomIn, Image, Sparkles, CheckCircle2 } from
 import { getImageUrl } from '../utils/imageUtils';
 import './PostImageGallery.css';
 
-export const PostImageGallery = ({ media, isOptimistic = false }) => {
+export const PostImageGallery = ({ media, isOptimistic = false, priority = false }) => {
     // Normalise media into an array of string URLs
     let images = [];
     if (Array.isArray(media)) {
@@ -16,9 +16,47 @@ export const PostImageGallery = ({ media, isOptimistic = false }) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const [lightboxIndex, setLightboxIndex] = useState(0);
+    const [slideMetas, setSlideMetas] = useState(() => {
+        const init = {};
+        images.forEach((u, idx) => {
+            const resolved = getImageUrl(u, 'feed');
+            const cached = resolved ? imageMetaCache.get(resolved) : null;
+            if (cached) init[idx] = cached;
+        });
+        return init;
+    });
     const scrollContainerRef = useRef(null);
 
     const isMultiple = images.length > 1;
+
+    const handleSlideMeta = useCallback((idx, meta) => {
+        if (!meta) return;
+        setSlideMetas((prev) => {
+            const cur = prev[idx];
+            if (cur && cur.orientation === meta.orientation && cur.cssRatio === meta.cssRatio) {
+                return prev;
+            }
+            return { ...prev, [idx]: meta };
+        });
+    }, []);
+
+    // Preload next slide in carousel so swiping feels instantaneous
+    useEffect(() => {
+        if (!isMultiple) return;
+        const nextIdx = currentIndex + 1;
+        if (nextIdx < images.length) {
+            const nextUrl = getImageUrl(images[nextIdx], 'feed');
+            if (nextUrl && !imageLoadedSet.has(nextUrl)) {
+                const preloadImg = new window.Image();
+                preloadImg.decoding = 'async';
+                preloadImg.onload = () => {
+                    const meta = rememberImageDimensions(nextUrl, preloadImg.naturalWidth, preloadImg.naturalHeight);
+                    if (meta) handleSlideMeta(nextIdx, meta);
+                };
+                preloadImg.src = nextUrl;
+            }
+        }
+    }, [currentIndex, isMultiple, images, handleSlideMeta]);
 
     // Handle scroll snap events to sync currentIndex
     const handleScroll = () => {
@@ -103,6 +141,7 @@ export const PostImageGallery = ({ media, isOptimistic = false }) => {
                 <SinglePostImage
                     imgUrl={images[0]}
                     onOpenLightbox={openLightbox}
+                    priority={priority}
                 />
 
                 {lightboxOpen && (
@@ -120,8 +159,15 @@ export const PostImageGallery = ({ media, isOptimistic = false }) => {
     }
 
     // ── Multi Image Carousel View (Max 10) ──────────────────────────
+    const activeSlideMeta = slideMetas[currentIndex] || slideMetas[0] || { orientation: 'landscape', cssRatio: '16 / 10' };
+    const carouselStyle = activeSlideMeta.cssRatio ? { aspectRatio: activeSlideMeta.cssRatio } : undefined;
+
     return (
-        <div className="post-gallery-carousel-wrapper" onClick={(e) => e.stopPropagation()}>
+        <div
+            className={`post-gallery-carousel-wrapper media-orient-${activeSlideMeta.orientation}`}
+            style={carouselStyle}
+            onClick={(e) => e.stopPropagation()}
+        >
             <div
                 ref={scrollContainerRef}
                 className="post-gallery-scroll-container"
@@ -132,6 +178,9 @@ export const PostImageGallery = ({ media, isOptimistic = false }) => {
                         key={index}
                         imgUrl={imgUrl}
                         index={index}
+                        isActive={index === currentIndex}
+                        priority={priority && index === 0}
+                        onSlideMeta={handleSlideMeta}
                         onOpenLightbox={openLightbox}
                     />
                 ))}
@@ -239,7 +288,7 @@ const rememberImageDimensions = (url, naturalWidth, naturalHeight) => {
  * - Landscape & square images display in their natural aspect ratio
  * - Vertical/portrait images sit cleanly centered inside a stricter desktop/mobile max-height frame
  */
-const SinglePostImage = ({ imgUrl, onOpenLightbox }) => {
+const SinglePostImage = ({ imgUrl, onOpenLightbox, priority = false }) => {
     const resolvedUrl = getImageUrl(imgUrl, 'feed');
     const cachedMeta = imageMetaCache.get(resolvedUrl);
     const [isLoaded, setIsLoaded] = useState(() => imageLoadedSet.has(resolvedUrl));
@@ -296,7 +345,8 @@ const SinglePostImage = ({ imgUrl, onOpenLightbox }) => {
                 ref={imgRef}
                 src={resolvedUrl}
                 alt="Gönderi görseli"
-                loading="lazy"
+                loading={priority ? 'eager' : 'lazy'}
+                fetchPriority={priority ? 'high' : 'auto'}
                 decoding="async"
                 onLoad={handleLoad}
                 onError={handleError}
@@ -312,23 +362,32 @@ const SinglePostImage = ({ imgUrl, onOpenLightbox }) => {
 };
 
 /**
- * Multi image carousel slide with instant cached fade-in (no blur backdrop overhead)
+ * Multi image carousel slide with dynamic dimension reporting & instant cached rendering
  */
-const CarouselSlide = ({ imgUrl, index, onOpenLightbox }) => {
+const CarouselSlide = ({ imgUrl, index, isActive = false, priority = false, onSlideMeta, onOpenLightbox }) => {
     const resolvedUrl = getImageUrl(imgUrl, 'feed');
     const [isLoaded, setIsLoaded] = useState(() => imageLoadedSet.has(resolvedUrl));
     const imgRef = useRef(null);
 
     useEffect(() => {
+        const cached = imageMetaCache.get(resolvedUrl);
+        if (cached && onSlideMeta) {
+            onSlideMeta(index, cached);
+        }
         if (imageLoadedSet.has(resolvedUrl)) {
             setIsLoaded(true);
             return;
         }
         if (imgRef.current?.complete && imgRef.current?.naturalWidth > 0) {
-            imageLoadedSet.add(resolvedUrl);
+            const meta = rememberImageDimensions(
+                resolvedUrl,
+                imgRef.current.naturalWidth,
+                imgRef.current.naturalHeight
+            );
+            if (meta && onSlideMeta) onSlideMeta(index, meta);
             setIsLoaded(true);
         }
-    }, [resolvedUrl]);
+    }, [resolvedUrl, index, onSlideMeta]);
 
     return (
         <div
@@ -340,10 +399,16 @@ const CarouselSlide = ({ imgUrl, index, onOpenLightbox }) => {
                 ref={imgRef}
                 src={resolvedUrl}
                 alt={`Görsel ${index + 1}`}
-                loading="lazy"
+                loading={priority || isActive ? 'eager' : 'lazy'}
+                fetchPriority={priority ? 'high' : 'auto'}
                 decoding="async"
-                onLoad={() => {
-                    imageLoadedSet.add(resolvedUrl);
+                onLoad={(e) => {
+                    const meta = rememberImageDimensions(
+                        resolvedUrl,
+                        e.target.naturalWidth,
+                        e.target.naturalHeight
+                    );
+                    if (meta && onSlideMeta) onSlideMeta(index, meta);
                     setIsLoaded(true);
                 }}
                 onError={(e) => {

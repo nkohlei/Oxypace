@@ -4,7 +4,7 @@ import BadgeTooltip from './BadgeTooltip';
 import { getImageUrl } from '../utils/imageUtils';
 import './UserBadges.css';
 
-const UserBadges = ({ user, size = 18 }) => {
+const UserBadges = ({ user, size = 18, interactive = false }) => {
     if (!user) return null;
     
     const hasVerified = !!user.verificationBadge && user.verificationBadge !== 'none';
@@ -29,16 +29,17 @@ const UserBadges = ({ user, size = 18 }) => {
                 '--ub-size': verifiedRem,
                 '--ub-custom-size': customRem,
             }}
-            onClick={(e) => e.stopPropagation()}
+            onClick={interactive ? (e) => e.stopPropagation() : undefined}
         >
             {hasVerified && (
-                <Badge type={user.verificationBadge} size={verifiedSize} />
+                <Badge type={user.verificationBadge} size={verifiedSize} interactive={interactive} />
             )}
             {hasCustom && (
                 <BadgeTooltip
                     label={user.customBadge.name || 'Özel Rozet'}
                     affiliation={user.customBadge.affiliation || user.customBadge.linkedPortalName || ''}
                     description={user.customBadge.description || ''}
+                    allowClick={interactive}
                     preview={
                         <img
                             src={getImageUrl(user.customBadge.url)}

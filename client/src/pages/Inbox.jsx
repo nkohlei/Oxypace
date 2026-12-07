@@ -28,10 +28,19 @@ import {
     Star,
     Forward,
     Lock,
+    Image,
+    Camera,
+    Mic,
+    FolderOpen,
+    ClipboardPaste,
 } from 'lucide-react';
 import { uploadFile } from '../utils/uploadUtils';
 import { normalizeImageFilesForBrowser } from '../utils/heicHelper';
 import { copyTextSafely } from '../utils/shareUtils';
+import { extractClipboardImageFiles, readClipboardImageFiles } from '../utils/mediaAttachments';
+import CameraCaptureModal from '../components/CameraCaptureModal';
+import AudioRecorderPopover from '../components/AudioRecorderPopover';
+import FileFolderPickerModal from '../components/FileFolderPickerModal';
 
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
@@ -145,6 +154,9 @@ const Inbox = () => {
     const [isTypingSent, setIsTypingSent] = useState(false);
     const [showNewMessageModal, setShowNewMessageModal] = useState(false); // Modal State
     const [showPlusMenu, setShowPlusMenu] = useState(false);
+    const [showCameraModal, setShowCameraModal] = useState(false);
+    const [showAudioPopover, setShowAudioPopover] = useState(false);
+    const [showFilePickerModal, setShowFilePickerModal] = useState(false);
     const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
     const [activeFloatingDate, setActiveFloatingDate] = useState('');
     const fileInputRef = useRef(null);
@@ -877,25 +889,73 @@ const Inbox = () => {
         }
     };
 
+    const appendInboxFiles = useCallback(async (rawFiles) => {
+        if (isGhost || !rawFiles || rawFiles.length === 0) return;
+        const list = Array.from(rawFiles).filter(Boolean);
+        for (const file of list) {
+            if (file.size > 2 * 1024 * 1024 * 1024) {
+                showToast("Dosya boyutu 2 GB'dan büyük olamaz.");
+                return;
+            }
+        }
+        try {
+            const files = await normalizeImageFilesForBrowser(list);
+            setMedia((prev) => [...prev, ...files]);
+        } catch (err) {
+            showToast(err?.message || 'HEIC görseli dönüştürülemedi.');
+        }
+    }, [isGhost, showToast]);
+
     const handleFileSelect = async (e) => {
         if (isGhost) return;
         if (e.target.files && e.target.files.length > 0) {
             const rawFiles = Array.from(e.target.files);
             e.target.value = '';
-            for (const file of rawFiles) {
-                if (file.size > 2 * 1024 * 1024 * 1024) {
-                    showToast("Dosya boyutu 2 GB'dan büyük olamaz.");
-                    return;
-                }
-            }
-            try {
-                const files = await normalizeImageFilesForBrowser(rawFiles);
-                setMedia((prev) => [...prev, ...files]);
-            } catch (err) {
-                showToast(err?.message || 'HEIC görseli dönüştürülemedi.');
-            }
+            await appendInboxFiles(rawFiles);
         }
     };
+
+    const handleCameraCapture = (file) => {
+        if (!file) return;
+        appendInboxFiles([file]);
+    };
+
+    const handleAudioAttach = (file) => {
+        if (!file) return;
+        appendInboxFiles([file]);
+    };
+
+    const handlePickerFilesSelected = (files) => {
+        if (!files || files.length === 0) return;
+        appendInboxFiles(files);
+    };
+
+    const handleFolderPackaged = (packaged) => {
+        if (!packaged?.zipFile) return;
+        appendInboxFiles([packaged.zipFile]);
+    };
+
+    const handleManualClipboardPaste = async () => {
+        setShowPlusMenu(false);
+        if (isGhost) return;
+        const { files, error: clipErr } = await readClipboardImageFiles();
+        if (files.length > 0) {
+            await appendInboxFiles(files);
+        } else if (clipErr) {
+            showToast(clipErr);
+        }
+    };
+
+    const handleComposerPaste = useCallback((e) => {
+        if (isGhost || e.defaultPrevented) return;
+        const files = extractClipboardImageFiles(e.clipboardData);
+        if (files.length > 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            appendInboxFiles(files);
+            setShowPlusMenu(false);
+        }
+    }, [appendInboxFiles, isGhost]);
 
     const handleSendMessage = async (e) => {
         e.preventDefault();
@@ -1905,7 +1965,7 @@ const Inbox = () => {
                                             {media.map((file, idx) => (
                                                 <div key={idx} className="selected-media-pill-minimal">
                                                     <span className="media-pill-icon">
-                                                        {file.type.startsWith('image') ? '🖼️' : file.type.startsWith('video') ? '🎥' : '📄'}
+                                                        {file.type.startsWith('image') ? '🖼️' : file.type.startsWith('video') ? '🎥' : file.type.startsWith('audio') ? '🎵' : '📄'}
                                                     </span>
                                                     <span className="media-pill-name">{file.name}</span>
                                                     <button 
@@ -1943,11 +2003,11 @@ const Inbox = () => {
                                             </svg>
                                         </button>
 
-                                        {/* Plus Menu Popover — rendered via Portal to escape overflow:hidden ancestors */}
+                                        {/* Plus Menu Popover — Exact match with Post Composer menu */}
                                         {showPlusMenu && createPortal(
                                             <div
                                                 ref={plusMenuRef}
-                                                className="inbox-plus-menu-portal"
+                                                className="plus-menu inbox-plus-menu-portal"
                                                 style={{
                                                     position: 'fixed',
                                                     top: menuPosition.top,
@@ -1956,106 +2016,76 @@ const Inbox = () => {
                                                     zIndex: 99999,
                                                 }}
                                             >
-                                                    <div
-                                                        className="plus-menu-item"
-                                                        onClick={() => {
-                                                            fileInputRef.current.click();
-                                                            setShowPlusMenu(false);
-                                                        }}
-                                                    >
-                                                        <div className="plus-menu-icon">
-                                                            <svg
-                                                                width="20"
-                                                                height="20"
-                                                                viewBox="0 0 24 24"
-                                                                fill="none"
-                                                                stroke="currentColor"
-                                                                strokeWidth="2"
-                                                            >
-                                                                <rect
-                                                                    x="3"
-                                                                    y="3"
-                                                                    width="18"
-                                                                    height="18"
-                                                                    rx="2"
-                                                                    ry="2"
-                                                                ></rect>
-                                                                <circle
-                                                                    cx="8.5"
-                                                                    cy="8.5"
-                                                                    r="1.5"
-                                                                ></circle>
-                                                                <polyline points="21 15 16 10 5 21"></polyline>
-                                                            </svg>
-                                                        </div>
-                                                        Görsel
+                                                <div
+                                                    className="plus-menu-item"
+                                                    onClick={() => {
+                                                        fileInputRef.current?.click();
+                                                        setShowPlusMenu(false);
+                                                    }}
+                                                >
+                                                    <div className="plus-menu-icon">
+                                                        <Image size={18} strokeWidth={1.9} />
                                                     </div>
-                                                    <div
-                                                        className="plus-menu-item"
-                                                        onClick={() => {
-                                                            videoInputRef.current.click();
-                                                            setShowPlusMenu(false);
-                                                        }}
-                                                    >
-                                                        <div className="plus-menu-icon">
-                                                            <svg
-                                                                width="20"
-                                                                height="20"
-                                                                viewBox="0 0 24 24"
-                                                                fill="none"
-                                                                stroke="currentColor"
-                                                                strokeWidth="2"
-                                                            >
-                                                                <polygon points="23 7 16 12 23 17 23 7"></polygon>
-                                                                <rect
-                                                                    x="1"
-                                                                    y="5"
-                                                                    width="15"
-                                                                    height="14"
-                                                                    rx="2"
-                                                                    ry="2"
-                                                                ></rect>
-                                                            </svg>
-                                                        </div>
-                                                        Video
+                                                    Galeri
+                                                </div>
+                                                <div
+                                                    className="plus-menu-item"
+                                                    onClick={() => {
+                                                        setShowCameraModal(true);
+                                                        setShowPlusMenu(false);
+                                                    }}
+                                                >
+                                                    <div className="plus-menu-icon">
+                                                        <Camera size={18} strokeWidth={1.9} />
                                                     </div>
-                                                    <div
-                                                        className="plus-menu-item"
-                                                        onClick={() => {
-                                                            docInputRef.current.click();
-                                                            setShowPlusMenu(false);
-                                                        }}
-                                                    >
-                                                        <div className="plus-menu-icon">
-                                                            <svg
-                                                                width="20"
-                                                                height="20"
-                                                                viewBox="0 0 24 24"
-                                                                fill="none"
-                                                                stroke="currentColor"
-                                                                strokeWidth="2"
-                                                            >
-                                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                                                <polyline points="14 2 14 8 20 8"></polyline>
-                                                                <line x1="16" y1="13" x2="8" y2="13"></line>
-                                                                <line x1="16" y1="17" x2="8" y2="17"></line>
-                                                            </svg>
-                                                        </div>
-                                                        Dosya
+                                                    Kamera
+                                                </div>
+                                                <div
+                                                    className="plus-menu-item"
+                                                    onClick={handleManualClipboardPaste}
+                                                >
+                                                    <div className="plus-menu-icon">
+                                                        <ClipboardPaste size={18} strokeWidth={1.9} />
                                                     </div>
+                                                    Panodan Yapıştır
+                                                </div>
+                                                <div
+                                                    className="plus-menu-item"
+                                                    onClick={() => {
+                                                        setShowAudioPopover(true);
+                                                        setShowPlusMenu(false);
+                                                    }}
+                                                >
+                                                    <div className="plus-menu-icon">
+                                                        <Mic size={18} strokeWidth={1.9} />
+                                                    </div>
+                                                    Ses
+                                                </div>
+                                                <div
+                                                    className="plus-menu-item"
+                                                    onClick={() => {
+                                                        setShowFilePickerModal(true);
+                                                        setShowPlusMenu(false);
+                                                    }}
+                                                >
+                                                    <div className="plus-menu-icon">
+                                                        <FolderOpen size={18} strokeWidth={1.9} />
+                                                    </div>
+                                                    Dosya
+                                                </div>
                                             </div>,
                                             document.body
                                         )}
- 
+
                                         <input
                                             type="file"
                                             ref={fileInputRef}
                                             style={{ display: 'none' }}
-                                            accept="image/*,.heic,.heif,image/heic,image/heif"
+                                            accept="image/*,video/*,.gif,.heic,.heif,image/heic,image/heif"
                                             multiple
                                             onChange={handleFileSelect}
                                         />
- 
+
                                         <input
                                             type="file"
                                             ref={videoInputRef}
@@ -2064,7 +2094,7 @@ const Inbox = () => {
                                             multiple
                                             onChange={handleFileSelect}
                                         />
- 
+
                                         <input
                                             type="file"
                                             ref={docInputRef}
@@ -2081,6 +2111,7 @@ const Inbox = () => {
                                             onChange={(e) => {
                                                 setNewMessage(e.target.value);
                                             }}
+                                            onPaste={handleComposerPaste}
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' && !e.shiftKey) {
                                                     e.preventDefault();
@@ -2475,6 +2506,32 @@ const Inbox = () => {
                 {/* Subtle Toast Feedback */}
                 {inboxToast && createPortal(
                     <div className="inbox-action-toast">{inboxToast}</div>,
+                    document.body
+                )}
+
+                {showCameraModal && createPortal(
+                    <CameraCaptureModal
+                        isOpen={showCameraModal}
+                        onClose={() => setShowCameraModal(false)}
+                        onCapture={handleCameraCapture}
+                    />,
+                    document.body
+                )}
+                {showAudioPopover && createPortal(
+                    <AudioRecorderPopover
+                        isOpen={showAudioPopover}
+                        onClose={() => setShowAudioPopover(false)}
+                        onAttach={handleAudioAttach}
+                    />,
+                    document.body
+                )}
+                {showFilePickerModal && createPortal(
+                    <FileFolderPickerModal
+                        isOpen={showFilePickerModal}
+                        onClose={() => setShowFilePickerModal(false)}
+                        onFilesSelected={handlePickerFilesSelected}
+                        onFolderPackaged={handleFolderPackaged}
+                    />,
                     document.body
                 )}
             </main>

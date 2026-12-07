@@ -907,7 +907,8 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    width: 150px;
+    min-width: 196px;
+    width: max-content;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
     animation: inboxSlideUpMenu 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
     transform-origin: bottom left;

@@ -20,7 +20,7 @@ const getVideoMetadataAndPoster = (file) => new Promise((resolve) => {
         const timeout = setTimeout(() => {
             cleanup();
             resolve({ width: v.videoWidth || 0, height: v.videoHeight || 0, posterBlob: null });
-        }, 5000);
+        }, 1800);
 
         v.onloadedmetadata = () => {
             const width = v.videoWidth || 0;
@@ -70,15 +70,20 @@ const getVideoMetadataAndPoster = (file) => new Promise((resolve) => {
     }
 });
 
-// Upload original video directly to Cloudflare R2
-const uploadBlobToR2 = async (blob, fileName, fileType, purpose, portalId, onProgress) => {
-    const { data: { uploadUrl, mediaKey } } = await axios.post('/api/media/presigned-url', {
+// Active abort controllers keyed by uploadKey so users can stop/cancel any in-flight video upload
+const activeUploadControllers = new Map();
+
+// Upload original video directly to Cloudflare R2 with immutable Edge caching + abort support
+const uploadBlobToR2 = async (blob, fileName, fileType, purpose, portalId, onProgress, signal) => {
+    const effectiveType = fileType || 'application/octet-stream';
+    const { data: { uploadUrl, mediaKey, cacheControl } } = await axios.post('/api/media/presigned-url', {
         fileName,
-        fileType,
+        fileType: effectiveType,
         fileSize: blob.size,
         purpose,
         portalId,
-    });
+        immutableCache: true,
+    }, { signal });
 
     const cleanAxios = axios.create();
     if (cleanAxios.defaults.headers.common) {
@@ -86,7 +91,11 @@ const uploadBlobToR2 = async (blob, fileName, fileType, purpose, portalId, onPro
     }
 
     await cleanAxios.put(uploadUrl, blob, {
-        headers: { 'Content-Type': fileType },
+        headers: {
+            'Content-Type': effectiveType,
+            ...(cacheControl ? { 'Cache-Control': cacheControl } : {}),
+        },
+        signal,
         onUploadProgress: (evt) => {
             if (onProgress && evt.total) {
                 onProgress((evt.loaded * 100) / evt.total);
@@ -100,10 +109,33 @@ const uploadBlobToR2 = async (blob, fileName, fileType, purpose, portalId, onPro
 export const useUploadStore = create((set, get) => ({
     activeUploads: {}, // { [uploadKey]: { portalId, fileName, progress, stage, status: 'uploading' | 'completed' | 'failed', error } }
 
+    cancelUpload: (uploadKey) => {
+        const controller = activeUploadControllers.get(uploadKey);
+        if (controller) {
+            try { controller.abort(); } catch (_) {}
+            activeUploadControllers.delete(uploadKey);
+        }
+        set((state) => {
+            if (!state.activeUploads[uploadKey]) return state;
+            const next = { ...state.activeUploads };
+            delete next[uploadKey];
+            return { activeUploads: next };
+        });
+    },
+
     startVideoUpload: async ({ file, portalId = null, channel = null, content, quotedPostId = null, authorId = null, extraAttachments = [], onFinish }) => {
         // Generate a unique upload key
         const uploadKey = portalId ? `portal-${portalId}` : `profile-${authorId || 'general'}`;
-        
+
+        // Cancel any previous controller on this key
+        const prevCtrl = activeUploadControllers.get(uploadKey);
+        if (prevCtrl) {
+            try { prevCtrl.abort(); } catch (_) {}
+        }
+        const controller = new AbortController();
+        activeUploadControllers.set(uploadKey, controller);
+        const { signal } = controller;
+
         set((state) => ({
             activeUploads: {
                 ...state.activeUploads,
@@ -118,11 +150,32 @@ export const useUploadStore = create((set, get) => ({
         }));
 
         try {
-            // Read dimensions and poster frame in background while uploading
-            const metaPromise = getVideoMetadataAndPoster(file);
+            // Read dimensions & upload poster frame IN PARALLEL with the main video upload (zero post-upload stall!)
+            const posterAndMetaPromise = getVideoMetadataAndPoster(file).then(async ({ width, height, posterBlob }) => {
+                let videoThumbnailKey = null;
+                if (posterBlob && !signal.aborted) {
+                    try {
+                        videoThumbnailKey = await uploadBlobToR2(
+                            posterBlob,
+                            `thumb_${Date.now()}.jpg`,
+                            'image/jpeg',
+                            'post',
+                            portalId,
+                            null,
+                            signal
+                        );
+                    } catch (thumbErr) {
+                        if (!signal.aborted) {
+                            console.warn('[useUploadStore] Poster upload failed:', thumbErr);
+                        }
+                    }
+                }
+                return { width, height, videoThumbnailKey };
+            });
 
             const counter = new AdaptiveProgressCounter(
                 (p) => {
+                    if (signal.aborted) return;
                     set((state) => {
                         const current = state.activeUploads[uploadKey];
                         if (!current) return state;
@@ -136,34 +189,25 @@ export const useUploadStore = create((set, get) => ({
                 }
             );
 
-            // 1. Upload video to R2
-            const mediaKey = await uploadBlobToR2(
-                file,
-                file.name,
-                file.type || 'video/mp4',
-                'post',
-                portalId,
-                (progress) => counter.setTarget(progress)
-            );
+            // 1. Upload video & poster in parallel to R2
+            const [mediaKey, { width, height, videoThumbnailKey }] = await Promise.all([
+                uploadBlobToR2(
+                    file,
+                    file.name,
+                    file.type || 'video/mp4',
+                    'post',
+                    portalId,
+                    (progress) => counter.setTarget(progress),
+                    signal
+                ).then((k) => {
+                    counter.finish();
+                    return k;
+                }),
+                posterAndMetaPromise,
+            ]);
 
-            counter.finish();
-
-            const { width, height, posterBlob } = await metaPromise;
-
-            // 1b. If we captured a poster frame, upload it as thumbnail
-            let videoThumbnailKey = null;
-            if (posterBlob) {
-                try {
-                    videoThumbnailKey = await uploadBlobToR2(
-                        posterBlob,
-                        `thumb_${Date.now()}.jpg`,
-                        'image/jpeg',
-                        'post',
-                        portalId
-                    );
-                } catch (thumbErr) {
-                    console.warn('[useUploadStore] Poster upload failed:', thumbErr);
-                }
+            if (signal.aborted) {
+                throw new axios.CanceledError('Yükleme iptal edildi.');
             }
 
             // 2. Set stage to complete
@@ -215,9 +259,10 @@ export const useUploadStore = create((set, get) => ({
                     videoThumbnailKey,
                 };
 
-            const response = await axios.post('/api/posts', postData);
+            const response = await axios.post('/api/posts', postData, { signal });
 
             // 4. Remove upload on success
+            activeUploadControllers.delete(uploadKey);
             set((state) => {
                 const newUploads = { ...state.activeUploads };
                 delete newUploads[uploadKey];
@@ -228,9 +273,24 @@ export const useUploadStore = create((set, get) => ({
                 onFinish(null, response.data);
             }
         } catch (err) {
+            activeUploadControllers.delete(uploadKey);
+            const isCancelled = axios.isCancel(err) || err?.name === 'CanceledError' || err?.name === 'AbortError' || signal.aborted;
+            if (isCancelled) {
+                set((state) => {
+                    const newUploads = { ...state.activeUploads };
+                    delete newUploads[uploadKey];
+                    return { activeUploads: newUploads };
+                });
+                if (onFinish) {
+                    const cancelErr = new Error('Yükleme iptal edildi.');
+                    cancelErr.isCancelled = true;
+                    onFinish(cancelErr);
+                }
+                return;
+            }
             console.error('[useUploadStore] Video upload failed:', err);
             const errMsg = err.response?.data?.message || err.message || 'Video yükleme başarısız oldu.';
-            
+
             // Keep error status for a brief moment or just clear and alert
             set((state) => {
                 const current = state.activeUploads[uploadKey];

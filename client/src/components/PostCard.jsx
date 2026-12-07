@@ -19,7 +19,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import './PostCard.css';
 import './MessageBubble.css';
 import LinkPreview from './LinkPreview';
-import { Youtube, Pin, MoreHorizontal, Bookmark, Download, Send, PinOff, Trash2, Flag, Quote, Heart, MessageCircle, Share2, Eye, Reply, Link as LinkIcon, Globe, Maximize2, Archive, Copy, Check, Film, Bot } from 'lucide-react';
+import { Youtube, Pin, MoreHorizontal, Bookmark, Download, Send, PinOff, Trash2, Flag, Quote, Heart, MessageCircle, Share2, Eye, Reply, Link as LinkIcon, Globe, Maximize2, Archive, Copy, Check, Film, Bot, X } from 'lucide-react';
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
 import QuotePortalModal from './QuotePortalModal';
 import QuotedPost from './QuotedPost';
@@ -173,7 +173,7 @@ const YouTubeFacade = ({ media }) => {
 };
 
 
-const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorityMount = false }) => {
+const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, isAdmin, priorityMount = false }) => {
     const { user, updateUser, token: authContextToken } = useAuth(); // Destructure updateUser and token
 
     const navigate = useNavigate();
@@ -659,19 +659,34 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                     position: 'absolute',
                     inset: 0,
                     display: 'flex',
+                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    background: 'rgba(6, 9, 19, 0.45)',
+                    gap: '10px',
+                    background: 'rgba(6, 9, 19, 0.52)',
                     backdropFilter: 'blur(5px)',
                     zIndex: 10,
                     borderRadius: 'inherit'
                 }}>
                     <div className="compose-spinner-wrapper" style={{ width: '40px', height: '40px' }}>
-                        <div className="compose-spinner" style={{ width: '40px', height: '40px', border: '3px solid rgba(255, 255, 255, 0.1)', borderTopColor: 'var(--primary-cyan)' }} />
+                        <div className="compose-spinner" style={{ width: '40px', height: '40px', border: '3px solid rgba(255, 255, 255, 0.14)', borderTopColor: 'var(--primary-cyan)' }} />
                         <span className="compose-progress-text" style={{ fontSize: '11px', color: '#fff' }}>
-                            {post.uploadProgress !== undefined ? `${post.uploadProgress}%` : '0%'}
+                            {post.uploadProgress !== undefined ? `${Math.round(post.uploadProgress)}%` : '0%'}
                         </span>
                     </div>
+                    {onCancelUpload && (
+                        <button
+                            type="button"
+                            className="post-upload-cancel-btn"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onCancelUpload(post._id);
+                            }}
+                        >
+                            <X size={13} strokeWidth={2.2} />
+                            <span>Paylaşımı İptal Et</span>
+                        </button>
+                    )}
                 </div>
             )}
             {/* Left Column: Avatar */}
@@ -1101,26 +1116,41 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                             ) : post.mediaType === 'youtube' ? (
                                 <YouTubeFacade media={post.media} />
                             ) : (
-                                <PostImageGallery media={post.media} isOptimistic={post.isOptimistic} />
+                                <PostImageGallery media={post.media} isOptimistic={post.isOptimistic} priority={priorityMount} />
                             )}
                             {post.isOptimistic && (
                                 <div className="post-card-upload-overlay" style={{
                                     position: 'absolute',
                                     inset: 0,
                                     display: 'flex',
+                                    flexDirection: 'column',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    background: 'rgba(6, 9, 19, 0.45)',
+                                    gap: '10px',
+                                    background: 'rgba(6, 9, 19, 0.52)',
                                     backdropFilter: 'blur(5px)',
                                     zIndex: 10,
-                                    borderRadius: '16px'
+                                    borderRadius: '14px'
                                 }}>
                                     <div className="compose-spinner-wrapper" style={{ width: '40px', height: '40px' }}>
-                                        <div className="compose-spinner" style={{ width: '40px', height: '40px', border: '3px solid rgba(255, 255, 255, 0.1)', borderTopColor: 'var(--primary-cyan)' }} />
+                                        <div className="compose-spinner" style={{ width: '40px', height: '40px', border: '3px solid rgba(255, 255, 255, 0.14)', borderTopColor: 'var(--primary-cyan)' }} />
                                         <span className="compose-progress-text" style={{ fontSize: '11px', color: '#fff' }}>
-                                            {post.uploadProgress !== undefined ? `${post.uploadProgress}%` : '0%'}
+                                            {post.uploadProgress !== undefined ? `${Math.round(post.uploadProgress)}%` : '0%'}
                                         </span>
                                     </div>
+                                    {onCancelUpload && (
+                                        <button
+                                            type="button"
+                                            className="post-upload-cancel-btn"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onCancelUpload(post._id);
+                                            }}
+                                        >
+                                            <X size={13} strokeWidth={2.2} />
+                                            <span>Paylaşımı İptal Et</span>
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </div>

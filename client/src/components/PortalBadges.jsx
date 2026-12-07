@@ -4,7 +4,7 @@ import BadgeTooltip from './BadgeTooltip';
 import { getImageUrl } from '../utils/imageUtils';
 import './PortalBadges.css';
 
-const PortalBadges = ({ portal, size = 18 }) => {
+const PortalBadges = ({ portal, size = 18, interactive = false }) => {
     if (!portal) return null;
 
     // Badges list from portal
@@ -35,16 +35,17 @@ const PortalBadges = ({ portal, size = 18 }) => {
                 '--pb-size': verifiedRem,
                 '--pb-custom-size': customRem,
             }}
-            onClick={(e) => e.stopPropagation()}
+            onClick={interactive ? (e) => e.stopPropagation() : undefined}
         >
             {systemBadges.map((slug, idx) => (
-                <Badge key={`${slug}-${idx}`} type={slug} size={verifiedSize} />
+                <Badge key={`${slug}-${idx}`} type={slug} size={verifiedSize} interactive={interactive} />
             ))}
             {hasCustom && (
                 <BadgeTooltip
                     label={portal.customBadge.name || 'Özel Portal Rozeti'}
                     affiliation={portal.customBadge.affiliation || portal.customBadge.linkedPortalName || ''}
                     description={portal.customBadge.description || ''}
+                    allowClick={interactive}
                     preview={
                         <img
                             src={getImageUrl(portal.customBadge.url)}

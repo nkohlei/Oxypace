@@ -3,8 +3,12 @@
     align-items: center;
     justify-content: center;
     vertical-align: middle;
-    cursor: pointer;
+    cursor: inherit;
     -webkit-tap-highlight-color: transparent;
+}
+
+.badge-tooltip-trigger.is-clickable {
+    cursor: pointer;
 }
 
 /* ── Desktop Hover Pill (replaces ugly native Chrome title box) ── */

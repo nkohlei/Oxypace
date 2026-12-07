@@ -7,7 +7,8 @@
     position: relative;
     width: 100%;
     max-width: 100%;
-    min-height: 160px;
+    height: auto;
+    min-height: 120px;
     max-height: 540px;
     border-radius: 14px;
     overflow: hidden;
@@ -19,6 +20,10 @@
     justify-content: center;
     box-sizing: border-box;
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gallery-single-image-wrapper.is-loaded {
+    min-height: 0;
 }
 
 :root[data-theme='light'] .gallery-single-image-wrapper,
@@ -128,22 +133,47 @@
 /* Progressive blur-up styling (Twitter/X style) */
 
 
-/* Multi-Image Carousel Wrapper */
+/* Multi-Image Carousel Wrapper — Proportional Framing Matching Single Image Behavior */
 .post-gallery-carousel-wrapper {
     position: relative;
     width: 100%;
     max-width: 100%;
-    height: 440px;
-    max-height: 440px;
+    height: auto;
+    max-height: 540px;
     border-radius: 14px;
     overflow: hidden;
-    background: #000000;
+    background: rgba(255, 255, 255, 0.028);
     border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
     user-select: none;
     box-sizing: border-box;
 }
 
+:root[data-theme='light'] .post-gallery-carousel-wrapper,
+[data-theme='light'] .post-gallery-carousel-wrapper {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.1);
+}
+
+.post-gallery-carousel-wrapper.media-orient-landscape {
+    max-height: 540px;
+}
+
+.post-gallery-carousel-wrapper.media-orient-ultrawide {
+    max-height: 420px;
+}
+
+.post-gallery-carousel-wrapper.media-orient-square {
+    max-height: 480px;
+}
+
+.post-gallery-carousel-wrapper.media-orient-portrait {
+    height: 460px;
+    max-height: 460px;
+}
+
 .post-gallery-scroll-container {
+    position: absolute;
+    inset: 0;
     display: flex;
     width: 100%;
     height: 100%;
@@ -169,7 +199,7 @@
     align-items: center;
     justify-content: center;
     cursor: default;
-    background: #000000;
+    background: transparent;
     position: relative;
     overflow: hidden;
 }
@@ -181,13 +211,13 @@
 .post-gallery-slide .gallery-image.slide-img {
     width: 100%;
     height: 100%;
-    max-height: 440px;
+    max-height: 100%;
     object-fit: contain;
     display: block;
     opacity: 0;
     /* Only animate opacity — filter: brightness on hover inside a scroll container
        causes full rasterization on every hover frame */
-    transition: opacity 0.3s ease;
+    transition: opacity 0.16s ease-out;
     transform: translateZ(0);
     will-change: opacity;
     backface-visibility: hidden;
@@ -518,33 +548,41 @@ html.has-3button-nav .oxypace-lightbox-footer {
 }
 
 @media (max-width: 768px) {
-    .gallery-single-image-wrapper {
-        min-height: 150px;
-        max-height: 430px;
-        border-radius: 12px;
-    }
-
-    .gallery-single-image-wrapper.media-orient-landscape {
-        max-height: 430px;
-    }
-
-    .gallery-single-image-wrapper.media-orient-square {
-        max-height: 400px;
-    }
-
-    .gallery-single-image-wrapper.media-orient-portrait {
-        height: 380px;
-        max-height: 380px;
-    }
-
+    /* Mobile proportional bounds scaled cleanly to mobile column width (~340px vs ~600px desktop) */
+    .gallery-single-image-wrapper,
     .post-gallery-carousel-wrapper {
-        height: 340px;
-        max-height: 340px;
+        min-height: 0;
+        height: auto;
+        max-height: 310px;
         border-radius: 12px;
+    }
+
+    .gallery-single-image-wrapper.media-orient-landscape,
+    .post-gallery-carousel-wrapper.media-orient-landscape {
+        height: auto;
+        max-height: 290px;
+    }
+
+    .gallery-single-image-wrapper.media-orient-ultrawide,
+    .post-gallery-carousel-wrapper.media-orient-ultrawide {
+        height: auto;
+        max-height: 240px;
+    }
+
+    .gallery-single-image-wrapper.media-orient-square,
+    .post-gallery-carousel-wrapper.media-orient-square {
+        height: auto;
+        max-height: 310px;
+    }
+
+    .gallery-single-image-wrapper.media-orient-portrait,
+    .post-gallery-carousel-wrapper.media-orient-portrait {
+        height: 300px;
+        max-height: 300px;
     }
 
     .post-gallery-slide .gallery-image.slide-img {
-        max-height: 340px;
+        max-height: 100%;
     }
 
     .oxypace-lightbox-hd-badge {

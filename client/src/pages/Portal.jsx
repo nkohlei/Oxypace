@@ -159,6 +159,7 @@ const Portal = () => {
     const [quotedPost, setQuotedPost] = useState(null);
     const [uploadPercentage, setUploadPercentage] = useState(0);
     const [uploadLoading, setUploadLoading] = useState(false);
+    const activePostUploadRef = useRef(null);
     const detectedYouTube = useMemo(() => extractYouTubeInfo(messageText), [messageText]);
 
     // Video transcoder hook (WASM, lazy-loaded)
@@ -186,10 +187,10 @@ const Portal = () => {
     const isRegisteredBot = Boolean(user?.isBot);
     const activeChannelMeta = portal?.channels?.find((c) => String(c._id) === String(currentChannel));
     const isAnnouncementChannel = Boolean(activeChannelMeta?.isReadOnly || activeChannelMeta?.type === 'announcement');
+    // Announcement / Read-Only channels: ONLY portal owner/admins and registered bots may post (NOT site admins)
     const isRestrictedByAnnouncement =
-        Boolean(portal?.isReadOnly || isAnnouncementChannel) &&
+        Boolean((portal?.isReadOnly && !isTanitimPortal) || isAnnouncementChannel) &&
         !isPortalManager &&
-        !isOxypaceAdmin &&
         !isRegisteredBot;
     const canCreatePostInPortal = isTanitimPortal
         ? isOxypaceAdmin
@@ -964,6 +965,47 @@ const Portal = () => {
         };
     }, [id, socket, isTypingSent, isGhost]);
 
+    const handleCancelPostUpload = useCallback((targetTempId = null) => {
+        const active = activePostUploadRef.current;
+        const uploadKey = `portal-${id}`;
+        const effectiveTempId = targetTempId || active?.tempId || null;
+
+        if (active && (!targetTempId || String(active.tempId) === String(targetTempId))) {
+            active.cancelled = true;
+            try { active.controller?.abort(); } catch (_) {}
+            activePostUploadRef.current = null;
+        }
+
+        useUploadStore.getState().cancelUpload(uploadKey);
+
+        if (effectiveTempId) {
+            setPosts((currentPosts) => currentPosts.filter((p) => String(p._id) !== String(effectiveTempId)));
+        } else {
+            setPosts((currentPosts) => currentPosts.filter((p) => !p.isOptimistic));
+        }
+
+        const ch = active?.channel || currentChannel;
+        if (ch) {
+            const chKey = String(ch);
+            setChannelPostCounts((prev) => ({
+                ...prev,
+                [chKey]: Math.max(0, (prev[chKey] || 1) - 1),
+            }));
+        }
+
+        if (active?.currentData) {
+            setMessageText((prev) => prev || active.currentData.content || '');
+            setAttachmentDrafts((prev) => (prev.length > 0 ? prev : (active.currentData.drafts || [])));
+            if (active.currentData.quotedPost) {
+                setQuotedPost((prev) => prev || active.currentData.quotedPost);
+            }
+        }
+
+        setUploadLoading(false);
+        setUploadPercentage(0);
+        triggerToast('Gönderi paylaşımı iptal edildi.', 'info');
+    }, [id, currentChannel, triggerToast]);
+
     const handleSendMessage = async () => {
         if (isGhost) {
             triggerToast('Hayalet Modu: Salt okunur izleme modundasınız. Gönderi paylaşılamaz.', 'error');
@@ -989,6 +1031,15 @@ const Portal = () => {
 
         // 1. Optimistic Update
         const tempId = `temp-${Date.now()}`;
+        const controller = new AbortController();
+        activePostUploadRef.current = {
+            tempId,
+            controller,
+            channel: currentChannel,
+            currentData,
+            cancelled: false,
+        };
+
         const optimisticVisual = buildOptimisticPostMedia(currentData.drafts, currentData.detectedYouTube);
         const optimisticPost = {
             _id: tempId,
@@ -1029,13 +1080,19 @@ const Portal = () => {
                 uploadFileFn: uploadFile,
                 targetId: id,
                 hasAutoYouTube: Boolean(currentData.detectedYouTube),
+                signal: controller.signal,
                 onProgress: (progress) => {
+                    if (controller.signal.aborted) return;
                     setUploadPercentage(progress);
                     setPosts((current) =>
                         current.map((p) => (String(p._id) === String(tempId) ? { ...p, uploadProgress: progress } : p))
                     );
                 },
             });
+
+            if (controller.signal.aborted) {
+                return;
+            }
 
             if (prepared.mode === 'video') {
                 useUploadStore.getState().startVideoUpload({
@@ -1046,6 +1103,13 @@ const Portal = () => {
                     quotedPostId: currentData.quotedPost?._id,
                     extraAttachments: prepared.extraAttachments,
                     onFinish: (err, createdPost) => {
+                        const wasCancelled = Boolean(err?.isCancelled || activePostUploadRef.current?.cancelled);
+                        if (activePostUploadRef.current?.tempId === tempId) {
+                            activePostUploadRef.current = null;
+                        }
+                        if (wasCancelled) {
+                            return;
+                        }
                         currentData.drafts.forEach(revokeAttachmentDraft);
                         if (err) {
                             setPosts((currentPosts) => currentPosts.filter((p) => String(p._id) !== String(tempId)));
@@ -1094,7 +1158,10 @@ const Portal = () => {
                 ...prepared.payloadFields,
             };
 
-            const res = await axios.post('/api/posts', postData);
+            const res = await axios.post('/api/posts', postData, { signal: controller.signal });
+            if (activePostUploadRef.current?.tempId === tempId) {
+                activePostUploadRef.current = null;
+            }
             setQuotedPost(null);
             currentData.drafts.forEach(revokeAttachmentDraft);
 
@@ -1121,6 +1188,13 @@ const Portal = () => {
                 patchCachedPost('created', res.data);
             }
         } catch (err) {
+            const isCancelled = axios.isCancel(err) || err?.name === 'CanceledError' || err?.name === 'AbortError' || controller.signal.aborted;
+            if (activePostUploadRef.current?.tempId === tempId) {
+                activePostUploadRef.current = null;
+            }
+            if (isCancelled) {
+                return;
+            }
             console.error('Send message failed', err);
             const errorMsg = err.response?.data?.message || err.message;
             triggerToast(errorMsg, 'error');
@@ -1872,10 +1946,11 @@ const Portal = () => {
                 <Fragment key={post._id}>
                     <PostCard
                         post={post}
-                        priorityMount={index < 2}
+                        priorityMount={index < 4}
                         onDelete={handleDeletePost}
                         onPin={handlePin}
                         onArchive={handleArchivePost}
+                        onCancelUpload={post.isOptimistic ? handleCancelPostUpload : undefined}
                         isAdmin={isAdmin}
                     />
                     {index < posts.length - 1 && <div className="post-separator" />}
@@ -2600,33 +2675,45 @@ const Portal = () => {
                                                                                 }}
                                                                             />
                                                                             <div className="input-right-actions">
-                                                                                <button
-                                                                                    className="input-action-btn send-btn"
-                                                                                    onClick={handleSendMessage}
-                                                                                    disabled={
-                                                                                        uploadLoading || (isImageChannel
-                                                                                            ? attachmentDrafts.length === 0
-                                                                                            : (!messageText.trim() && attachmentDrafts.length === 0))
-                                                                                    }
-                                                                                    title="Gönder"
-                                                                                    style={{
-                                                                                        color:
-                                                                                            messageText.trim() || attachmentDrafts.length > 0
-                                                                                                ? 'var(--primary-color)'
-                                                                                                : 'var(--text-tertiary)',
-                                                                                    }}
-                                                                                >
-                                                                                    {uploadLoading ? (
-                                                                                        <div className="compose-spinner-wrapper" style={{ width: '20px', height: '20px' }}>
-                                                                                            <div className="compose-spinner" style={{ width: '20px', height: '20px', borderTopColor: 'var(--primary-color)' }} />
-                                                                                            <span className="compose-progress-text" style={{ fontSize: '7px', color: 'var(--text-primary)' }}>
-                                                                                                {uploadPercentage}%
+                                                                                {(uploadLoading || activeUpload?.status === 'uploading') ? (
+                                                                                    <div className="compose-uploading-actions">
+                                                                                        <div className="compose-spinner-wrapper" style={{ width: '22px', height: '22px' }}>
+                                                                                            <div className="compose-spinner" style={{ width: '22px', height: '22px', borderTopColor: 'var(--primary-color)' }} />
+                                                                                            <span className="compose-progress-text" style={{ fontSize: '7.5px', color: 'var(--text-primary)' }}>
+                                                                                                {activeUpload?.status === 'uploading' ? Math.round(activeUpload.progress || 0) : uploadPercentage}%
                                                                                             </span>
                                                                                         </div>
-                                                                                    ) : (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            className="compose-cancel-upload-btn"
+                                                                                            onClick={() => handleCancelPostUpload()}
+                                                                                            title="Paylaşımı iptal et"
+                                                                                            aria-label="Paylaşımı iptal et"
+                                                                                        >
+                                                                                            <X size={14} strokeWidth={2.2} />
+                                                                                            <span>İptal</span>
+                                                                                        </button>
+                                                                                    </div>
+                                                                                ) : (
+                                                                                    <button
+                                                                                        className="input-action-btn send-btn"
+                                                                                        onClick={handleSendMessage}
+                                                                                        disabled={
+                                                                                            isImageChannel
+                                                                                                ? attachmentDrafts.length === 0
+                                                                                                : (!messageText.trim() && attachmentDrafts.length === 0)
+                                                                                        }
+                                                                                        title="Gönder"
+                                                                                        style={{
+                                                                                            color:
+                                                                                                messageText.trim() || attachmentDrafts.length > 0
+                                                                                                    ? 'var(--primary-color)'
+                                                                                                    : 'var(--text-tertiary)',
+                                                                                        }}
+                                                                                    >
                                                                                         <SendHorizontal size={20} />
-                                                                                    )}
-                                                                                </button>
+                                                                                    </button>
+                                                                                )}
                                                                             </div>
                                                                         </div>
                                                                     )}

@@ -134,7 +134,7 @@ const resolveShape = (shape, slug, icon) => {
     return 'rosette_10';
 };
 
-const Badge = ({ type, badge, size = 20, className = '', disableTooltip = false }) => {
+const Badge = ({ type, badge, size = 20, className = '', disableTooltip = false, interactive = false }) => {
     const { getBadge, loaded } = useBadges();
     const badgeDef = badge || getBadge(type);
     const gradId = useMemo(() => `badge-fx-${++_badgeGradCounter}`, []);
@@ -472,6 +472,7 @@ const Badge = ({ type, badge, size = 20, className = '', disableTooltip = false 
         <BadgeTooltip
             label={tooltipLabel}
             description={tooltipDesc}
+            allowClick={interactive}
             preview={
                 <Badge badge={resolvedBadge} size={22} disableTooltip />
             }

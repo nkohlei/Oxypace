@@ -226,7 +226,7 @@ const checkCenterVideo = () => {
         video.preload = 'auto';
       }
     } else if (video.paused) {
-      const idlePreload = video.poster ? 'none' : 'metadata';
+      const idlePreload = 'metadata';
       if (video.preload !== idlePreload) {
         video.preload = idlePreload;
       }
@@ -1799,7 +1799,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         doubleTapClearTimerRef.current = setTimeout(() => {
           doubleTapAccumRef.current = { side: null, seconds: 0 };
           setDoubleTapFeedback(null);
-        }, 700);
+        }, 650);
         return;
       }
 
@@ -2126,16 +2126,27 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         </div>
       )}
 
-      {/* Double-tap seek feedback ripple (Left -10s / Right +10s) */}
+      {/* YouTube / WatchParty Style Double Tap Seek Overlay */}
       {doubleTapFeedback && (
         <div
           key={doubleTapFeedback.id}
-          className={`native-doubletap-feedback side-${doubleTapFeedback.side}`}
+          className={`yt-double-tap-feedback ${doubleTapFeedback.side}`}
           aria-hidden="true"
         >
-          <div className="native-doubletap-pill">
-            {doubleTapFeedback.side === 'left' ? <RotateCcw size={20} /> : <RotateCw size={20} />}
-            <span>{doubleTapFeedback.side === 'left' ? `-${doubleTapFeedback.seconds} sn` : `+${doubleTapFeedback.seconds} sn`}</span>
+          <div className="yt-double-tap-ripple">
+            <div className="yt-double-tap-arrows">
+              {doubleTapFeedback.side === 'left' ? (
+                <>
+                  <RotateCcw size={28} />
+                  <span>-{doubleTapFeedback.seconds} sn</span>
+                </>
+              ) : (
+                <>
+                  <RotateCw size={28} />
+                  <span>+{doubleTapFeedback.seconds} sn</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -2187,7 +2198,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         className="native-video-element"
         style={videoStyle('A')}
         playsInline loop={!isAdPlaying}
-        preload={activeVideo === 'A' ? (watchParty ? "auto" : (effectivePoster ? "none" : "metadata")) : "none"}
+        preload={activeVideo === 'A' ? (watchParty ? "auto" : "metadata") : "none"}
         muted={isMuted}
         crossOrigin={isHls(src) || (src && src.startsWith('http') && !src.includes('pub-094a78010abf4ebf9726834268946cb8.r2.dev')) ? undefined : "anonymous"}
         onClick={handleVideoAreaClick}
@@ -2209,7 +2220,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
           className="native-video-element"
           style={videoStyle('B')}
           playsInline loop={!isAdPlaying}
-          preload={activeVideo === 'B' ? (watchParty ? "auto" : (effectivePoster ? "none" : "metadata")) : "none"}
+          preload={activeVideo === 'B' ? (watchParty ? "auto" : "metadata") : "none"}
           muted={isMuted}
           crossOrigin={isHls(src) || (src && src.startsWith('http') && !src.includes('pub-094a78010abf4ebf9726834268946cb8.r2.dev')) ? undefined : "anonymous"}
           onClick={handleVideoAreaClick}

@@ -244,6 +244,7 @@ async function processAndUploadFile(req, file) {
             Bucket: bucketName,
             Key: key,
             ContentType: contentType,
+            CacheControl: 'public, max-age=31536000, immutable',
             Body: uploadBuffer,
         });
 
@@ -263,6 +264,7 @@ async function processAndUploadFile(req, file) {
                     Bucket: bucketName,
                     Key: thumbKey,
                     ContentType: 'image/webp',
+                    CacheControl: 'public, max-age=31536000, immutable',
                     Body: thumbnailBuffer,
                 }));
                 console.log(`[Upload Middleware] Created avatar thumbnail uploaded: ${thumbKey}`);
@@ -309,6 +311,7 @@ async function processAndUploadFile(req, file) {
             Bucket: bucketName,
             Key: key,
             ContentType: contentType,
+            CacheControl: 'public, max-age=31536000, immutable',
             Body: uploadBuffer,
         });
 
