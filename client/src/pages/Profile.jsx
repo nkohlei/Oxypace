@@ -43,8 +43,9 @@ import ComposerAttachmentTray from '../components/ComposerAttachmentTray';
 import ReportModal from '../components/ReportModal';
 import UserAvatar from '../components/UserAvatar';
 import PortalInfoModal from '../components/PortalInfoModal';
+import FadeTruncateText from '../components/FadeTruncateText';
 import { useSocket } from '../context/SocketContext';
-import { User, FileText, Globe, Users, Lock, X, Check, Shield, AlertCircle, CheckCircle2, AtSign, Info, ChevronDown, Search, Download, Image, Camera, Mic, FolderOpen, ClipboardPaste } from 'lucide-react';
+import { User, FileText, Globe, Users, Lock, X, Check, Shield, AlertCircle, CheckCircle2, AtSign, Info, ChevronDown, Search, Download, Image, Camera, Mic, FolderOpen, ClipboardPaste, UserCheck, Crown } from 'lucide-react';
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
 import { validateProfileFields } from '../utils/profanityFilter';
 import './Profile.css';
@@ -283,6 +284,7 @@ const Profile = () => {
         setActionLoading(true);
         try {
             const friendId = confirmRemoveFriend._id;
+            const isRemovingViewedProfile = Boolean(profileUser && String(profileUser._id) === String(friendId));
             await axios.post(`/api/users/friends/remove/${friendId}`);
 
             setProfileUser((prev) => {
@@ -295,6 +297,7 @@ const Profile = () => {
                 );
                 return {
                     ...prev,
+                    ...(isRemovingViewedProfile ? { isFriend: false, isFollowing: false, hasRequested: false } : {}),
                     friends: updatedFriends,
                     mutualFriends: updatedMutual,
                     friendCount: Math.max(0, (prev.friendCount || updatedFriends.length + 1) - 1),
@@ -317,6 +320,9 @@ const Profile = () => {
             }
 
             setConfirmRemoveFriend(null);
+            if (isRemovingViewedProfile && profileUser?.username) {
+                fetchUserProfile(profileUser.username);
+            }
         } catch (err) {
             console.error('Arkadaş çıkarma hatası:', err);
             alert(err.response?.data?.message || 'Arkadaş çıkarılırken bir hata oluştu.');
@@ -1234,8 +1240,9 @@ const Profile = () => {
             return (
                 <button
                     className="profile-action-btn success icon-only"
-                    onClick={handleFollow}
-                    title="Arkadaşsınız"
+                    onClick={() => setConfirmRemoveFriend(profileUser)}
+                    title="Arkadaşsınız — Çıkarmak için tıklayın"
+                    aria-label="Arkadaşlıktan çıkar"
                 >
                     <svg
                         width="20"
@@ -2238,54 +2245,57 @@ const Profile = () => {
                                                 ) : (
                                                     <div className="portals-grid">
                                                         {filteredPortals.length > 0 ? (
-                                                            filteredPortals.map((p) => (
-                                                                <div
-                                                                    key={p._id}
-                                                                    className="portal-item-card"
-                                                                    onClick={() =>
-                                                                        setSelectedPortalForInfo(p)
-                                                                    }
-                                                                >
-                                                                    <div className="portal-item-left">
-                                                                        <div className="p-avatar">
-                                                                            {p.avatar ? (
-                                                                                <img
-                                                                                    src={getImageUrl(p.avatar)}
-                                                                                    alt=""
-                                                                                    loading="lazy"
-                                                                                    decoding="async"
-                                                                                    width="40"
-                                                                                    height="40"
-                                                                                />
-                                                                            ) : (
-                                                                                <div className="p-avatar-placeholder">
-                                                                                    {p.name?.[0]}
-                                                                                </div>
-                                                                            )}
+                                                            filteredPortals.map((p) => {
+                                                                const isFounder = isPortalOwner(p);
+                                                                const isJoinedMember = !isFounder && canLeavePortal(p);
+                                                                return (
+                                                                    <div
+                                                                        key={p._id}
+                                                                        className={`portal-item-card ${isFounder ? 'portal-item-card--founder' : ''}`}
+                                                                        onClick={() =>
+                                                                            setSelectedPortalForInfo(p)
+                                                                        }
+                                                                    >
+                                                                        <div className="portal-item-left">
+                                                                            <div className="p-avatar">
+                                                                                {p.avatar ? (
+                                                                                    <img
+                                                                                        src={getImageUrl(p.avatar)}
+                                                                                        alt=""
+                                                                                        loading="lazy"
+                                                                                        decoding="async"
+                                                                                        width="40"
+                                                                                        height="40"
+                                                                                    />
+                                                                                ) : (
+                                                                                    <div className="p-avatar-placeholder">
+                                                                                        {p.name?.[0]}
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+                                                                            <div className="portal-item-info">
+                                                                                <FadeTruncateText className="p-name">
+                                                                                    {p.name}
+                                                                                </FadeTruncateText>
+                                                                                <PortalBadges portal={p} size={15} />
+                                                                            </div>
                                                                         </div>
-                                                                        <div className="portal-item-info">
-                                                                            <span className="p-name">
-                                                                                {p.name}
-                                                                            </span>
-                                                                            <PortalBadges portal={p} size={15} />
-                                                                        </div>
-                                                                    </div>
-                                                                    <div className="portal-item-actions" onClick={(e) => e.stopPropagation()}>
-                                                                        {canLeavePortal(p) && (
-                                                                            <button
-                                                                                type="button"
-                                                                                className="profile-action-btn leave-portal-btn"
-                                                                                onClick={() => setConfirmLeavePortal(p)}
-                                                                            >
-                                                                                Ayrıl
-                                                                            </button>
-                                                                        )}
-                                                                        {isPortalOwner(p) && (
-                                                                            <span className="portal-owner-tag">Kurucu</span>
+                                                                        {(isFounder || isJoinedMember) && (
+                                                                            <div className="portal-item-actions">
+                                                                                {isFounder ? (
+                                                                                    <span className="portal-founder-crown-icon" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
+                                                                                        <Crown size={15} strokeWidth={2.2} />
+                                                                                    </span>
+                                                                                ) : (
+                                                                                    <span className="portal-member-status-icon" title="Üyesiniz" aria-label="Üyesiniz">
+                                                                                        <UserCheck size={16} strokeWidth={2.4} />
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
                                                                         )}
                                                                     </div>
-                                                                </div>
-                                                            ))
+                                                                );
+                                                            })
                                                         ) : (
                                                             <div className="empty-tab">
                                                                 {portalSearchQuery.trim() ? 'Aramanızla eşleşen portal bulunamadı.' : 'Henüz bir portala üye olunmamış.'}
@@ -2324,30 +2334,19 @@ const Profile = () => {
                                                                             height="48"
                                                                         />
                                                                         <div className="friend-card-info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                                <span className="f-name">
+                                                                            <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '3px', minWidth: 0 }}>
+                                                                                <FadeTruncateText className="f-name">
                                                                                     {friend.profile?.displayName || friend.username}
-                                                                                </span>
+                                                                                </FadeTruncateText>
                                                                                 <UserBadges user={friend} size={15} />
                                                                             </div>
                                                                             {friend.profile?.displayName && friend.profile?.displayName !== friend.username && (
-                                                                                <span style={{ fontSize: '11px', color: 'var(--text-muted, #8e9297)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                                                <FadeTruncateText className="f-username">
                                                                                     @{friend.username}
-                                                                                </span>
+                                                                                </FadeTruncateText>
                                                                             )}
                                                                         </div>
                                                                     </div>
-                                                                    {canRemoveFriend(friend) && (
-                                                                        <div className="friend-item-actions" onClick={(e) => e.stopPropagation()}>
-                                                                            <button
-                                                                                type="button"
-                                                                                className="profile-action-btn remove-friend-btn"
-                                                                                onClick={() => setConfirmRemoveFriend(friend)}
-                                                                            >
-                                                                                Çıkar
-                                                                            </button>
-                                                                        </div>
-                                                                    )}
                                                                 </div>
                                                             ))}
                                                         </div>
@@ -2407,30 +2406,19 @@ const Profile = () => {
                                                                         height="48"
                                                                     />
                                                                     <div className="friend-card-info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                            <span className="f-name">
+                                                                        <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '3px', minWidth: 0 }}>
+                                                                            <FadeTruncateText className="f-name">
                                                                                 {friend.profile?.displayName || friend.username}
-                                                                            </span>
+                                                                            </FadeTruncateText>
                                                                             <UserBadges user={friend} size={15} />
                                                                         </div>
                                                                         {friend.profile?.displayName && friend.profile?.displayName !== friend.username && (
-                                                                            <span style={{ fontSize: '11px', color: 'var(--text-muted, #8e9297)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                                            <FadeTruncateText className="f-username">
                                                                                 @{friend.username}
-                                                                            </span>
+                                                                            </FadeTruncateText>
                                                                         )}
                                                                     </div>
                                                                 </div>
-                                                                {canRemoveFriend(friend) && (
-                                                                    <div className="friend-item-actions" onClick={(e) => e.stopPropagation()}>
-                                                                        <button
-                                                                            type="button"
-                                                                            className="profile-action-btn remove-friend-btn"
-                                                                            onClick={() => setConfirmRemoveFriend(friend)}
-                                                                        >
-                                                                            Çıkar
-                                                                        </button>
-                                                                    </div>
-                                                                )}
                                                             </div>
                                                         ))
                                                     ) : (
@@ -2472,7 +2460,7 @@ const Profile = () => {
                                                                         )}
                                                                     </div>
                                                                     <div className="portal-item-info">
-                                                                        <span className="p-name">{p.name}</span>
+                                                                        <FadeTruncateText className="p-name">{p.name}</FadeTruncateText>
                                                                         <PortalBadges portal={p} size={14} />
                                                                     </div>
                                                                     <div
@@ -2505,9 +2493,9 @@ const Profile = () => {
                                                                         alt=""
                                                                     />
                                                                     <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '2.5px', minWidth: 0, flex: 1 }}>
-                                                                        <span className="f-name">
+                                                                        <FadeTruncateText className="f-name">
                                                                             {u.profile?.displayName || u.username}
-                                                                        </span>
+                                                                        </FadeTruncateText>
                                                                         <UserBadges user={u} size={14} />
                                                                     </div>
                                                                     <div
@@ -2531,46 +2519,49 @@ const Profile = () => {
                                                 <h4 className="section-header">ORTAK SUNUCULAR</h4>
                                                 <div className="portals-grid">
                                                     {profileUser.mutualPortals?.length > 0 ? (
-                                                        profileUser.mutualPortals.map((p) => (
-                                                            <div
-                                                                key={p._id}
-                                                                className="portal-item-card"
-                                                                onClick={() => navigate(`/portal/${p._id}`)}
-                                                            >
-                                                                <div className="portal-item-left">
-                                                                    <div className="p-avatar">
-                                                                        {p.avatar ? (
-                                                                            <img
-                                                                                src={getImageUrl(p.avatar)}
-                                                                                alt=""
-                                                                            />
-                                                                        ) : (
-                                                                            <div className="p-avatar-placeholder">
-                                                                                {p.name?.[0]}
-                                                                            </div>
-                                                                        )}
+                                                        profileUser.mutualPortals.map((p) => {
+                                                            const isFounder = isPortalOwner(p);
+                                                            const isJoinedMember = !isFounder && canLeavePortal(p);
+                                                            return (
+                                                                <div
+                                                                    key={p._id}
+                                                                    className={`portal-item-card ${isFounder ? 'portal-item-card--founder' : ''}`}
+                                                                    onClick={() => navigate(`/portal/${p._id}`)}
+                                                                >
+                                                                    <div className="portal-item-left">
+                                                                        <div className="p-avatar">
+                                                                            {p.avatar ? (
+                                                                                <img
+                                                                                    src={getImageUrl(p.avatar)}
+                                                                                    alt=""
+                                                                                />
+                                                                            ) : (
+                                                                                <div className="p-avatar-placeholder">
+                                                                                    {p.name?.[0]}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                        <div className="portal-item-info">
+                                                                            <FadeTruncateText className="p-name">{p.name}</FadeTruncateText>
+                                                                            <PortalBadges portal={p} size={15} />
+                                                                        </div>
                                                                     </div>
-                                                                    <div className="portal-item-info">
-                                                                        <span className="p-name">{p.name}</span>
-                                                                        <PortalBadges portal={p} size={15} />
-                                                                    </div>
-                                                                </div>
-                                                                <div className="portal-item-actions" onClick={(e) => e.stopPropagation()}>
-                                                                    {canLeavePortal(p) && (
-                                                                        <button
-                                                                            type="button"
-                                                                            className="profile-action-btn leave-portal-btn"
-                                                                            onClick={() => setConfirmLeavePortal(p)}
-                                                                        >
-                                                                            Ayrıl
-                                                                        </button>
-                                                                    )}
-                                                                    {isPortalOwner(p) && (
-                                                                        <span className="portal-owner-tag">Kurucu</span>
+                                                                    {(isFounder || isJoinedMember) && (
+                                                                        <div className="portal-item-actions">
+                                                                            {isFounder ? (
+                                                                                <span className="portal-founder-crown-icon" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
+                                                                                    <Crown size={15} strokeWidth={2.2} />
+                                                                                </span>
+                                                                            ) : (
+                                                                                <span className="portal-member-status-icon" title="Üyesiniz" aria-label="Üyesiniz">
+                                                                                    <UserCheck size={16} strokeWidth={2.4} />
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
                                                                     )}
                                                                 </div>
-                                                            </div>
-                                                        ))
+                                                            );
+                                                        })
                                                     ) : (
                                                         <div className="empty-tab">
                                                             Ortak sunucu bulunamadı.

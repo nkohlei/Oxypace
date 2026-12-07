@@ -727,6 +727,165 @@
     border-color: rgba(0, 0, 0, 0.2);
 }
 
+/* ── Founder Exclusive Portal Card (Kurucusu Olduğumuz Portallar) ── */
+@keyframes founderCardSheen {
+    0% {
+        transform: translateX(-140%) skewX(-22deg);
+    }
+    45%, 100% {
+        transform: translateX(260%) skewX(-22deg);
+    }
+}
+
+.portal-item-card--founder {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(
+        135deg,
+        rgba(245, 158, 11, 0.16) 0%,
+        rgba(139, 92, 246, 0.12) 48%,
+        rgba(251, 191, 36, 0.15) 100%
+    ) !important;
+    border: 1px solid rgba(251, 191, 36, 0.45) !important;
+    box-shadow:
+        0 4px 18px rgba(245, 158, 11, 0.14),
+        inset 0 1px 0 rgba(254, 243, 199, 0.24),
+        inset 0 -1px 0 rgba(168, 85, 247, 0.16) !important;
+}
+
+.portal-item-card--founder::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 48%;
+    height: 100%;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(254, 243, 199, 0.14) 50%,
+        transparent 100%
+    );
+    pointer-events: none;
+    animation: founderCardSheen 6.5s ease-in-out infinite;
+    z-index: 0;
+}
+
+.portal-item-card--founder > * {
+    position: relative;
+    z-index: 1;
+}
+
+.portal-item-card--founder:hover {
+    background: linear-gradient(
+        135deg,
+        rgba(245, 158, 11, 0.24) 0%,
+        rgba(139, 92, 246, 0.18) 48%,
+        rgba(251, 191, 36, 0.22) 100%
+    ) !important;
+    border-color: rgba(252, 211, 77, 0.72) !important;
+    box-shadow:
+        0 8px 24px rgba(245, 158, 11, 0.22),
+        0 0 16px rgba(168, 85, 247, 0.14),
+        inset 0 1px 0 rgba(254, 243, 199, 0.35) !important;
+    transform: translateY(-2px);
+}
+
+.portal-item-card--founder .p-avatar {
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.58), 0 0 10px rgba(245, 158, 11, 0.28);
+}
+
+.portal-founder-crown-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.22) 0%, rgba(168, 85, 247, 0.2) 100%);
+    border: 1px solid rgba(251, 191, 36, 0.42);
+    color: #fbbf24;
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45));
+    flex-shrink: 0;
+}
+
+:root[data-theme='light'] .portal-item-card--founder,
+[data-theme='light'] .portal-item-card--founder {
+    background: linear-gradient(
+        135deg,
+        rgba(254, 243, 199, 0.78) 0%,
+        rgba(255, 251, 235, 0.94) 48%,
+        rgba(243, 232, 255, 0.72) 100%
+    ) !important;
+    border: 1px solid rgba(217, 119, 6, 0.42) !important;
+    box-shadow:
+        0 4px 16px rgba(217, 119, 6, 0.13),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9),
+        inset 0 -1px 0 rgba(168, 85, 247, 0.12) !important;
+}
+
+:root[data-theme='light'] .portal-item-card--founder::before,
+[data-theme='light'] .portal-item-card--founder::before {
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.65) 50%,
+        transparent 100%
+    );
+}
+
+:root[data-theme='light'] .portal-item-card--founder:hover,
+[data-theme='light'] .portal-item-card--founder:hover {
+    background: linear-gradient(
+        135deg,
+        rgba(253, 230, 138, 0.85) 0%,
+        rgba(255, 251, 235, 0.98) 48%,
+        rgba(233, 213, 255, 0.8) 100%
+    ) !important;
+    border-color: rgba(217, 119, 6, 0.68) !important;
+    box-shadow:
+        0 8px 22px rgba(217, 119, 6, 0.2),
+        0 0 12px rgba(147, 51, 234, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+:root[data-theme='light'] .portal-item-card--founder .p-avatar,
+[data-theme='light'] .portal-item-card--founder .p-avatar {
+    box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.55), 0 2px 8px rgba(217, 119, 6, 0.22);
+}
+
+:root[data-theme='light'] .portal-founder-crown-icon,
+[data-theme='light'] .portal-founder-crown-icon {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.26) 0%, rgba(168, 85, 247, 0.14) 100%);
+    border-color: rgba(217, 119, 6, 0.42);
+    color: #b45309;
+    filter: none;
+}
+
+body.perf-lite .portal-item-card--founder::before {
+    display: none;
+    animation: none;
+}
+
+/* ── Joined Member Portal Status Icon (Matches Keşfet UserCheck) ── */
+.portal-member-status-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #22c55e;
+    background: transparent;
+    border: none;
+    padding: 4px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 1px 4px rgba(34, 197, 94, 0.3));
+}
+
+:root[data-theme='light'] .portal-member-status-icon,
+[data-theme='light'] .portal-member-status-icon {
+    color: #16a34a;
+    filter: none;
+}
+
 .portal-item-left,
 .friend-item-left {
     display: flex;
@@ -848,21 +1007,35 @@
 .p-name {
     font-size: 14px;
     font-weight: 500;
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-overflow: clip;
+}
+
+.f-username {
+    font-size: 11px;
+    color: var(--text-muted, #8e9297);
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
 }
 
 .portal-item-info {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 3px;
     min-width: 0;
     flex: 1;
 }
 
 .portal-item-info .p-name {
-    flex-shrink: 1;
+    flex: 0 1 auto;
+    min-width: 0;
 }
 
 .portal-item-info .portal-badges-container,
