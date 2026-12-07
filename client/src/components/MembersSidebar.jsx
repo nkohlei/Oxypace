@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, memo } from 'react';
 import { useSocket, useOnlineUsers, useUserLastActiveMap } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import UserBadges from './UserBadges';
@@ -162,23 +162,21 @@ const MembersSidebar = ({ members = [], onClose }) => {
                             className={`member-item member-link ${isOnline ? 'is-online' : 'is-offline'}`}
                         >
                             <div className={`member-avatar-wrapper ${isOnline ? 'is-online' : ''}`}>
-                                {avatar ? (
-                                    <img
-                                        src={getImageUrl(avatar, 'thumbnail')}
-                                        alt=""
-                                        className="member-avatar"
-                                        loading="lazy"
-                                        decoding="async"
-                                        onError={(e) => {
-                                            const orig = getImageUrl(member.profile?.avatar || member.avatar, 'original');
-                                            if (orig && e.target.src !== orig) e.target.src = orig;
-                                        }}
-                                    />
-                                ) : (
-                                    <div className="member-avatar-placeholder">
-                                        {displayName[0]?.toUpperCase() || username[0]?.toUpperCase() || '?'}
-                                    </div>
-                                )}
+                                <img
+                                    src={(avatar ? getImageUrl(avatar, 'thumbnail') : '') || DEFAULT_USER_AVATAR}
+                                    alt=""
+                                    className="member-avatar"
+                                    loading="lazy"
+                                    decoding="async"
+                                    onError={(e) => {
+                                        const orig = getImageUrl(member.profile?.avatar || member.avatar, 'original');
+                                        if (orig && !e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR) && e.currentTarget.src !== orig) {
+                                            e.currentTarget.src = orig;
+                                        } else if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
+                                            e.currentTarget.src = DEFAULT_USER_AVATAR;
+                                        }
+                                    }}
+                                />
                             </div>
 
                             <div className="member-info">

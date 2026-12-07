@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import Badge from './Badge';
 import PortalBadges from './PortalBadges';
 import {
@@ -377,17 +377,16 @@ const TanitimShowcase = () => {
                         <div className="hero-card-body">
                             <div className="hero-header-row">
                                 <div className="hero-avatar-box">
-                                    {globalPortal.avatar ? (
-                                        <img
-                                            src={getImageUrl(globalPortal.avatar)}
-                                            alt={globalPortal.name}
-                                            className="hero-avatar-img"
-                                        />
-                                    ) : (
-                                        <div className="hero-avatar-fallback">
-                                            {globalPortal.name?.substring(0, 2)?.toUpperCase() || 'OG'}
-                                        </div>
-                                    )}
+                                    <img
+                                        src={getImageUrl(globalPortal.avatar) || DEFAULT_PORTAL_AVATAR}
+                                        alt={globalPortal.name}
+                                        className="hero-avatar-img"
+                                        onError={(e) => {
+                                            if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                            }
+                                        }}
+                                    />
                                 </div>
 
                                 <div className="hero-identity-col">
@@ -484,18 +483,17 @@ const TanitimShowcase = () => {
 
                                 {/* Avatar wrapper */}
                                 <div className="classic-card-icon-wrapper">
-                                    {p.avatar ? (
-                                        <img
-                                            src={getImageUrl(p.avatar)}
-                                            alt={p.name}
-                                            className="classic-card-icon-img"
-                                            loading="lazy"
-                                        />
-                                    ) : (
-                                        <div className="classic-card-icon-placeholder">
-                                            {p.name?.substring(0, 2)?.toUpperCase() || 'P'}
-                                        </div>
-                                    )}
+                                    <img
+                                        src={getImageUrl(p.avatar) || DEFAULT_PORTAL_AVATAR}
+                                        alt={p.name}
+                                        className="classic-card-icon-img"
+                                        loading="lazy"
+                                        onError={(e) => {
+                                            if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                            }
+                                        }}
+                                    />
                                 </div>
 
                                 {/* Content */}

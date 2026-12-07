@@ -11,7 +11,7 @@ import { useSocket } from '../context/SocketContext';
 import Navbar from '../components/Navbar';
 import Badge from '../components/Badge';
 import UserBadges from '../components/UserBadges';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { getVersionSummary, downloadOtaUpdate, applyReadyOtaBundle, deferReadyOtaBundle, checkOtaAvailability, CURRENT_OTA_VERSION } from '../utils/otaUpdater';
@@ -1262,17 +1262,16 @@ const Settings = () => {
             {/* Account Overview Header Card */}
             <div className="settings-card account-profile-card">
                 <div className="account-profile-header">
-                    {user?.profile?.avatar ? (
-                        <img
-                            src={getImageUrl(user.profile.avatar)}
-                            alt={user.username}
-                            className="account-avatar-img"
-                        />
-                    ) : (
-                        <div className="account-avatar-placeholder">
-                            {user?.username?.charAt(0)?.toUpperCase()}
-                        </div>
-                    )}
+                    <img
+                        src={getImageUrl(user?.profile?.avatar) || DEFAULT_USER_AVATAR}
+                        alt={user?.username || 'Avatar'}
+                        className="account-avatar-img"
+                        onError={(e) => {
+                            if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
+                                e.currentTarget.src = DEFAULT_USER_AVATAR;
+                            }
+                        }}
+                    />
                     <div className="account-user-details">
                         <div className="account-name-row">
                             <h3 className="account-display-name">

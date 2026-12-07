@@ -984,19 +984,6 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                     <PromotedPortalCard portal={post.promotedPortal} />
                 )}
 
-                {/* Link Preview (Isolated from media, suppressed when promotedPortal or YouTube embed is shown) */}
-                {(() => {
-                    if (post.promotedPortal) return null;
-                    if (post.mediaType === 'videoUrl' || post.mediaType === 'youtube') return null;
-                    if (firstContentUrl) {
-                        const isYt = Boolean(extractYouTubeInfo(firstContentUrl));
-                        const hasYtEmbed = post.attachments?.some((a) => a.kind === 'youtube');
-                        if (isYt && hasYtEmbed) return null;
-                        return <LinkPreview url={firstContentUrl} postId={post._id} />;
-                    }
-                    return null;
-                })()}
-
                 {/* Structured Rich / Mixed Attachments (Audio, Office/Web Docs, Folders, Mixed Media) */}
                 {(() => {
                     const useRichAttachments = Array.isArray(post.attachments) && post.attachments.length > 0 && (
@@ -1146,6 +1133,25 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                 {post.quotedPost && (
                     <QuotedPost quotedPost={post.quotedPost} viewer={user} />
                 )}
+
+                {/* Link Preview — always below post content & compact when text/media/files exist */}
+                {(() => {
+                    if (post.promotedPortal) return null;
+                    if (post.mediaType === 'videoUrl' || post.mediaType === 'youtube') return null;
+                    if (!firstContentUrl) return null;
+                    const isYt = Boolean(extractYouTubeInfo(firstContentUrl));
+                    const hasYtEmbed = post.attachments?.some((a) => a.kind === 'youtube');
+                    if (isYt && hasYtEmbed) return null;
+                    const remainingText = (post.content || '').replace(firstContentUrl, '').trim();
+                    const hasMediaOrFiles = Boolean(
+                        post.media ||
+                        post.pdfUrl ||
+                        post.quotedPost ||
+                        (Array.isArray(post.attachments) && post.attachments.length > 0)
+                    );
+                    const isCompact = Boolean(remainingText.length > 0 || hasMediaOrFiles);
+                    return <LinkPreview url={firstContentUrl} postId={post._id} compact={isCompact} />;
+                })()}
 
                 {/* No Actions displayed below content */}
             </div>

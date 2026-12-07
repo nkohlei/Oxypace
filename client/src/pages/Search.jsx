@@ -5,7 +5,7 @@ import { SlidersHorizontal, Globe, UserCheck, Users, Clock, Lock } from 'lucide-
 import Navbar from '../components/Navbar';
 import SubHeader from '../components/SubHeader';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import { getCached, setCached } from '../utils/memoryCache';
 import { preloadPortals, preloadUsers } from '../utils/preloadUtils';
 import Badge from '../components/Badge';
@@ -29,7 +29,7 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
         ? (/\.gif($|\?)/i.test(portal.avatar)
             ? getImageUrl(portal.avatar, 'original')
             : getImageUrl(portal.lowResAvatar || portal.avatar, 'thumbnail'))
-        : null;
+        : DEFAULT_PORTAL_AVATAR;
 
     return (
         <div
@@ -88,25 +88,26 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
 
                 <div className="card-banner-overlay">
                     <div className="card-icon-wrapper">
-                        {avatarSrc ? (
-                            <img
-                                src={avatarSrc}
-                                alt={portal.name}
-                                className="card-icon-img"
-                                loading="lazy"
-                                decoding="async"
-                                width="36"
-                                height="36"
-                                onError={(e) => {
-                                    const orig = getImageUrl(portal.avatar, 'original');
-                                    if (orig && e.target.src !== orig) e.target.src = orig;
-                                }}
-                            />
-                        ) : (
-                            <div className="card-icon-placeholder">
-                                {portal.name.substring(0, 2).toUpperCase()}
-                            </div>
-                        )}
+                        <img
+                            src={avatarSrc || DEFAULT_PORTAL_AVATAR}
+                            alt={portal.name}
+                            className="card-icon-img"
+                            loading="lazy"
+                            decoding="async"
+                            width="36"
+                            height="36"
+                            onError={(e) => {
+                                if (e.currentTarget.dataset.fallbackApplied) return;
+                                const orig = portal.avatar ? getImageUrl(portal.avatar, 'original') : null;
+                                if (orig && e.currentTarget.src !== orig && !e.currentTarget.dataset.origTried) {
+                                    e.currentTarget.dataset.origTried = '1';
+                                    e.currentTarget.src = orig;
+                                } else {
+                                    e.currentTarget.dataset.fallbackApplied = '1';
+                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                }
+                            }}
+                        />
                     </div>
                     <div className="card-title-group">
                         <h3 className={`card-title title-${titleTier}`}>
@@ -565,29 +566,20 @@ const Search = () => {
                                                 to={`/profile/${user.username}`}
                                                 className="user-result-modern"
                                             >
-                                                {user.profile?.avatar ? (
-                                                    <img
-                                                        src={getImageUrl(user.profile.avatar)}
-                                                        alt={user.username}
-                                                        className="result-avatar"
-                                                        loading="lazy"
-                                                        decoding="async"
-                                                        width="48"
-                                                        height="48"
-                                                    />
-                                                ) : (
-                                                    <div className="result-avatar-placeholder">
-                                                        <svg
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="1.5"
-                                                        >
-                                                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                                                            <circle cx="12" cy="7" r="4" />
-                                                        </svg>
-                                                    </div>
-                                                )}
+                                                <img
+                                                    src={user.profile?.lowResAvatar || user.profile?.avatar ? getImageUrl(user.profile.lowResAvatar || user.profile.avatar, 'thumbnail') : DEFAULT_USER_AVATAR}
+                                                    alt={user.username}
+                                                    className="result-avatar"
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    width="48"
+                                                    height="48"
+                                                    onError={(e) => {
+                                                        if (e.currentTarget.dataset.fallbackApplied) return;
+                                                        e.currentTarget.dataset.fallbackApplied = '1';
+                                                        e.currentTarget.src = DEFAULT_USER_AVATAR;
+                                                    }}
+                                                />
                                                 <div className="result-info">
                                                     <span className="result-name">
                                                         {user.profile?.displayName || user.username}

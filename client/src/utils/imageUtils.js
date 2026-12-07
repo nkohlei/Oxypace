@@ -1,5 +1,20 @@
 import { Capacitor } from '@capacitor/core';
 
+export const DEFAULT_USER_AVATAR = '/defaults/default-user-avatar.svg';
+export const DEFAULT_PORTAL_AVATAR = '/defaults/default-portal-avatar.svg';
+
+export const isDefaultUserAvatar = (url) => {
+    if (!url || typeof url !== 'string') return true;
+    const clean = url.trim().toLowerCase();
+    return !clean || clean === DEFAULT_USER_AVATAR || clean.endsWith('/defaults/default-user-avatar.svg');
+};
+
+export const isDefaultPortalAvatar = (url) => {
+    if (!url || typeof url !== 'string') return true;
+    const clean = url.trim().toLowerCase();
+    return !clean || clean === DEFAULT_PORTAL_AVATAR || clean.endsWith('/defaults/default-portal-avatar.svg');
+};
+
 const URL_MEMO_CACHE = new Map();
 const MAX_MEMO_ITEMS = 1500;
 
@@ -38,8 +53,13 @@ export const getImageUrl = (path, sizeType = 'original') => {
         return cleanPath;
     }
 
-    // Static system assets (local to the app/web bundle)
-    if (cleanPath.startsWith('/system/') || cleanPath.startsWith('system/')) {
+    // Static system & default assets (local to the app/web bundle)
+    if (
+        cleanPath.startsWith('/system/') ||
+        cleanPath.startsWith('system/') ||
+        cleanPath.startsWith('/defaults/') ||
+        cleanPath.startsWith('defaults/')
+    ) {
         const res = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`;
         if (URL_MEMO_CACHE.size < MAX_MEMO_ITEMS) URL_MEMO_CACHE.set(memoKey, res);
         return res;

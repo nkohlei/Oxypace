@@ -1,48 +1,65 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Edit } from 'lucide-react';
+import { X, Edit, Trash2 } from 'lucide-react';
+import { DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import './ProfileImageModal.css';
 
-const ProfileImageModal = ({ isOpen, onClose, imageSrc, isOwnProfile, onEdit, username }) => {
+const ProfileImageModal = ({ isOpen, onClose, imageSrc, isOwnProfile, onEdit, onRemove, canRemove = false, username }) => {
     const [imgError, setImgError] = useState(false);
+
+    useEffect(() => {
+        setImgError(false);
+    }, [imageSrc, isOpen]);
 
     if (!isOpen) return null;
 
-    const hasValidImage = imageSrc && !imgError;
+    const resolvedSrc = imageSrc && !imgError ? imageSrc : DEFAULT_USER_AVATAR;
 
     const modalContent = (
         <div className="profile-image-modal-overlay" onClick={onClose}>
             <div className="profile-image-modal-content" onClick={(e) => e.stopPropagation()}>
-                <button className="profile-image-modal-close" onClick={onClose}>
+                <button type="button" className="profile-image-modal-close" onClick={onClose} aria-label="Kapat">
                     <X size={24} strokeWidth={2} />
                 </button>
 
                 <div className="profile-image-container">
-                    {hasValidImage ? (
-                        <img
-                            src={imageSrc}
-                            alt="Profile"
-                            className="profile-image-full"
-                            onError={() => setImgError(true)}
-                        />
-                    ) : (
-                        <div className="profile-image-placeholder-large">
-                            {username?.[0]?.toUpperCase() || '?'}
-                        </div>
-                    )}
+                    <img
+                        src={resolvedSrc}
+                        alt={username || 'Profil Fotoğrafı'}
+                        className="profile-image-full"
+                        onError={() => {
+                            if (!imgError) setImgError(true);
+                        }}
+                    />
                 </div>
 
                 {isOwnProfile && (
-                    <button
-                        className="profile-image-edit-btn"
-                        onClick={() => {
-                            onEdit();
-                            onClose();
-                        }}
-                    >
-                        <Edit size={20} strokeWidth={2} />
-                        Profil Fotoğrafını Düzenle
-                    </button>
+                    <div className="profile-image-modal-actions">
+                        <button
+                            type="button"
+                            className="profile-image-edit-btn"
+                            onClick={() => {
+                                onEdit?.();
+                                onClose();
+                            }}
+                        >
+                            <Edit size={17} strokeWidth={2} />
+                            <span>Fotoğrafı Değiştir</span>
+                        </button>
+                        {canRemove && onRemove && (
+                            <button
+                                type="button"
+                                className="profile-image-remove-btn"
+                                onClick={() => {
+                                    onRemove();
+                                    onClose();
+                                }}
+                            >
+                                <Trash2 size={17} strokeWidth={2} />
+                                <span>Fotoğrafı Kaldır</span>
+                            </button>
+                        )}
+                    </div>
                 )}
             </div>
         </div>

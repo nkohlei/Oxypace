@@ -7,7 +7,7 @@ import { useUI } from '../context/UIContext';
 import { useGlobalStore } from '../store/useGlobalStore';
 import { useUploadStore } from '../store/useUploadStore';
 import CreatePortalModal from './CreatePortalModal';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import { preloadPortals } from '../utils/preloadUtils';
 import { MessageSquare, Compass, Plus, Save, ArrowUpDown } from 'lucide-react';
 import './PortalSidebar.css';
@@ -349,23 +349,29 @@ const PortalSidebar = () => {
 
                                 <div className="portal-icon-container">
                                     <div className="portal-icon">
-                                        {portal.avatar ? (
-                                            <img 
-                                                src={
-                                                    (/\.gif($|\?)/i.test(portal.avatar))
+                                        <img 
+                                            src={
+                                                portal.avatar
+                                                    ? ((/\.gif($|\?)/i.test(portal.avatar))
                                                         ? getImageUrl(portal.avatar, 'original')
-                                                        : getImageUrl(portal.lowResAvatar || portal.avatar, failedThumbnails[portal._id] === (portal.lowResAvatar || portal.avatar) ? 'original' : 'thumbnail')
-                                                } 
-                                                alt={portal.name} 
-                                                draggable="false" 
-                                                loading="eager"
-                                                decoding="async"
-                                                style={{ imageRendering: '-webkit-optimize-contrast' }}
-                                                onError={() => handlePortalImageError(portal._id, portal.lowResAvatar || portal.avatar)}
-                                            />
-                                        ) : (
-                                            <span>{portal.name.substring(0, 2).toUpperCase()}</span>
-                                        )}
+                                                        : getImageUrl(portal.lowResAvatar || portal.avatar, failedThumbnails[portal._id] === (portal.lowResAvatar || portal.avatar) ? 'original' : 'thumbnail'))
+                                                    : DEFAULT_PORTAL_AVATAR
+                                            } 
+                                            alt={portal.name} 
+                                            draggable="false" 
+                                            loading="eager"
+                                            decoding="async"
+                                            style={{ imageRendering: '-webkit-optimize-contrast' }}
+                                            onError={(e) => {
+                                                if (e.currentTarget.dataset.fallbackApplied) return;
+                                                if (portal.avatar && failedThumbnails[portal._id] !== (portal.lowResAvatar || portal.avatar)) {
+                                                    handlePortalImageError(portal._id, portal.lowResAvatar || portal.avatar);
+                                                } else {
+                                                    e.currentTarget.dataset.fallbackApplied = '1';
+                                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                }
+                                            }}
+                                        />
                                     </div>
 
                                     {/* Isolated Upload Progress Ring — only this portal icon re-renders on progress */}

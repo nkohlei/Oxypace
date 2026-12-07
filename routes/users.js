@@ -18,6 +18,7 @@ import { enrollInTanitimPortal } from '../utils/portalAutoEnroll.js';
 import { validateProfileFields } from '../utils/profanityFilter.js';
 import logActivity from '../utils/auditLogger.js';
 import { computeDmAccess } from '../utils/dmPrivacy.js';
+import { isValidProfileLocation } from '../utils/locations.js';
 
 const router = express.Router();
 
@@ -710,7 +711,11 @@ router.put('/me', protect, profileValidation, async (req, res) => {
             user.profile.bio = bio;
         }
         if (location !== undefined) {
-            user.profile.location = String(location || '').trim().slice(0, 60);
+            const cleanLoc = String(location || '').trim();
+            if (!isValidProfileLocation(cleanLoc)) {
+                return res.status(400).json({ message: 'Lütfen listeden geçerli bir konum seçin.' });
+            }
+            user.profile.location = cleanLoc;
         }
         if (website !== undefined) {
             const rawSite = String(website || '').trim().slice(0, 120);
@@ -778,6 +783,54 @@ router.put('/me', protect, profileValidation, async (req, res) => {
     } catch (error) {
         console.error('Update profile error:', error);
         res.status(500).json({ message: 'Server error' });
+    }
+});
+
+// @route   DELETE /api/users/me/avatar
+// @desc    Remove custom profile avatar and restore default avatar
+// @access  Private
+router.delete('/me/avatar', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+        if (!user) return res.status(404).json({ message: 'Kullanıcı bulunamadı.' });
+
+        user.profile.avatar = '/defaults/default-user-avatar.svg';
+        user.profile.lowResAvatar = '';
+        await user.save();
+        emitUserProfileUpdated(user);
+
+        res.json({
+            message: 'Profil fotoğrafı kaldırıldı.',
+            avatar: user.profile.avatar,
+            lowResAvatar: '',
+            profile: user.profile,
+        });
+    } catch (error) {
+        console.error('Remove avatar error:', error);
+        res.status(500).json({ message: 'Profil fotoğrafı kaldırılamadı.' });
+    }
+});
+
+// @route   DELETE /api/users/me/cover
+// @desc    Remove profile banner/cover image
+// @access  Private
+router.delete('/me/cover', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+        if (!user) return res.status(404).json({ message: 'Kullanıcı bulunamadı.' });
+
+        user.profile.coverImage = '';
+        await user.save();
+        emitUserProfileUpdated(user);
+
+        res.json({
+            message: 'Kapak fotoğrafı kaldırıldı.',
+            coverImage: '',
+            profile: user.profile,
+        });
+    } catch (error) {
+        console.error('Remove cover error:', error);
+        res.status(500).json({ message: 'Kapak fotoğrafı kaldırılamadı.' });
     }
 });
 
@@ -1038,7 +1091,7 @@ router.get('/:username', optionalProtect, async (req, res) => {
 
         const user = await User.findOne(query)
             .select(
-                'username profile.displayName profile.bio profile.avatar profile.lowResAvatar profile.coverImage followerCount followingCount createdAt settings verificationBadge customBadge joinedPortals following followers followRequests isDeleted'
+                'username profile.displayName profile.bio profile.location profile.website profile.avatar profile.lowResAvatar profile.coverImage followerCount followingCount createdAt settings verificationBadge customBadge joinedPortals following followers followRequests isDeleted isBot isAdmin'
             )
             .populate('joinedPortals', 'name avatar lowResAvatar badges customBadge isVerified privacy members allowedUsers owner admins');
 

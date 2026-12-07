@@ -129,7 +129,7 @@ const userSchema = new mongoose.Schema(
             },
             avatar: {
                 type: String,
-                default: '',
+                default: '/defaults/default-user-avatar.svg',
             },
             lowResAvatar: {
                 type: String,

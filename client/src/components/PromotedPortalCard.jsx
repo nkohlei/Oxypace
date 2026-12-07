@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import { Users, Globe, Lock, Check, Clock, Compass, ArrowRight, ShieldCheck, MessageSquare } from 'lucide-react';
 import PortalInfoModal from './PortalInfoModal';
 import PortalBadges from './PortalBadges';
@@ -115,19 +115,18 @@ const PromotedPortalCard = ({ portal }) => {
                 {/* Avatar & Header Info */}
                 <div className="promoted-portal-header">
                     <div className="promoted-avatar-wrapper">
-                        {avatarUrl ? (
-                            <img
-                                src={avatarUrl}
-                                alt={portal.name}
-                                className="promoted-avatar-img"
-                                loading="lazy"
-                                decoding="async"
-                            />
-                        ) : (
-                            <div className="promoted-avatar-fallback">
-                                {portal.name ? portal.name.charAt(0).toUpperCase() : 'O'}
-                            </div>
-                        )}
+                        <img
+                            src={avatarUrl || DEFAULT_PORTAL_AVATAR}
+                            alt={portal.name}
+                            className="promoted-avatar-img"
+                            loading="lazy"
+                            decoding="async"
+                            onError={(e) => {
+                                if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                }
+                            }}
+                        />
                         {portal.isVerified && (
                             <div className="promoted-verified-badge" title="Doğrulanmış Portal">
                                 <ShieldCheck size={14} />

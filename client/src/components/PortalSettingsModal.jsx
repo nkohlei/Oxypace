@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import { uploadFile } from '../utils/uploadUtils';
 import { normalizeImageFileForBrowser } from '../utils/heicHelper';
 import ImageCropper from './ImageCropper';
@@ -1106,23 +1106,16 @@ const PortalSettingsModal = ({
                                     className="image-preview-box avatar-box"
                                     onClick={() => isOwner && avatarRef.current.click()}
                                 >
-                                    {portal.avatar ? (
-                                        <img
-                                            src={getImageUrl(portal.avatar)}
-                                            alt=""
-                                            className="avatar-img"
-                                        />
-                                    ) : (
-                                        <div
-                                            style={{
-                                                color: '#72767d',
-                                                fontSize: '2rem',
-                                                fontWeight: 'bold',
-                                            }}
-                                        >
-                                            {portal.name[0]}
-                                        </div>
-                                    )}
+                                    <img
+                                        src={getImageUrl(portal.avatar) || DEFAULT_PORTAL_AVATAR}
+                                        alt=""
+                                        className="avatar-img"
+                                        onError={(e) => {
+                                            if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                            }
+                                        }}
+                                    />
                                     {isOwner && <div className="upload-overlay">Logo</div>}
                                 </div>
                             </div>

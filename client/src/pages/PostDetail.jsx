@@ -6,7 +6,7 @@ import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import SubHeader from '../components/SubHeader';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import UserBadges from '../components/UserBadges';
 import Footer from '../components/Footer';
 import ShareModal from '../components/ShareModal';
@@ -472,16 +472,16 @@ const PostDetail = () => {
                     <article className="pd-modern-card">
                         <header className="pd-card-header">
                             <Link to={`/profile/${post.author?.username}`} className="pd-author-area">
-                                {post.author?.profile?.avatar ? (
-                                    <img src={getImageUrl(post.author.profile.avatar)} alt="" className="pd-avatar" />
-                                ) : (
-                                    <div className="pd-avatar-placeholder">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                                            <circle cx="12" cy="7" r="4" />
-                                        </svg>
-                                    </div>
-                                )}
+                                <img
+                                    src={getImageUrl(post.author?.profile?.avatar) || DEFAULT_USER_AVATAR}
+                                    alt=""
+                                    className="pd-avatar"
+                                    onError={(e) => {
+                                        if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
+                                            e.currentTarget.src = DEFAULT_USER_AVATAR;
+                                        }
+                                    }}
+                                />
                                 <div className="pd-author-meta">
                                     <span className="pd-display-name">
                                         {post.author?.profile?.displayName || post.author?.username}
@@ -605,19 +605,6 @@ const PostDetail = () => {
                                 </div>
                             )}
 
-                            {/* Link Preview (Isolated from media) */}
-                            {(() => {
-                                if (post.mediaType === 'youtube' || post.mediaType === 'videoUrl') return null;
-                                const firstUrl = extractFirstUrl(post.content);
-                                if (firstUrl) {
-                                    const isYt = Boolean(extractYouTubeInfo(firstUrl));
-                                    const hasYtEmbed = post.attachments?.some((a) => a.kind === 'youtube');
-                                    if (isYt && hasYtEmbed) return null;
-                                    return <LinkPreview url={firstUrl} postId={post._id} />;
-                                }
-                                return null;
-                            })()}
-
                             {(() => {
                                 const useRichAttachments = Array.isArray(post.attachments) && post.attachments.length > 0 && (
                                     post.mediaType === 'mixed' ||
@@ -736,6 +723,25 @@ const PostDetail = () => {
                                     )}
                                 </div>
                             )}
+
+                            {/* Link Preview — always below post content & compact when text/media/files exist */}
+                            {(() => {
+                                if (post.mediaType === 'youtube' || post.mediaType === 'videoUrl') return null;
+                                const firstUrl = extractFirstUrl(post.content);
+                                if (!firstUrl) return null;
+                                const isYt = Boolean(extractYouTubeInfo(firstUrl));
+                                const hasYtEmbed = post.attachments?.some((a) => a.kind === 'youtube');
+                                if (isYt && hasYtEmbed) return null;
+                                const remainingText = (post.content || '').replace(firstUrl, '').trim();
+                                const hasMediaOrFiles = Boolean(
+                                    post.media ||
+                                    post.pdfUrl ||
+                                    post.quotedPost ||
+                                    (Array.isArray(post.attachments) && post.attachments.length > 0)
+                                );
+                                const isCompact = Boolean(remainingText.length > 0 || hasMediaOrFiles);
+                                return <LinkPreview url={firstUrl} postId={post._id} compact={isCompact} />;
+                            })()}
                         </div>
 
                         <footer className="pd-card-footer">

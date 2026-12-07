@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { X, ArrowUpRight, LogOut, UserPlus, ShieldCheck, Settings, MessageSquare } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import Badge from './Badge';
 import PortalBadges from './PortalBadges';
 import './PortalInfoModal.css';
@@ -228,7 +228,7 @@ const PortalInfoModal = ({ portal, onClose, isMobile, onLeave, onJoinStatusChang
         ? (/\.gif($|\?)/i.test(portalData.avatar)
             ? getImageUrl(portalData.avatar, 'original')
             : getImageUrl(portalData.lowResAvatar || portalData.avatar, 'medium'))
-        : null;
+        : DEFAULT_PORTAL_AVATAR;
 
     const content = (
         <div className="portal-info-container">
@@ -245,23 +245,24 @@ const PortalInfoModal = ({ portal, onClose, isMobile, onLeave, onJoinStatusChang
                     />
                 )}
                 <div className="portal-info-avatar-wrapper">
-                    {avatarSrc ? (
-                        <img
-                            src={avatarSrc}
-                            alt={portalData.name}
-                            className="portal-info-avatar-img"
-                            loading="eager"
-                            decoding="async"
-                            onError={(e) => {
-                                const orig = getImageUrl(portalData.avatar, 'original');
-                                if (orig && e.target.src !== orig) e.target.src = orig;
-                            }}
-                        />
-                    ) : (
-                        <div className="portal-info-avatar-img" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#232632', color: '#fff', fontWeight: 700, fontSize: '22px' }}>
-                            {(portalData.name || 'P').substring(0, 2).toUpperCase()}
-                        </div>
-                    )}
+                    <img
+                        src={avatarSrc || DEFAULT_PORTAL_AVATAR}
+                        alt={portalData.name}
+                        className="portal-info-avatar-img"
+                        loading="eager"
+                        decoding="async"
+                        onError={(e) => {
+                            if (e.currentTarget.dataset.fallbackApplied) return;
+                            const orig = portalData.avatar ? getImageUrl(portalData.avatar, 'original') : null;
+                            if (orig && e.currentTarget.src !== orig && !e.currentTarget.dataset.origTried) {
+                                e.currentTarget.dataset.origTried = '1';
+                                e.currentTarget.src = orig;
+                            } else {
+                                e.currentTarget.dataset.fallbackApplied = '1';
+                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                            }
+                        }}
+                    />
                 </div>
                 <div className="portal-info-top-actions">
                     {isAdmin && (

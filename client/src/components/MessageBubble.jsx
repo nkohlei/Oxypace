@@ -2,7 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import { linkifyText, extractFirstUrl } from '../utils/linkify';
 import { extractYouTubeInfo, formatDuration, formatFileSize } from '../utils/mediaAttachments';
 import LinkPreview from './LinkPreview';
@@ -792,19 +792,18 @@ const MessageBubble = ({
                                 <div className="internal-card-content">
                                     <div className="internal-card-head-row">
                                         <div className="internal-avatar-wrapper">
-                                            {displayPortal.avatar ? (
-                                                <img
-                                                    src={getImageUrl(displayPortal.avatar)}
-                                                    alt={displayPortal.name}
-                                                    className="internal-avatar-img"
-                                                    loading="lazy"
-                                                    decoding="async"
-                                                />
-                                            ) : (
-                                                <div className="internal-avatar-placeholder">
-                                                    {(displayPortal.name || 'P').substring(0, 2).toUpperCase()}
-                                                </div>
-                                            )}
+                                            <img
+                                                src={getImageUrl(displayPortal.avatar) || DEFAULT_PORTAL_AVATAR}
+                                                alt={displayPortal.name}
+                                                className="internal-avatar-img"
+                                                loading="lazy"
+                                                decoding="async"
+                                                onError={(e) => {
+                                                    if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                        e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                    }
+                                                }}
+                                            />
                                         </div>
                                         <div className="internal-card-header">
                                             <h4 className="internal-card-title">

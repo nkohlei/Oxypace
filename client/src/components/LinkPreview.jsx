@@ -4,6 +4,7 @@ import { MessageCircle, Repeat, Heart } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import PortalBadges from './PortalBadges';
+import { DEFAULT_PORTAL_AVATAR, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import './LinkPreview.css';
 
 const TweetVideo = ({ src, poster }) => {
@@ -53,7 +54,7 @@ const TweetVideo = ({ src, poster }) => {
 const LINK_PREVIEW_CACHE = new Map();
 const MAX_LINK_PREVIEW_CACHE = 300;
 
-const LinkPreview = ({ url, postId }) => {
+const LinkPreview = ({ url, postId, compact = false }) => {
     const normalizedUrl = url ? (url.startsWith('http') ? url : `https://${url}`) : '';
     const cachedEntry = normalizedUrl ? LINK_PREVIEW_CACHE.get(normalizedUrl) : undefined;
 
@@ -122,12 +123,12 @@ const LinkPreview = ({ url, postId }) => {
 
     if (loading) {
         return (
-            <div className="link-preview-container loading">
+            <div className={`link-preview-container loading${compact ? ' link-preview-container--compact' : ''}`}>
                 <div className="link-preview-skeleton-image"></div>
                 <div className="link-preview-skeleton-text">
                     <div className="skeleton-line short"></div>
                     <div className="skeleton-line"></div>
-                    <div className="skeleton-line"></div>
+                    {!compact && <div className="skeleton-line"></div>}
                 </div>
             </div>
         );
@@ -142,7 +143,7 @@ const LinkPreview = ({ url, postId }) => {
                 href={data.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tweet-card"
+                className={`tweet-card${compact ? ' tweet-card--compact' : ''}`}
                 onClick={async (e) => {
                     e.stopPropagation();
                     if (Capacitor.isNativePlatform()) {
@@ -241,10 +242,11 @@ const LinkPreview = ({ url, postId }) => {
     // Internal Oxypace card (Portal, Profile, Post)
     if (data.type === 'internal') {
         const isPortal = data.subType === 'portal';
+        const fallbackInternalAvatar = isPortal ? DEFAULT_PORTAL_AVATAR : DEFAULT_USER_AVATAR;
         return (
             <a
                 href={data.url}
-                className={`internal-preview-card${isPortal ? ' msg-portal-card' : ''}`}
+                className={`internal-preview-card${isPortal ? ' msg-portal-card' : ''}${compact ? ' internal-preview-card--compact' : ''}`}
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Banner/Cover Image */}
@@ -274,21 +276,20 @@ const LinkPreview = ({ url, postId }) => {
                 {/* Content Section */}
                 <div className="internal-card-content">
                     <div className="internal-card-head-row">
-                        {(data.avatar || isPortal) && (
+                        {(data.avatar || isPortal || data.subType === 'profile' || data.subType === 'user') && (
                             <div className="internal-avatar-wrapper">
-                                {data.avatar ? (
-                                    <img
-                                        src={data.avatar}
-                                        alt={data.title || 'Avatar'}
-                                        className="internal-avatar-img"
-                                        loading="lazy"
-                                        decoding="async"
-                                    />
-                                ) : (
-                                    <div className="internal-avatar-placeholder">
-                                        {(data.title || 'P').substring(0, 2).toUpperCase()}
-                                    </div>
-                                )}
+                                <img
+                                    src={data.avatar || fallbackInternalAvatar}
+                                    alt={data.title || 'Avatar'}
+                                    className="internal-avatar-img"
+                                    loading="lazy"
+                                    decoding="async"
+                                    onError={(e) => {
+                                        if (!e.currentTarget.src.endsWith(fallbackInternalAvatar)) {
+                                            e.currentTarget.src = fallbackInternalAvatar;
+                                        }
+                                    }}
+                                />
                             </div>
                         )}
                         <div className="internal-card-header">
@@ -314,7 +315,7 @@ const LinkPreview = ({ url, postId }) => {
             href={data.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="link-preview-container"
+            className={`link-preview-container${compact ? ' link-preview-container--compact' : ''}`}
             onClick={async (e) => {
                 e.stopPropagation();
                 if (Capacitor.isNativePlatform()) {

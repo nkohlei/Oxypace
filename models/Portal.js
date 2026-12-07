@@ -64,7 +64,7 @@ const portalSchema = new mongoose.Schema(
         ],
         avatar: {
             type: String, // URL to uploaded image
-            default: '',
+            default: '/defaults/default-portal-avatar.svg',
         },
         lowResAvatar: {
             type: String,

@@ -589,3 +589,172 @@
     }
 }
 
+/* ==========================================
+   COMPACT LINK PREVIEW (When post has text, media, or files alongside a link)
+   ========================================== */
+.link-preview-container.link-preview-container--compact {
+    margin-top: 10px;
+    max-width: 440px;
+    border-radius: 12px;
+}
+
+.link-preview-container.link-preview-container--compact .link-preview-content {
+    display: flex;
+    flex-direction: row !important;
+    min-height: 70px;
+    max-height: 84px;
+    align-items: stretch;
+}
+
+.link-preview-container.link-preview-container--compact .link-preview-image-container,
+.link-preview-container.loading.link-preview-container--compact .link-preview-skeleton-image {
+    width: 92px !important;
+    min-width: 92px !important;
+    max-width: 92px !important;
+    height: auto !important;
+    aspect-ratio: auto !important;
+    flex-shrink: 0;
+}
+
+.link-preview-container.link-preview-container--compact .link-preview-text,
+.link-preview-container.loading.link-preview-container--compact .link-preview-skeleton-text {
+    padding: 8px 11px;
+    gap: 2px;
+    min-width: 0;
+}
+
+.link-preview-container.link-preview-container--compact .link-preview-site {
+    font-size: 10px;
+    margin-bottom: 1px;
+}
+
+.link-preview-container.link-preview-container--compact .link-preview-title {
+    font-size: 13px;
+    line-height: 1.25;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+}
+
+.link-preview-container.link-preview-container--compact .link-preview-description {
+    font-size: 11.5px;
+    line-height: 1.3;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    margin-top: 1px;
+}
+
+.link-preview-container.loading.link-preview-container--compact {
+    display: flex;
+    flex-direction: row;
+    min-height: 70px;
+    max-height: 82px;
+}
+
+/* Compact Tweet Card */
+.tweet-card.tweet-card--compact {
+    margin-top: 10px;
+    max-width: 360px;
+    padding: 9px 11px;
+    border-radius: 10px;
+}
+
+.tweet-card.tweet-card--compact .tweet-card-avatar {
+    width: 24px;
+    height: 24px;
+}
+
+.tweet-card.tweet-card--compact .tweet-card-name {
+    font-size: 12px;
+}
+
+.tweet-card.tweet-card--compact .tweet-card-handle {
+    font-size: 11px;
+}
+
+.tweet-card.tweet-card--compact .tweet-card-text {
+    font-size: 12px;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    margin-bottom: 6px;
+}
+
+.tweet-card.tweet-card--compact .tweet-card-media:not(.tweet-card-media-grid) .tweet-card-media-img,
+.tweet-card.tweet-card--compact .tweet-card-media-img,
+.tweet-card.tweet-card--compact .tweet-card-video {
+    max-height: 145px;
+}
+
+.tweet-card.tweet-card--compact .tweet-card-stats {
+    padding-top: 6px;
+    gap: 12px;
+}
+
+/* Compact Internal Oxypace Card */
+.internal-preview-card.internal-preview-card--compact {
+    margin-top: 10px;
+    max-width: 340px;
+    border-radius: 12px;
+}
+
+.internal-preview-card.internal-preview-card--compact .internal-card-banner {
+    height: 68px;
+}
+
+.internal-preview-card.internal-preview-card--compact .internal-card-head-row {
+    margin-top: -30px;
+    gap: 9px;
+}
+
+.internal-preview-card.internal-preview-card--compact .internal-avatar-wrapper {
+    width: 46px;
+    height: 46px;
+    border-radius: 11px;
+    padding: 3px;
+}
+
+.internal-preview-card.internal-preview-card--compact .internal-avatar-img {
+    border-radius: 8px;
+}
+
+.internal-preview-card.internal-preview-card--compact .internal-card-content {
+    padding: 7px 11px 10px;
+    gap: 5px;
+}
+
+.internal-preview-card.internal-preview-card--compact .internal-card-title {
+    font-size: 15px;
+}
+
+.internal-preview-card.internal-preview-card--compact .internal-card-description {
+    font-size: 11.5px;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+}
+
+@media (max-width: 500px) {
+    .link-preview-container.link-preview-container--compact .link-preview-content {
+        min-height: 66px;
+        max-height: 78px;
+    }
+
+    .link-preview-container.link-preview-container--compact .link-preview-image-container,
+    .link-preview-container.loading.link-preview-container--compact .link-preview-skeleton-image {
+        width: 78px !important;
+        min-width: 78px !important;
+        max-width: 78px !important;
+    }
+
+    .link-preview-container.link-preview-container--compact .link-preview-text {
+        padding: 7px 10px;
+    }
+
+    .link-preview-container.link-preview-container--compact .link-preview-title {
+        font-size: 12.5px;
+    }
+
+    .link-preview-container.link-preview-container--compact .link-preview-description {
+        font-size: 11px;
+    }
+}
+
+

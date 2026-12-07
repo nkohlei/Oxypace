@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="oxyPortalBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2c303a" />
+      <stop offset="100%" stop-color="#1f222a" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" fill="url(#oxyPortalBg)" />
+  <!-- Left community member -->
+  <circle cx="34" cy="54" r="12" fill="#778092" />
+  <path d="M14 98c0-11.046 8.954-20 20-20 4.5 0 8.65 1.49 11.98 4.01-5.65 4.28-9.36 10.97-9.82 18.55L36 104H14v-6z" fill="#778092" />
+  <!-- Right community member -->
+  <circle cx="94" cy="54" r="12" fill="#778092" />
+  <path d="M114 98c0-11.046-8.954-20-20-20-4.5 0-8.65 1.49-11.98 4.01 5.65 4.28 9.36 10.97 9.82 18.55L92 104h22v-6z" fill="#778092" />
+  <!-- Center primary community member -->
+  <circle cx="64" cy="46" r="15.5" fill="#9ba4b5" />
+  <path d="M36 105c0-15.464 12.536-28 28-28s28 12.536 28 28v5H36v-5z" fill="#9ba4b5" />
+</svg>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, Fragment, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_USER_AVATAR, DEFAULT_PORTAL_AVATAR, isDefaultUserAvatar } from '../utils/imageUtils';
+import { filterProfileLocations } from '../utils/locations';
 import { preloadImage } from '../utils/preloadUtils';
 import { getCached, setCached } from '../utils/memoryCache';
 import { uploadFile } from '../utils/uploadUtils';
@@ -45,7 +46,7 @@ import UserAvatar from '../components/UserAvatar';
 import PortalInfoModal from '../components/PortalInfoModal';
 import FadeTruncateText from '../components/FadeTruncateText';
 import { useSocket } from '../context/SocketContext';
-import { User, FileText, Globe, Users, Lock, X, Check, Shield, AlertCircle, CheckCircle2, AtSign, Info, ChevronDown, Search, Download, Image, Camera, Mic, FolderOpen, ClipboardPaste, UserCheck, MoreHorizontal, MapPin, Link2, Calendar, Copy, Flag, UserMinus, Settings as SettingsIcon, ExternalLink } from 'lucide-react';
+import { User, FileText, Globe, Users, Lock, X, Check, Shield, AlertCircle, CheckCircle2, AtSign, Info, ChevronDown, Search, Download, Image, Camera, Mic, FolderOpen, ClipboardPaste, UserCheck, MoreHorizontal, MapPin, Link2, Calendar, Copy, Flag, UserMinus, Settings as SettingsIcon, ExternalLink, Trash2 } from 'lucide-react';
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
 import { validateProfileFields } from '../utils/profanityFilter';
 import './Profile.css';
@@ -229,8 +230,57 @@ const Profile = () => {
 
     const [showUsernameGuide, setShowUsernameGuide] = useState(false);
     const [visibilityDropdownOpen, setVisibilityDropdownOpen] = useState(false);
+    const [locationSearch, setLocationSearch] = useState('');
+    const [locationDropdownOpen, setLocationDropdownOpen] = useState(false);
+    const locationPickerRef = useRef(null);
     const [initialFormData, setInitialFormData] = useState(null);
     const [showConfirmClose, setShowConfirmClose] = useState(false);
+
+    const filteredLocationOptions = useMemo(
+        () => filterProfileLocations(locationSearch),
+        [locationSearch]
+    );
+
+    useEffect(() => {
+        if (!locationDropdownOpen) return undefined;
+        const handleOutside = (e) => {
+            if (locationPickerRef.current && !locationPickerRef.current.contains(e.target)) {
+                setLocationDropdownOpen(false);
+                setLocationSearch(formData.location || '');
+            }
+        };
+        document.addEventListener('mousedown', handleOutside);
+        document.addEventListener('touchstart', handleOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleOutside);
+            document.removeEventListener('touchstart', handleOutside);
+        };
+    }, [locationDropdownOpen, formData.location]);
+
+    // Preload member/friend/portal thumbnails eagerly so switching tabs shows avatars immediately
+    useEffect(() => {
+        if (!profileUser) return;
+        const portalsToPreload = [
+            ...(profileUser.portals || []),
+            ...(profileUser.mutualPortals || []),
+        ];
+        portalsToPreload.forEach((p) => {
+            const src = p?.lowResAvatar || p?.avatar;
+            if (src && !src.startsWith('/defaults/')) {
+                preloadImage(src, 'thumbnail');
+            }
+        });
+        const friendsToPreload = [
+            ...(profileUser.friends || []),
+            ...(profileUser.mutualFriends || []),
+        ];
+        friendsToPreload.forEach((f) => {
+            const src = f?.profile?.lowResAvatar || f?.profile?.avatar;
+            if (src && !src.startsWith('/defaults/')) {
+                preloadImage(src, 'thumbnail');
+            }
+        });
+    }, [profileUser?._id, profileUser?.portals, profileUser?.friends, profileUser?.mutualFriends, profileUser?.mutualPortals]);
 
     // Friend & Portal Action Modals
     const [confirmRemoveFriend, setConfirmRemoveFriend] = useState(null);
@@ -1153,6 +1203,71 @@ const Profile = () => {
         setSelectedFile(null);
     };
 
+    const handleRemoveAvatar = async () => {
+        if (!isOwnProfile || loading) return;
+        try {
+            setLoading(true);
+            setError('');
+            const response = await axios.delete('/api/users/me/avatar');
+            const nextAvatar = response.data?.avatar || DEFAULT_USER_AVATAR;
+            const updatedUser = {
+                ...currentUser,
+                profile: {
+                    ...(currentUser?.profile || {}),
+                    avatar: nextAvatar,
+                    lowResAvatar: '',
+                },
+            };
+            setProfileUser((prev) => prev ? {
+                ...prev,
+                profile: {
+                    ...(prev.profile || {}),
+                    avatar: nextAvatar,
+                    lowResAvatar: '',
+                },
+            } : prev);
+            updateUser(updatedUser);
+            setSuccess('Profil fotoğrafı kaldırıldı.');
+            setShowBannerMenu(false);
+        } catch (err) {
+            console.error('Remove avatar error:', err);
+            setError(err.response?.data?.message || 'Profil fotoğrafı kaldırılamadı');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleRemoveCover = async () => {
+        if (!isOwnProfile || loading) return;
+        try {
+            setLoading(true);
+            setError('');
+            await axios.delete('/api/users/me/cover');
+            const updatedUser = {
+                ...currentUser,
+                profile: {
+                    ...(currentUser?.profile || {}),
+                    coverImage: '',
+                },
+            };
+            setProfileUser((prev) => prev ? {
+                ...prev,
+                profile: {
+                    ...(prev.profile || {}),
+                    coverImage: '',
+                },
+            } : prev);
+            updateUser(updatedUser);
+            setSuccess('Kapak fotoğrafı kaldırıldı.');
+            setShowBannerMenu(false);
+        } catch (err) {
+            console.error('Remove cover error:', err);
+            setError(err.response?.data?.message || 'Kapak fotoğrafı kaldırılamadı');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
@@ -1288,6 +1403,8 @@ const Profile = () => {
         };
         setFormData(initData);
         setInitialFormData(initData);
+        setLocationSearch(initData.location || '');
+        setLocationDropdownOpen(false);
         setError('');
         setSuccess('');
         setShowUsernameGuide(false);
@@ -1531,6 +1648,28 @@ const Profile = () => {
                                                     <User size={15} />
                                                     <span>Profili düzenle</span>
                                                 </button>
+                                                {!isDefaultUserAvatar(profileUser?.profile?.avatar) && (
+                                                    <button
+                                                        type="button"
+                                                        className="profile-banner-dropdown-item danger"
+                                                        onClick={handleRemoveAvatar}
+                                                        disabled={loading}
+                                                    >
+                                                        <Trash2 size={15} />
+                                                        <span>Profil fotoğrafını kaldır</span>
+                                                    </button>
+                                                )}
+                                                {profileUser?.profile?.coverImage && (
+                                                    <button
+                                                        type="button"
+                                                        className="profile-banner-dropdown-item danger"
+                                                        onClick={handleRemoveCover}
+                                                        disabled={loading}
+                                                    >
+                                                        <Trash2 size={15} />
+                                                        <span>Kapak fotoğrafını kaldır</span>
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
                                                     className="profile-banner-dropdown-item"
@@ -2078,20 +2217,19 @@ const Profile = () => {
                                                                             onClick={() => navigate(`/portal/${post.portal._id || post.portal}`)}
                                                                         >
                                                                             <div className="badge-portal-avatar">
-                                                                                {post.portal.avatar ? (
-                                                                                    <img
-                                                                                        src={getImageUrl(post.portal.avatar)}
-                                                                                        alt=""
-                                                                                        loading="lazy"
-                                                                                        decoding="async"
-                                                                                        width="24"
-                                                                                        height="24"
-                                                                                    />
-                                                                                ) : (
-                                                                                    <div className="badge-avatar-placeholder">
-                                                                                        {(post.portal.name || 'P')?.[0]}
-                                                                                    </div>
-                                                                                )}
+                                                                                <img
+                                                                                    src={getImageUrl(post.portal.lowResAvatar || post.portal.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                    alt=""
+                                                                                    loading="lazy"
+                                                                                    decoding="async"
+                                                                                    width="24"
+                                                                                    height="24"
+                                                                                    onError={(e) => {
+                                                                                        if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                                                            e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                                                        }
+                                                                                    }}
+                                                                                />
                                                                             </div>
                                                                             <span className="badge-portal-name">{post.portal.name || 'Portal'}</span>
                                                                             <PortalBadges portal={post.portal} size={14} />
@@ -2191,19 +2329,6 @@ const Profile = () => {
                                                                                 </p>
                                                                             </div>
                                                                         )}
-
-                                                                        {/* URL Box View (Link Preview) */}
-                                                                        {(() => {
-                                                                            if (post.mediaType === 'youtube' || post.mediaType === 'videoUrl') return null;
-                                                                            const firstUrl = extractFirstUrl(post.content);
-                                                                            if (firstUrl) {
-                                                                                const isYt = Boolean(extractYouTubeInfo(firstUrl));
-                                                                                const hasYtEmbed = post.attachments?.some((a) => a.kind === 'youtube');
-                                                                                if (isYt && hasYtEmbed) return null;
-                                                                                return <div style={{ marginTop: '8px' }}><LinkPreview url={firstUrl} postId={post._id} /></div>;
-                                                                            }
-                                                                            return null;
-                                                                        })()}
 
                                                                         {/* Structured Rich / Mixed Attachments */}
                                                                         {Array.isArray(post.attachments) && post.attachments.length > 0 && (
@@ -2321,6 +2446,28 @@ const Profile = () => {
                                                                             </div>
                                                                         )}
 
+                                                                        {/* URL Box View (Link Preview) — always below post content & compact when other content exists */}
+                                                                        {(() => {
+                                                                            if (post.mediaType === 'youtube' || post.mediaType === 'videoUrl') return null;
+                                                                            const firstUrl = extractFirstUrl(post.content);
+                                                                            if (!firstUrl) return null;
+                                                                            const isYt = Boolean(extractYouTubeInfo(firstUrl));
+                                                                            const hasYtEmbed = post.attachments?.some((a) => a.kind === 'youtube');
+                                                                            if (isYt && hasYtEmbed) return null;
+                                                                            const remainingText = (post.content || '').replace(firstUrl, '').trim();
+                                                                            const hasMediaOrFiles = Boolean(
+                                                                                post.media ||
+                                                                                post.pdfUrl ||
+                                                                                (Array.isArray(post.attachments) && post.attachments.length > 0)
+                                                                            );
+                                                                            const isCompact = Boolean(remainingText.length > 0 || hasMediaOrFiles);
+                                                                            return (
+                                                                                <div style={{ marginTop: '8px' }}>
+                                                                                    <LinkPreview url={firstUrl} postId={post._id} compact={isCompact} />
+                                                                                </div>
+                                                                            );
+                                                                        })()}
+
                                                                         {/* Post Stats */}
                                                                         <div className="profile-post-stats">
                                                                             {post.likeCount > 0 && (
@@ -2424,20 +2571,19 @@ const Profile = () => {
                                                                     >
                                                                         <div className="portal-item-left">
                                                                             <div className="p-avatar">
-                                                                                {p.avatar ? (
-                                                                                    <img
-                                                                                        src={getImageUrl(p.avatar)}
-                                                                                        alt=""
-                                                                                        loading="lazy"
-                                                                                        decoding="async"
-                                                                                        width="40"
-                                                                                        height="40"
-                                                                                    />
-                                                                                ) : (
-                                                                                    <div className="p-avatar-placeholder">
-                                                                                        {p.name?.[0]}
-                                                                                    </div>
-                                                                                )}
+                                                                                <img
+                                                                                    src={getImageUrl(p.lowResAvatar || p.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                    alt=""
+                                                                                    loading="eager"
+                                                                                    decoding="async"
+                                                                                    width="38"
+                                                                                    height="38"
+                                                                                    onError={(e) => {
+                                                                                        if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                                                            e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                                                        }
+                                                                                    }}
+                                                                                />
                                                                             </div>
                                                                             <div className="portal-item-info">
                                                                                 <FadeTruncateText className="p-name">
@@ -2449,10 +2595,13 @@ const Profile = () => {
                                                                         {(isFounder || isJoinedMember) && (
                                                                             <div className="portal-item-actions">
                                                                                 {isFounder ? (
-                                                                                    <span className="portal-founder-crest" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
-                                                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                                                                            <path d="M12 2.5L20.5 12L12 21.5L3.5 12L12 2.5Z" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
-                                                                                            <path d="M12 7.5L16 12L12 16.5L8 12L12 7.5Z" fill="currentColor" />
+                                                                                    <span className="portal-founder-crown" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
+                                                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                                                            <path d="M3.2 17.6L4.6 8.6L9.1 12.2L12 5.4L14.9 12.2L19.4 8.6L20.8 17.6H3.2Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                                                                                            <path d="M4.2 20H19.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+                                                                                            <circle cx="12" cy="4.2" r="1.2" fill="currentColor" />
+                                                                                            <circle cx="4.4" cy="7.4" r="1" fill="currentColor" />
+                                                                                            <circle cx="19.6" cy="7.4" r="1" fill="currentColor" />
                                                                                         </svg>
                                                                                     </span>
                                                                                 ) : (
@@ -2493,14 +2642,21 @@ const Profile = () => {
                                                                 >
                                                                     <div className="friend-item-left">
                                                                         <img
+                                                                            className="friend-avatar-img"
                                                                             src={getImageUrl(
-                                                                                friend.profile?.avatar
-                                                                            )}
+                                                                                friend.profile?.lowResAvatar || friend.profile?.avatar,
+                                                                                'thumbnail'
+                                                                            ) || DEFAULT_USER_AVATAR}
                                                                             alt=""
-                                                                            loading="lazy"
+                                                                            loading="eager"
                                                                             decoding="async"
-                                                                            width="48"
-                                                                            height="48"
+                                                                            width="38"
+                                                                            height="38"
+                                                                            onError={(e) => {
+                                                                                if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
+                                                                                    e.currentTarget.src = DEFAULT_USER_AVATAR;
+                                                                                }
+                                                                            }}
                                                                         />
                                                                         <div className="friend-card-info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
                                                                             <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '3px', minWidth: 0 }}>
@@ -2565,14 +2721,21 @@ const Profile = () => {
                                                             >
                                                                 <div className="friend-item-left">
                                                                     <img
+                                                                        className="friend-avatar-img"
                                                                         src={getImageUrl(
-                                                                            friend.profile?.avatar
-                                                                        )}
+                                                                            friend.profile?.lowResAvatar || friend.profile?.avatar,
+                                                                            'thumbnail'
+                                                                        ) || DEFAULT_USER_AVATAR}
                                                                         alt=""
-                                                                        loading="lazy"
+                                                                        loading="eager"
                                                                         decoding="async"
-                                                                        width="48"
-                                                                        height="48"
+                                                                        width="38"
+                                                                        height="38"
+                                                                        onError={(e) => {
+                                                                            if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
+                                                                                e.currentTarget.src = DEFAULT_USER_AVATAR;
+                                                                            }
+                                                                        }}
                                                                     />
                                                                     <div className="friend-card-info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
                                                                         <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '3px', minWidth: 0 }}>
@@ -2613,20 +2776,19 @@ const Profile = () => {
                                                                     className="portal-item-card pending compact"
                                                                 >
                                                                     <div className="p-avatar small">
-                                                                        {p.avatar ? (
-                                                                            <img
-                                                                                src={getImageUrl(p.avatar)}
-                                                                                alt=""
-                                                                                loading="lazy"
-                                                                                decoding="async"
-                                                                                width="32"
-                                                                                height="32"
-                                                                            />
-                                                                        ) : (
-                                                                            <div className="p-avatar-placeholder">
-                                                                                {p.name?.[0]}
-                                                                            </div>
-                                                                        )}
+                                                                        <img
+                                                                            src={getImageUrl(p.lowResAvatar || p.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                            alt=""
+                                                                            loading="eager"
+                                                                            decoding="async"
+                                                                            width="32"
+                                                                            height="32"
+                                                                            onError={(e) => {
+                                                                                if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                                                }
+                                                                            }}
+                                                                        />
                                                                     </div>
                                                                     <div className="portal-item-info">
                                                                         <FadeTruncateText className="p-name">{p.name}</FadeTruncateText>
@@ -2658,8 +2820,18 @@ const Profile = () => {
                                                                     className="friend-item-card pending compact"
                                                                 >
                                                                     <img
-                                                                        src={getImageUrl(u.profile?.avatar)}
+                                                                        className="friend-avatar-img"
+                                                                        src={getImageUrl(u.profile?.lowResAvatar || u.profile?.avatar, 'thumbnail') || DEFAULT_USER_AVATAR}
                                                                         alt=""
+                                                                        loading="eager"
+                                                                        decoding="async"
+                                                                        width="36"
+                                                                        height="36"
+                                                                        onError={(e) => {
+                                                                            if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
+                                                                                e.currentTarget.src = DEFAULT_USER_AVATAR;
+                                                                            }
+                                                                        }}
                                                                     />
                                                                     <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '2.5px', minWidth: 0, flex: 1 }}>
                                                                         <FadeTruncateText className="f-name">
@@ -2699,16 +2871,19 @@ const Profile = () => {
                                                                 >
                                                                     <div className="portal-item-left">
                                                                         <div className="p-avatar">
-                                                                            {p.avatar ? (
-                                                                                <img
-                                                                                    src={getImageUrl(p.avatar)}
-                                                                                    alt=""
-                                                                                />
-                                                                            ) : (
-                                                                                <div className="p-avatar-placeholder">
-                                                                                    {p.name?.[0]}
-                                                                                </div>
-                                                                            )}
+                                                                            <img
+                                                                                src={getImageUrl(p.lowResAvatar || p.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                alt=""
+                                                                                loading="eager"
+                                                                                decoding="async"
+                                                                                width="38"
+                                                                                height="38"
+                                                                                onError={(e) => {
+                                                                                    if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                                                        e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                                                    }
+                                                                                }}
+                                                                            />
                                                                         </div>
                                                                         <div className="portal-item-info">
                                                                             <FadeTruncateText className="p-name">{p.name}</FadeTruncateText>
@@ -2718,10 +2893,13 @@ const Profile = () => {
                                                                     {(isFounder || isJoinedMember) && (
                                                                         <div className="portal-item-actions">
                                                                             {isFounder ? (
-                                                                                <span className="portal-founder-crest" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
-                                                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                                                                        <path d="M12 2.5L20.5 12L12 21.5L3.5 12L12 2.5Z" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
-                                                                                        <path d="M12 7.5L16 12L12 16.5L8 12L12 7.5Z" fill="currentColor" />
+                                                                                <span className="portal-founder-crown" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
+                                                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                                                        <path d="M3.2 17.6L4.6 8.6L9.1 12.2L12 5.4L14.9 12.2L19.4 8.6L20.8 17.6H3.2Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                                                                                        <path d="M4.2 20H19.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+                                                                                        <circle cx="12" cy="4.2" r="1.2" fill="currentColor" />
+                                                                                        <circle cx="4.4" cy="7.4" r="1" fill="currentColor" />
+                                                                                        <circle cx="19.6" cy="7.4" r="1" fill="currentColor" />
                                                                                     </svg>
                                                                                 </span>
                                                                             ) : (
@@ -2842,10 +3020,16 @@ const Profile = () => {
                                                                                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                                                                                         <circle cx="12" cy="7" r="4" />
                                                                                     </svg>
-                                                                                ) : group.portal?.avatar ? (
-                                                                                    <img src={getImageUrl(group.portal.avatar)} alt="" />
                                                                                 ) : (
-                                                                                    <span>{group.portal?.name?.[0]}</span>
+                                                                                    <img
+                                                                                        src={getImageUrl(group.portal?.lowResAvatar || group.portal?.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                        alt=""
+                                                                                        onError={(e) => {
+                                                                                            if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                                                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                                                            }
+                                                                                        }}
+                                                                                    />
                                                                                 )}
                                                                             </div>
                                                                             <div className="archived-portal-info">
@@ -2894,6 +3078,85 @@ const Profile = () => {
 
                         <form onSubmit={handleSubmit} className="profile-edit-form">
                             <div className="profile-edit-modal-body">
+                                {/* Avatar & Banner Quick Controls */}
+                                <div className="profile-edit-media-row">
+                                    <div className="profile-edit-media-card">
+                                        <div className="profile-edit-media-preview avatar">
+                                            <img
+                                                src={getImageUrl(profileUser?.profile?.avatar, 'small') || DEFAULT_USER_AVATAR}
+                                                alt="Avatar"
+                                                onError={(e) => {
+                                                    if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
+                                                        e.currentTarget.src = DEFAULT_USER_AVATAR;
+                                                    }
+                                                }}
+                                            />
+                                        </div>
+                                        <div className="profile-edit-media-info">
+                                            <span className="profile-edit-media-label">Profil Fotoğrafı</span>
+                                            <div className="profile-edit-media-actions">
+                                                <button
+                                                    type="button"
+                                                    className="profile-edit-media-btn"
+                                                    onClick={() => avatarInputRef.current?.click()}
+                                                    disabled={loading}
+                                                >
+                                                    Değiştir
+                                                </button>
+                                                {!isDefaultUserAvatar(profileUser?.profile?.avatar) && (
+                                                    <button
+                                                        type="button"
+                                                        className="profile-edit-media-btn danger"
+                                                        onClick={handleRemoveAvatar}
+                                                        disabled={loading}
+                                                    >
+                                                        Kaldır
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="profile-edit-media-card">
+                                        <div className="profile-edit-media-preview banner">
+                                            {profileUser?.profile?.coverImage ? (
+                                                <img
+                                                    src={getImageUrl(profileUser.profile.coverImage)}
+                                                    alt="Kapak"
+                                                />
+                                            ) : (
+                                                <div
+                                                    className="profile-edit-banner-empty"
+                                                    style={{ backgroundColor: profileUser?.profile?.bannerColor || '#1e1f22' }}
+                                                />
+                                            )}
+                                        </div>
+                                        <div className="profile-edit-media-info">
+                                            <span className="profile-edit-media-label">Kapak Fotoğrafı</span>
+                                            <div className="profile-edit-media-actions">
+                                                <button
+                                                    type="button"
+                                                    className="profile-edit-media-btn"
+                                                    onClick={() => coverInputRef.current?.click()}
+                                                    disabled={loading}
+                                                >
+                                                    Değiştir
+                                                </button>
+                                                {profileUser?.profile?.coverImage && (
+                                                    <button
+                                                        type="button"
+                                                        className="profile-edit-media-btn danger"
+                                                        onClick={handleRemoveCover}
+                                                        disabled={loading}
+                                                    >
+                                                        Kaldır
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 {/* Username Field */}
                                 <div className="profile-edit-field-group relative-anchor">
                                     <div className="profile-edit-field-header">
@@ -3011,28 +3274,94 @@ const Profile = () => {
 
                                 {/* Konum & Web Sitesi */}
                                 <div className="profile-edit-two-col">
-                                    <div className="profile-edit-field-group">
+                                    <div className="profile-edit-field-group" ref={locationPickerRef}>
                                         <div className="profile-edit-field-header">
-                                            <label htmlFor="input-location" className="profile-edit-field-label">
+                                            <label htmlFor="input-location-search" className="profile-edit-field-label">
                                                 <MapPin size={14} className="profile-edit-field-icon" />
                                                 <span>Konum</span>
                                             </label>
-                                            <span className="profile-edit-counter">
-                                                {(formData.location || '').length}/60
-                                            </span>
+                                            {formData.location && (
+                                                <button
+                                                    type="button"
+                                                    className="profile-location-clear-link"
+                                                    onClick={() => {
+                                                        setFormData((prev) => ({ ...prev, location: '' }));
+                                                        setLocationSearch('');
+                                                        setLocationDropdownOpen(false);
+                                                    }}
+                                                >
+                                                    Kaldır
+                                                </button>
+                                            )}
                                         </div>
-                                        <div className="profile-edit-input-wrapper">
-                                            <input
-                                                id="input-location"
-                                                type="text"
-                                                name="location"
-                                                value={formData.location || ''}
-                                                onChange={handleChange}
-                                                maxLength={60}
-                                                placeholder="İstanbul, Türkiye"
-                                                className="profile-edit-input"
-                                                autoComplete="off"
-                                            />
+                                        <div className="profile-location-picker">
+                                            <div className="profile-edit-input-wrapper profile-location-input-wrap">
+                                                <input
+                                                    id="input-location-search"
+                                                    type="text"
+                                                    value={locationDropdownOpen ? locationSearch : (formData.location || '')}
+                                                    onFocus={() => {
+                                                        setLocationSearch(formData.location || '');
+                                                        setLocationDropdownOpen(true);
+                                                    }}
+                                                    onChange={(e) => {
+                                                        setLocationSearch(e.target.value);
+                                                        if (!locationDropdownOpen) setLocationDropdownOpen(true);
+                                                    }}
+                                                    placeholder="Listeden konum ara ve seç..."
+                                                    className="profile-edit-input profile-location-input"
+                                                    autoComplete="off"
+                                                />
+                                                {(locationDropdownOpen ? locationSearch : formData.location) ? (
+                                                    <button
+                                                        type="button"
+                                                        className="profile-location-icon-btn"
+                                                        onClick={() => {
+                                                            setFormData((prev) => ({ ...prev, location: '' }));
+                                                            setLocationSearch('');
+                                                            setLocationDropdownOpen(false);
+                                                        }}
+                                                        title="Konumu kaldır"
+                                                        aria-label="Konumu kaldır"
+                                                    >
+                                                        <X size={14} />
+                                                    </button>
+                                                ) : (
+                                                    <ChevronDown size={15} className={`profile-location-chevron ${locationDropdownOpen ? 'open' : ''}`} />
+                                                )}
+                                            </div>
+                                            {locationDropdownOpen && (
+                                                <div className="profile-location-dropdown" role="listbox">
+                                                    {filteredLocationOptions.length > 0 ? (
+                                                        filteredLocationOptions.map((loc) => {
+                                                            const isSelected = formData.location === loc;
+                                                            return (
+                                                                <button
+                                                                    key={loc}
+                                                                    type="button"
+                                                                    role="option"
+                                                                    aria-selected={isSelected}
+                                                                    className={`profile-location-option ${isSelected ? 'selected' : ''}`}
+                                                                    onMouseDown={(e) => e.preventDefault()}
+                                                                    onClick={() => {
+                                                                        setFormData((prev) => ({ ...prev, location: loc }));
+                                                                        setLocationSearch(loc);
+                                                                        setLocationDropdownOpen(false);
+                                                                    }}
+                                                                >
+                                                                    <MapPin size={13} className="profile-location-option-icon" />
+                                                                    <span>{loc}</span>
+                                                                    {isSelected && <Check size={14} className="profile-location-option-check" />}
+                                                                </button>
+                                                            );
+                                                        })
+                                                    ) : (
+                                                        <div className="profile-location-empty">
+                                                            Eşleşen konum bulunamadı
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
 
@@ -3224,10 +3553,12 @@ const Profile = () => {
                 isOpen={showImageModal}
                 onClose={() => setShowImageModal(false)}
                 imageSrc={
-                    profileUser?.profile?.avatar ? getImageUrl(profileUser.profile.avatar) : null
+                    profileUser?.profile?.avatar ? getImageUrl(profileUser.profile.avatar) : DEFAULT_USER_AVATAR
                 }
                 isOwnProfile={isOwnProfile}
                 onEdit={() => avatarInputRef.current?.click()}
+                onRemove={handleRemoveAvatar}
+                canRemove={!isDefaultUserAvatar(profileUser?.profile?.avatar)}
                 username={profileUser?.username}
             />
 
