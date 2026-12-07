@@ -34,7 +34,7 @@ const ConferenceChannel = lazy(() => import('../components/ConferenceChannel'));
 import { useGlobalStore } from '../store/useGlobalStore';
 import { setActivePortalChannel, dismissPortalChannelNotifications } from '../utils/notificationUtils';
 import { useSocket } from '../context/SocketContext';
-import { X, Youtube, Search, Users, SendHorizontal, MessageSquare, Image, Camera, Mic, FolderOpen, ClipboardPaste } from 'lucide-react';
+import { X, Youtube, Search, Users, SendHorizontal, MessageSquare, Image, Camera, Mic, FolderOpen, ClipboardPaste, Info, CheckCircle2, AlertTriangle, AlertCircle } from 'lucide-react';
 import PortalAlertBanner from '../components/PortalAlertBanner';
 import CameraCaptureModal from '../components/CameraCaptureModal';
 import AudioRecorderPopover from '../components/AudioRecorderPopover';
@@ -184,14 +184,18 @@ const Portal = () => {
         (String(portal.owner?._id || portal.owner || '') === String(user._id) ||
             (Array.isArray(portal.admins) && portal.admins.some((a) => String(a?._id || a) === String(user._id))))
     );
-    const isRegisteredBot = Boolean(user?.isBot);
+    const isPortalOwnBot = Boolean(
+        user?.isBot &&
+        Array.isArray(portal?.portalBotIds) &&
+        portal.portalBotIds.some((bid) => String(bid) === String(user._id))
+    );
     const activeChannelMeta = portal?.channels?.find((c) => String(c._id) === String(currentChannel));
     const isAnnouncementChannel = Boolean(activeChannelMeta?.isReadOnly || activeChannelMeta?.type === 'announcement');
-    // Announcement / Read-Only channels: ONLY portal owner/admins and registered bots may post (NOT site admins)
+    // Announcement / Read-Only channels: ONLY portal owner/admins and THIS portal's own bots may post
     const isRestrictedByAnnouncement =
         Boolean((portal?.isReadOnly && !isTanitimPortal) || isAnnouncementChannel) &&
         !isPortalManager &&
-        !isRegisteredBot;
+        !isPortalOwnBot;
     const canCreatePostInPortal = isTanitimPortal
         ? isOxypaceAdmin
         : (Boolean(user && isMember) && !isRestrictedByAnnouncement);
@@ -2174,11 +2178,19 @@ const Portal = () => {
             {!editing && <Navbar />}
             {/* App Toast System */}
             {toast.show && (
-                <div className={`app-toast ${toast.type}`}>
-                    <span className="app-toast-icon">
-                        {toast.type === 'error' ? '🚫' : toast.type === 'success' ? '✅' : toast.type === 'warning' ? '⚠️' : 'ℹ️'}
+                <div className={`app-toast ${toast.type || 'info'}`} role="status" aria-live="polite">
+                    <span className="app-toast-icon" aria-hidden="true">
+                        {toast.type === 'error' ? (
+                            <AlertCircle size={16} strokeWidth={2.2} />
+                        ) : toast.type === 'success' ? (
+                            <CheckCircle2 size={16} strokeWidth={2.2} />
+                        ) : toast.type === 'warning' ? (
+                            <AlertTriangle size={16} strokeWidth={2.2} />
+                        ) : (
+                            <Info size={16} strokeWidth={2.2} />
+                        )}
                     </span>
-                    {toast.message}
+                    <span className="app-toast-message">{toast.message}</span>
                 </div>
             )}
 
@@ -2378,7 +2390,7 @@ const Portal = () => {
 
                                                             {/* Message Area */}
                                                             <div
-                                                                className={`portal-feed-container discord-feed ${isTanitimPortal ? 'tanitim-feed-mode' : ''}`}
+                                                                className={`portal-feed-container discord-feed ${isTanitimPortal ? 'tanitim-feed-mode' : ''} ${(isTanitimPortal || isRestrictedByAnnouncement) ? 'no-composer-gap' : ''}`}
                                                                 onScroll={handleScroll}
                                                                 ref={feedRef}
                                                             >

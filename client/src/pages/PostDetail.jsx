@@ -693,6 +693,8 @@ const PostDetail = () => {
                                                 qualities={post.videoQualities} 
                                                 videoUrl={post.mediaType === 'videoUrl' ? post.media : getImageUrl(post.videoUrl)} 
                                                 lowVideoUrl={post.mediaType === 'videoUrl' ? post.media : getImageUrl(post.lowVideoUrl)} 
+                                                initialWidth={post.videoWidth || 0}
+                                                initialHeight={post.videoHeight || 0}
                                                 video144={post.mediaType === 'videoUrl' ? '' : getImageUrl(post.video144)} 
                                                 video360={post.mediaType === 'videoUrl' ? '' : getImageUrl(post.video360)} 
                                                 video720={post.mediaType === 'videoUrl' ? '' : getImageUrl(post.video720)} 
@@ -719,7 +721,12 @@ const PostDetail = () => {
                                             </div>
                                         </div>
                                     ) : (
-                                        <PostImageGallery media={post.media} />
+                                        <PostImageGallery
+                                            media={post.media}
+                                            feedMedia={post.feedMedia}
+                                            mediaDimensions={post.mediaDimensions}
+                                            priority
+                                        />
                                     )}
                                 </div>
                             )}

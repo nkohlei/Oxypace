@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
-import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
+import { getImageUrl, DEFAULT_PORTAL_AVATAR, isDefaultPortalAvatar } from '../utils/imageUtils';
 import { uploadFile } from '../utils/uploadUtils';
 import { normalizeImageFileForBrowser } from '../utils/heicHelper';
 import ImageCropper from './ImageCropper';
@@ -694,6 +694,34 @@ const PortalSettingsModal = ({
         reader.readAsDataURL(file);
     };
 
+    const handleRemovePortalAvatar = async (e) => {
+        e.stopPropagation();
+        if (!isOwner || loading || isDefaultPortalAvatar(portal.avatar)) return;
+        try {
+            setLoading(true);
+            const res = await axios.delete(`/api/portals/${portal._id}/avatar`);
+            onUpdate(res.data);
+        } catch (err) {
+            alert(err.response?.data?.message || 'Logo kaldırılamadı.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleRemovePortalBanner = async (e) => {
+        e.stopPropagation();
+        if (!isOwner || loading || !portal.banner) return;
+        try {
+            setLoading(true);
+            const res = await axios.delete(`/api/portals/${portal._id}/banner`);
+            onUpdate(res.data);
+        } catch (err) {
+            alert(err.response?.data?.message || 'Banner kaldırılamadı.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleCropComplete = async (result) => {
         const mode = cropperMode; // 'avatar' or 'banner'
         setCropperImage(null);
@@ -1085,38 +1113,62 @@ const PortalSettingsModal = ({
                             </div>
 
                             <div className="images-grid">
-                                <div
-                                    className="image-preview-box banner-box"
-                                    onClick={() => isOwner && bannerRef.current.click()}
-                                >
-                                    {portal.banner ? (
-                                        <img
-                                            src={getImageUrl(portal.banner)}
-                                            alt=""
-                                            className="banner-img"
-                                        />
-                                    ) : (
-                                        <div style={{ color: '#72767d' }}>Banner Yok</div>
-                                    )}
-                                    {isOwner && (
-                                        <div className="upload-overlay">Banner Değiştir</div>
+                                <div className="portal-media-edit-col">
+                                    <div
+                                        className="image-preview-box banner-box"
+                                        onClick={() => isOwner && bannerRef.current.click()}
+                                    >
+                                        {portal.banner ? (
+                                            <img
+                                                src={getImageUrl(portal.banner)}
+                                                alt=""
+                                                className="banner-img"
+                                            />
+                                        ) : (
+                                            <div style={{ color: '#72767d' }}>Banner Yok</div>
+                                        )}
+                                        {isOwner && (
+                                            <div className="upload-overlay">Banner Değiştir</div>
+                                        )}
+                                    </div>
+                                    {isOwner && Boolean(portal.banner) && (
+                                        <button
+                                            type="button"
+                                            className="portal-media-remove-btn"
+                                            onClick={handleRemovePortalBanner}
+                                            disabled={loading}
+                                        >
+                                            Bannerı Kaldır
+                                        </button>
                                     )}
                                 </div>
-                                <div
-                                    className="image-preview-box avatar-box"
-                                    onClick={() => isOwner && avatarRef.current.click()}
-                                >
-                                    <img
-                                        src={getImageUrl(portal.avatar) || DEFAULT_PORTAL_AVATAR}
-                                        alt=""
-                                        className="avatar-img"
-                                        onError={(e) => {
-                                            if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
-                                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                            }
-                                        }}
-                                    />
-                                    {isOwner && <div className="upload-overlay">Logo</div>}
+                                <div className="portal-media-edit-col portal-avatar-edit-col">
+                                    <div
+                                        className="image-preview-box avatar-box"
+                                        onClick={() => isOwner && avatarRef.current.click()}
+                                    >
+                                        <img
+                                            src={getImageUrl(portal.avatar) || DEFAULT_PORTAL_AVATAR}
+                                            alt=""
+                                            className="avatar-img"
+                                            onError={(e) => {
+                                                if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
+                                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
+                                                }
+                                            }}
+                                        />
+                                        {isOwner && <div className="upload-overlay">Logo</div>}
+                                    </div>
+                                    {isOwner && !isDefaultPortalAvatar(portal.avatar) && (
+                                        <button
+                                            type="button"
+                                            className="portal-media-remove-btn"
+                                            onClick={handleRemovePortalAvatar}
+                                            disabled={loading}
+                                        >
+                                            Logoyu Kaldır
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 

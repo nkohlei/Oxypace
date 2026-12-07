@@ -33,7 +33,7 @@ import { extractYouTubeInfo } from '../utils/mediaAttachments';
 // One-way lazy mount: mounts <VideoPlayer> once it approaches the viewport and keeps it mounted
 // so scrolling away and back never collapses the card or reloads video from scratch.
 // Network & playback isolation is enforced inside VideoPlayer (single centered active video).
-const LazyVideoSlot = ({ poster, eagerMount = false, ...videoProps }) => {
+const LazyVideoSlot = ({ poster, eagerMount = false, initialWidth = 0, initialHeight = 0, ...videoProps }) => {
     const slotRef = useRef(null);
     const [hasMounted, setHasMounted] = useState(Boolean(eagerMount));
 
@@ -60,13 +60,19 @@ const LazyVideoSlot = ({ poster, eagerMount = false, ...videoProps }) => {
         return () => observer.disconnect();
     }, [hasMounted]);
 
+    const w = Number(initialWidth) || 0;
+    const h = Number(initialHeight) || 0;
+    const ratio = w > 0 && h > 0 ? w / h : 16 / 9;
+    const placeholderOrient = ratio < 0.85 ? 'media-orient-portrait' : ratio <= 1.08 ? 'media-orient-square' : 'media-orient-landscape';
+    const placeholderStyle = ratio < 0.85 ? undefined : { aspectRatio: `${Math.min(ratio, 2.65)}` };
+
     return (
         <div ref={slotRef}>
             {hasMounted ? (
-                <VideoPlayer poster={poster} {...videoProps} />
+                <VideoPlayer poster={poster} initialWidth={w} initialHeight={h} {...videoProps} />
             ) : (
-                <div className="lazy-video-placeholder">
-                    {poster && <img src={poster} alt="" loading="lazy" decoding="async" />}
+                <div className={`lazy-video-placeholder native-player-container v16-scale ${placeholderOrient}`} style={placeholderStyle}>
+                    {poster && <img src={poster} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
                 </div>
             )}
         </div>
@@ -1106,6 +1112,8 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
                                         video1440={post.mediaType === 'videoUrl' ? '' : getImageUrl(post.video1440)}
                                         video2160={post.mediaType === 'videoUrl' ? '' : getImageUrl(post.video2160)}
                                         originalHeight={post.videoOriginalHeight}
+                                        initialWidth={post.videoWidth || 0}
+                                        initialHeight={post.videoHeight || 0}
                                         className="post-video-player"
                                         isProcessing={Boolean(post.mediaType === 'video' && post.isProcessing)}
                                         processingProgress={post.processingProgress}
@@ -1116,7 +1124,13 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
                             ) : post.mediaType === 'youtube' ? (
                                 <YouTubeFacade media={post.media} />
                             ) : (
-                                <PostImageGallery media={post.media} isOptimistic={post.isOptimistic} priority={priorityMount} />
+                                <PostImageGallery
+                                    media={post.media}
+                                    feedMedia={post.feedMedia}
+                                    mediaDimensions={post.mediaDimensions}
+                                    isOptimistic={post.isOptimistic}
+                                    priority={priorityMount}
+                                />
                             )}
                             {post.isOptimistic && (
                                 <div className="post-card-upload-overlay" style={{

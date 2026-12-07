@@ -4,8 +4,8 @@ import { ChevronLeft, ChevronRight, ZoomIn, Image, Sparkles, CheckCircle2 } from
 import { getImageUrl } from '../utils/imageUtils';
 import './PostImageGallery.css';
 
-export const PostImageGallery = ({ media, isOptimistic = false, priority = false }) => {
-    // Normalise media into an array of string URLs
+export const PostImageGallery = ({ media, feedMedia = null, mediaDimensions = null, isOptimistic = false, priority = false }) => {
+    // Normalise original media into an array of string URLs (always used for Lightbox Ultra HD)
     let images = [];
     if (Array.isArray(media)) {
         images = media.filter(Boolean);
@@ -13,15 +13,31 @@ export const PostImageGallery = ({ media, isOptimistic = false, priority = false
         images = [media];
     }
 
+    // Normalise lightweight WebP feed variants (when available) for instant feed loading
+    let feedImages = [];
+    if (Array.isArray(feedMedia)) {
+        feedImages = feedMedia;
+    } else if (typeof feedMedia === 'string' && feedMedia.trim()) {
+        feedImages = [feedMedia];
+    }
+
+    const getFeedSrcForIndex = (idx) => feedImages[idx] || images[idx];
+    const dimsArray = Array.isArray(mediaDimensions) ? mediaDimensions : [];
+
     const [currentIndex, setCurrentIndex] = useState(0);
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const [lightboxIndex, setLightboxIndex] = useState(0);
     const [slideMetas, setSlideMetas] = useState(() => {
         const init = {};
         images.forEach((u, idx) => {
-            const resolved = getImageUrl(u, 'feed');
+            const feedSrc = getFeedSrcForIndex(idx);
+            const resolved = getImageUrl(feedSrc, 'feed');
             const cached = resolved ? imageMetaCache.get(resolved) : null;
-            if (cached) init[idx] = cached;
+            if (cached) {
+                init[idx] = cached;
+            } else if (dimsArray[idx]?.width > 0 && dimsArray[idx]?.height > 0) {
+                init[idx] = classifyImageOrientation(dimsArray[idx].width, dimsArray[idx].height);
+            }
         });
         return init;
     });
@@ -45,7 +61,7 @@ export const PostImageGallery = ({ media, isOptimistic = false, priority = false
         if (!isMultiple) return;
         const nextIdx = currentIndex + 1;
         if (nextIdx < images.length) {
-            const nextUrl = getImageUrl(images[nextIdx], 'feed');
+            const nextUrl = getImageUrl(feedImages[nextIdx] || images[nextIdx], 'feed');
             if (nextUrl && !imageLoadedSet.has(nextUrl)) {
                 const preloadImg = new window.Image();
                 preloadImg.decoding = 'async';
@@ -56,7 +72,7 @@ export const PostImageGallery = ({ media, isOptimistic = false, priority = false
                 preloadImg.src = nextUrl;
             }
         }
-    }, [currentIndex, isMultiple, images, handleSlideMeta]);
+    }, [currentIndex, isMultiple, images, feedImages, handleSlideMeta]);
 
     // Handle scroll snap events to sync currentIndex
     const handleScroll = () => {
@@ -140,6 +156,8 @@ export const PostImageGallery = ({ media, isOptimistic = false, priority = false
             <>
                 <SinglePostImage
                     imgUrl={images[0]}
+                    feedUrl={feedImages[0] || ''}
+                    initialDim={dimsArray[0] || null}
                     onOpenLightbox={openLightbox}
                     priority={priority}
                 />
@@ -177,6 +195,7 @@ export const PostImageGallery = ({ media, isOptimistic = false, priority = false
                     <CarouselSlide
                         key={index}
                         imgUrl={imgUrl}
+                        feedUrl={feedImages[index] || ''}
                         index={index}
                         isActive={index === currentIndex}
                         priority={priority && index === 0}
@@ -288,17 +307,26 @@ const rememberImageDimensions = (url, naturalWidth, naturalHeight) => {
  * - Landscape & square images display in their natural aspect ratio
  * - Vertical/portrait images sit cleanly centered inside a stricter desktop/mobile max-height frame
  */
-const SinglePostImage = ({ imgUrl, onOpenLightbox, priority = false }) => {
-    const resolvedUrl = getImageUrl(imgUrl, 'feed');
+const SinglePostImage = ({ imgUrl, feedUrl = '', initialDim = null, onOpenLightbox, priority = false }) => {
+    const preferredRaw = feedUrl || imgUrl;
+    const resolvedUrl = getImageUrl(preferredRaw, 'feed');
     const cachedMeta = imageMetaCache.get(resolvedUrl);
     const [isLoaded, setIsLoaded] = useState(() => imageLoadedSet.has(resolvedUrl));
-    const [imgMeta, setImgMeta] = useState(() => cachedMeta || { orientation: 'landscape', cssRatio: '16 / 9' });
+    const [imgMeta, setImgMeta] = useState(() => {
+        if (cachedMeta) return cachedMeta;
+        if (initialDim?.width > 0 && initialDim?.height > 0) {
+            return classifyImageOrientation(initialDim.width, initialDim.height);
+        }
+        return { orientation: 'landscape', cssRatio: '16 / 9' };
+    });
     const imgRef = useRef(null);
 
     useEffect(() => {
         const nextCached = imageMetaCache.get(resolvedUrl);
         if (nextCached) {
             setImgMeta(nextCached);
+        } else if (initialDim?.width > 0 && initialDim?.height > 0) {
+            setImgMeta(classifyImageOrientation(initialDim.width, initialDim.height));
         }
         if (imageLoadedSet.has(resolvedUrl)) {
             setIsLoaded(true);
@@ -313,7 +341,7 @@ const SinglePostImage = ({ imgUrl, onOpenLightbox, priority = false }) => {
             );
             if (meta) setImgMeta(meta);
         }
-    }, [resolvedUrl]);
+    }, [resolvedUrl, initialDim?.width, initialDim?.height]);
 
     const handleLoad = (e) => {
         setIsLoaded(true);
@@ -364,8 +392,9 @@ const SinglePostImage = ({ imgUrl, onOpenLightbox, priority = false }) => {
 /**
  * Multi image carousel slide with dynamic dimension reporting & instant cached rendering
  */
-const CarouselSlide = ({ imgUrl, index, isActive = false, priority = false, onSlideMeta, onOpenLightbox }) => {
-    const resolvedUrl = getImageUrl(imgUrl, 'feed');
+const CarouselSlide = ({ imgUrl, feedUrl = '', index, isActive = false, priority = false, onSlideMeta, onOpenLightbox }) => {
+    const preferredRaw = feedUrl || imgUrl;
+    const resolvedUrl = getImageUrl(preferredRaw, 'feed');
     const [isLoaded, setIsLoaded] = useState(() => imageLoadedSet.has(resolvedUrl));
     const imgRef = useRef(null);
 

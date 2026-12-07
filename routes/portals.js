@@ -659,6 +659,14 @@ router.get('/:id', optionalProtect, mongoIdValidation('id'), async (req, res) =>
         portalObj.humanMemberCount = (portalObj.members || []).filter(m => m && !m.isBot).length;
         portalObj.botMemberCount = (portalObj.members || []).filter(m => m && m.isBot).length;
 
+        // Attach IDs of bots specifically assigned as THIS portal's own Portal Bots
+        try {
+            const ownBots = await BotConfig.find({ defaultPortal: portal._id }).select('bot').lean();
+            portalObj.portalBotIds = ownBots.map((b) => String(b.bot)).filter(Boolean);
+        } catch (_) {
+            portalObj.portalBotIds = [];
+        }
+
         if (userId) {
             portalObj.members = (portalObj.members || []).filter(Boolean);
         portalObj.admins = (portalObj.admins || []).filter(Boolean);
@@ -1259,6 +1267,48 @@ router.post('/:id/avatar', protect, mongoIdValidation('id'), upload.single('avat
     }
 });
 
+// @desc    Remove portal avatar (reset to default portal avatar)
+// @route   DELETE /api/portals/:id/avatar
+// @access  Private (Owner only)
+router.delete('/:id/avatar', protect, mongoIdValidation('id'), async (req, res) => {
+    try {
+        const portal = await Portal.findById(req.params.id);
+        if (!portal) {
+            return res.status(404).json({ message: 'Portal not found' });
+        }
+
+        if (portal.owner.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ message: 'Not authorized' });
+        }
+
+        const prevAvatar = portal.avatar;
+        portal.avatar = '/defaults/default-portal-avatar.svg';
+        portal.lowResAvatar = '';
+
+        await portal.save();
+        await portal.populate('owner', 'username profile.displayName profile.avatar profile.lowResAvatar isDeleted');
+
+        emitPortalSync(portal);
+
+        logActivity({
+            user: req.user._id,
+            username: req.user.username,
+            action: 'PORTAL_AVATAR_REMOVE',
+            category: 'portal',
+            portal: portal._id,
+            portalName: portal.name,
+            req,
+            diff: { before: { avatar: prevAvatar }, after: { avatar: portal.avatar } },
+            details: { portalName: portal.name }
+        });
+
+        res.json(portal);
+    } catch (error) {
+        console.error('Avatar remove error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+});
+
 // @desc    Upload portal banner
 // @route   POST /api/portals/:id/banner
 // @access  Private (Owner only)
@@ -1311,6 +1361,47 @@ router.post('/:id/banner', protect, mongoIdValidation('id'), upload.single('bann
 
     } catch (error) {
         console.error('Banner upload error:', error);
+        res.status(500).json({ message: 'Server error' });
+    }
+});
+
+// @desc    Remove portal banner
+// @route   DELETE /api/portals/:id/banner
+// @access  Private (Owner only)
+router.delete('/:id/banner', protect, mongoIdValidation('id'), async (req, res) => {
+    try {
+        const portal = await Portal.findById(req.params.id);
+        if (!portal) {
+            return res.status(404).json({ message: 'Portal not found' });
+        }
+
+        if (portal.owner.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ message: 'Not authorized' });
+        }
+
+        const prevBanner = portal.banner;
+        portal.banner = '';
+
+        await portal.save();
+        await portal.populate('owner', 'username profile.displayName profile.avatar isDeleted');
+
+        emitPortalSync(portal);
+
+        logActivity({
+            user: req.user._id,
+            username: req.user.username,
+            action: 'PORTAL_BANNER_REMOVE',
+            category: 'portal',
+            portal: portal._id,
+            portalName: portal.name,
+            req,
+            diff: { before: { banner: prevBanner }, after: { banner: '' } },
+            details: { portalName: portal.name }
+        });
+
+        res.json(portal);
+    } catch (error) {
+        console.error('Banner remove error:', error);
         res.status(500).json({ message: 'Server error' });
     }
 });

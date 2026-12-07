@@ -1,34 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Portal">
   <defs>
-    <radialGradient id="pBg" cx="50%" cy="22%" r="82%">
-      <stop offset="0%" stop-color="#2c313b" />
-      <stop offset="65%" stop-color="#1d2027" />
-      <stop offset="100%" stop-color="#15171c" />
+    <linearGradient id="portalSurface" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#272c36"/>
+      <stop offset="55%" stop-color="#1d2129"/>
+      <stop offset="100%" stop-color="#15181f"/>
+    </linearGradient>
+    <radialGradient id="portalGlow" cx="50%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="pSide" x1="128" y1="78" x2="128" y2="226" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#9aa3b5" />
-      <stop offset="100%" stop-color="#6c7587" />
+    <linearGradient id="portalPrimary" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#eef2f7"/>
+      <stop offset="100%" stop-color="#bcc5d3"/>
     </linearGradient>
-    <linearGradient id="pCenter" x1="128" y1="58" x2="128" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#dde3ed" />
-      <stop offset="100%" stop-color="#9da7b8" />
+    <linearGradient id="portalSecondary" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9ca6b6"/>
+      <stop offset="100%" stop-color="#768092"/>
     </linearGradient>
-    <clipPath id="pClip">
-      <rect width="256" height="256" />
-    </clipPath>
   </defs>
-  <g clip-path="url(#pClip)">
-    <rect width="256" height="256" fill="url(#pBg)" />
-    <!-- Left member -->
-    <circle cx="62" cy="108" r="24" fill="url(#pSide)" />
-    <path d="M12 224c0-27.614 22.386-50 50-50 11.4 0 21.91 3.82 30.33 10.24-13.5 11.02-22.34 27.66-23.13 46.36L69 234H12v-10z" fill="url(#pSide)" />
-    <!-- Right member -->
-    <circle cx="194" cy="108" r="24" fill="url(#pSide)" />
-    <path d="M244 224c0-27.614-22.386-50-50-50-11.4 0-21.91 3.82-30.33 10.24 13.5 11.02 22.34 27.66 23.13 46.36L187 234h57v-10z" fill="url(#pSide)" />
-    <!-- Center foreground member with subtle separation ring -->
-    <circle cx="128" cy="94" r="34" fill="#1d2027" />
-    <path d="M62 256c0-36.45 29.55-66 66-66s66 29.55 66 66" fill="#1d2027" />
-    <circle cx="128" cy="94" r="30" fill="url(#pCenter)" />
-    <path d="M68 256c0-33.137 26.863-60 60-60s60 26.863 60 60" fill="url(#pCenter)" />
+
+  <rect width="512" height="512" fill="url(#portalSurface)"/>
+  <rect width="512" height="512" fill="url(#portalGlow)"/>
+
+  <!-- Subtle concentric architectural frame -->
+  <circle cx="256" cy="256" r="222" fill="none" stroke="#ffffff" stroke-opacity="0.055" stroke-width="2"/>
+
+  <!-- Left community member (recessed) -->
+  <g fill="url(#portalSecondary)" opacity="0.72">
+    <circle cx="144" cy="212" r="37"/>
+    <path d="M74 344c0-41 31-72 70-72 19 0 36 7 49 19-20 14-34 37-38 65H84c-6 0-10-5-10-12z"/>
+  </g>
+
+  <!-- Right community member (recessed) -->
+  <g fill="url(#portalSecondary)" opacity="0.72">
+    <circle cx="368" cy="212" r="37"/>
+    <path d="M438 344c0-41-31-72-70-72-19 0-36 7-49 19 20 14 34 37 38 65h71c6 0 10-5 10-12z"/>
+  </g>
+
+  <!-- Center primary member (crisp foreground with subtle cutout ring) -->
+  <circle cx="256" cy="186" r="56" fill="#1b1f27"/>
+  <path d="M148 364c0-61 48-106 108-106s108 45 108 106c0 9-7 16-16 16H164c-9 0-16-7-16-16z" fill="#1b1f27"/>
+
+  <g fill="url(#portalPrimary)">
+    <circle cx="256" cy="186" r="47"/>
+    <path d="M158 360c0-54 44-94 98-94s98 40 98 94c0 7-6 13-13 13H171c-7 0-13-6-13-13z"/>
   </g>
 </svg>

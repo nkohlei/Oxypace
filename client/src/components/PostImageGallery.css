@@ -26,6 +26,42 @@
     min-height: 0;
 }
 
+/* Subtle skeleton pulse while feed image is in-flight so posts never look blank/empty */
+.gallery-single-image-wrapper.is-loading::after,
+.post-gallery-slide.is-loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        105deg,
+        transparent 25%,
+        rgba(255, 255, 255, 0.045) 50%,
+        transparent 75%
+    );
+    background-size: 220% 100%;
+    animation: oxypaceMediaShimmer 1.35s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 0;
+}
+
+:root[data-theme='light'] .gallery-single-image-wrapper.is-loading::after,
+[data-theme='light'] .gallery-single-image-wrapper.is-loading::after,
+:root[data-theme='light'] .post-gallery-slide.is-loading::after,
+[data-theme='light'] .post-gallery-slide.is-loading::after {
+    background: linear-gradient(
+        105deg,
+        transparent 25%,
+        rgba(15, 23, 42, 0.055) 50%,
+        transparent 75%
+    );
+    background-size: 220% 100%;
+}
+
+@keyframes oxypaceMediaShimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
 :root[data-theme='light'] .gallery-single-image-wrapper,
 [data-theme='light'] .gallery-single-image-wrapper {
     background: rgba(15, 23, 42, 0.03);

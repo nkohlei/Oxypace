@@ -4,6 +4,7 @@ import { protect, optionalProtect } from '../middleware/auth.js';
 import Post from '../models/Post.js';
 import User from '../models/User.js';
 import Portal from '../models/Portal.js';
+import BotConfig from '../models/BotConfig.js';
 import Notification from '../models/Notification.js';
 import { constructProxiedUrl } from '../utils/mediaConfig.js';
 import { postValidation, mongoIdValidation } from '../middleware/validation.js';
@@ -12,6 +13,7 @@ import r2 from '../config/r2.js';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { generatePdfThumbnail } from '../utils/pdfHelper.js';
 import { transcodeVideoInBackground } from '../utils/videoTranscoder.js';
+import { generateFeedVariantsForPost } from '../utils/feedMediaOptimizer.js';
 import path from 'path';
 import logActivity from '../utils/auditLogger.js';
 import { pubClient } from '../sockets/redisAdapter.js';
@@ -276,9 +278,11 @@ router.post(
                     const isPortalManager =
                         portal.owner?.toString() === req.user._id.toString() ||
                         (Array.isArray(portal.admins) && portal.admins.some((a) => a.toString() === req.user._id.toString()));
-                    const isRegisteredBot = Boolean(req.user.isBot);
-                    if (!isPortalManager && !isRegisteredBot) {
-                        return res.status(403).json({ message: 'Bu portal salt okunurdur. Yalnızca portal yöneticileri ve kayıtlı botlar paylaşım yapabilir.' });
+                    const isPortalOwnBot = Boolean(req.user.isBot) && Boolean(
+                        await BotConfig.exists({ bot: req.user._id, defaultPortal: portal._id })
+                    );
+                    if (!isPortalManager && !isPortalOwnBot) {
+                        return res.status(403).json({ message: 'Bu portal salt okunurdur. Yalnızca portal yöneticileri ve bu portalın botları paylaşım yapabilir.' });
                     }
                 }
 
@@ -302,15 +306,17 @@ router.post(
                 const channelId = matchedChannel ? matchedChannel._id.toString() : String(rawChannel);
                 postData.channel = channelId;
 
-                // Announcement / Read-Only Channel Enforcement: ONLY portal owner/admins and registered bots may post (NOT site admins)
+                // Announcement / Read-Only Channel Enforcement: ONLY portal owner/admins and THIS portal's own bots may post
                 if (matchedChannel && (matchedChannel.isReadOnly || matchedChannel.type === 'announcement')) {
                     const isPortalManager =
                         portal.owner?.toString() === req.user._id.toString() ||
                         (Array.isArray(portal.admins) && portal.admins.some((a) => a.toString() === req.user._id.toString()));
-                    const isRegisteredBot = Boolean(req.user.isBot);
-                    if (!isPortalManager && !isRegisteredBot) {
+                    const isPortalOwnBot = Boolean(req.user.isBot) && Boolean(
+                        await BotConfig.exists({ bot: req.user._id, defaultPortal: portal._id })
+                    );
+                    if (!isPortalManager && !isPortalOwnBot) {
                         return res.status(403).json({
-                            message: 'Bu duyuru kanalında yalnızca portal yöneticileri ve kayıtlı botlar paylaşım yapabilir.',
+                            message: 'Bu duyuru kanalında yalnızca portal yöneticileri ve bu portalın botları paylaşım yapabilir.',
                         });
                     }
                 }
@@ -359,6 +365,10 @@ router.post(
                 };
                 target.videoOriginalHeight = shortSide;
                 target.videoOriginalWidth = longSide;
+                if (clientWidth > 0 && clientHeight > 0) {
+                    target.videoWidth = clientWidth;
+                    target.videoHeight = clientHeight;
+                }
                 target.video144 = '';
                 target.video360 = shortSide === 360 ? actualVideoUrl : '';
                 target.video720 = shortSide === 720 ? actualVideoUrl : '';
@@ -555,6 +565,13 @@ router.post(
 
             const post = await Post.create(postData);
             console.log('✅ Post created successfully! ID:', post._id);
+
+            // Generate lightweight feed WebP variant(s) & exact Frame-0 dimensions asynchronously for image posts
+            if ((post.mediaType === 'image' || post.mediaType === 'gif') && post.media) {
+                generateFeedVariantsForPost(post._id.toString()).catch((err) => {
+                    console.warn('[POST Route] Background feed WebP variant error:', err?.message || err);
+                });
+            }
 
             // Generate PDF preview thumbnail in background (never block post creation HTTP response)
             if (asyncPdfThumbKey) {

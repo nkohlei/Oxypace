@@ -1350,6 +1350,11 @@
         box-sizing: border-box !important;
     }
 
+    .discord-feed.no-composer-gap,
+    .portal-feed-container.no-composer-gap {
+        padding-top: 10px !important;
+    }
+
     .channel-input-area {
         padding: 0 10px !important;
         margin: 10px 0 !important;
@@ -1371,58 +1376,104 @@
     }
 }
 
-/* App Toast - Modern Slide Down Glassmorphism */
+/* App Toast — Oxypace Platform Glass Pill (Dark & Light Theme Consistent, Non-Neon) */
 .app-toast {
     position: fixed;
     top: -100px;
     left: 50%;
     transform: translateX(-50%);
-    padding: 14px 28px;
-    border-radius: 50px;
+    padding: 10px 18px;
+    border-radius: 999px;
     font-weight: 600;
-    font-size: 0.95rem;
+    font-size: 0.875rem;
+    letter-spacing: -0.01em;
     z-index: 10001;
     pointer-events: none;
-    animation: toastSlideInOut 4s ease-in-out forwards;
+    animation: toastSlideInOut 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     white-space: nowrap;
+    max-width: calc(100vw - 28px);
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-align: center;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    display: flex;
+    background: rgba(16, 19, 26, 0.92);
+    color: #f4f4f5;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    display: inline-flex;
     align-items: center;
-    gap: 12px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-    font-family: 'Inter', sans-serif;
-}
-
-.app-toast.error {
-    background-color: rgba(220, 38, 38, 0.85); /* Reddish */
-    color: #fff;
-    box-shadow: 0 8px 32px rgba(220, 38, 38, 0.3);
-    border-color: rgba(255, 255, 255, 0.3);
-}
-
-.app-toast.warning {
-    background-color: rgba(245, 158, 11, 0.85); /* Orangeish */
-    color: #fff;
-    box-shadow: 0 8px 32px rgba(245, 158, 11, 0.3);
-}
-
-.app-toast.success {
-    background-color: rgba(34, 197, 94, 0.85); /* Greenish */
-    color: #fff;
-    box-shadow: 0 8px 32px rgba(34, 197, 94, 0.3);
-}
-
-.app-toast.info {
-    background-color: rgba(88, 101, 242, 0.85); /* Blueish */
-    color: #fff;
-    box-shadow: 0 8px 32px rgba(88, 101, 242, 0.3);
+    gap: 9px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .app-toast-icon {
-    font-size: 1.2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.app-toast-message {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.app-toast.info .app-toast-icon {
+    color: #a1a1aa;
+}
+
+.app-toast.success {
+    border-color: rgba(34, 197, 94, 0.32);
+}
+.app-toast.success .app-toast-icon {
+    color: #4ade80;
+}
+
+.app-toast.warning {
+    border-color: rgba(245, 158, 11, 0.34);
+}
+.app-toast.warning .app-toast-icon {
+    color: #fbbf24;
+}
+
+.app-toast.error {
+    border-color: rgba(239, 68, 68, 0.38);
+}
+.app-toast.error .app-toast-icon {
+    color: #f87171;
+}
+
+:root[data-theme='light'] .app-toast,
+[data-theme='light'] .app-toast {
+    background: rgba(255, 255, 255, 0.96);
+    color: #0f172a;
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme='light'] .app-toast.info .app-toast-icon,
+[data-theme='light'] .app-toast.info .app-toast-icon {
+    color: #475569;
+}
+
+:root[data-theme='light'] .app-toast.success .app-toast-icon,
+[data-theme='light'] .app-toast.success .app-toast-icon {
+    color: #16a34a;
+}
+
+:root[data-theme='light'] .app-toast.warning .app-toast-icon,
+[data-theme='light'] .app-toast.warning .app-toast-icon {
+    color: #d97706;
+}
+
+:root[data-theme='light'] .app-toast.error .app-toast-icon,
+[data-theme='light'] .app-toast.error .app-toast-icon {
+    color: #dc2626;
+}
+
+.discord-feed.no-composer-gap {
+    padding-top: 12px !important;
 }
 
 @keyframes toastSlideInOut {

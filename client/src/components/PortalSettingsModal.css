@@ -1616,3 +1616,57 @@
         grid-template-columns: 1fr;
     }
 }
+
+
+/* ── Portal Avatar & Banner Remove Controls ── */
+.portal-media-edit-col {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.portal-avatar-edit-col {
+    align-items: center;
+}
+
+.portal-media-remove-btn {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    background: rgba(239, 68, 68, 0.1);
+    color: #f87171;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+
+.portal-avatar-edit-col .portal-media-remove-btn {
+    align-self: center;
+}
+
+.portal-media-remove-btn:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fecaca;
+}
+
+.portal-media-remove-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+:root[data-theme='light'] .portal-media-remove-btn,
+[data-theme='light'] .portal-media-remove-btn {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.28);
+    color: #b91c1c;
+}
+
+:root[data-theme='light'] .portal-media-remove-btn:hover:not(:disabled),
+[data-theme='light'] .portal-media-remove-btn:hover:not(:disabled) {
+    background: rgba(220, 38, 38, 0.16);
+    color: #991b1b;
+}

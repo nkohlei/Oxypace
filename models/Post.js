@@ -25,9 +25,20 @@ const postSchema = new mongoose.Schema(
             default: 'none',
         },
         media: {
-            type: mongoose.Schema.Types.Mixed, // String URL or Array of String URLs
+            type: mongoose.Schema.Types.Mixed, // String URL or Array of String URLs (100% original Ultra HD)
             default: '',
         },
+        feedMedia: {
+            type: mongoose.Schema.Types.Mixed, // Lightweight WebP feed preview URL(s); Lightbox & Download always use `media`
+            default: '',
+        },
+        mediaDimensions: [
+            {
+                width: { type: Number, default: 0 },
+                height: { type: Number, default: 0 },
+                _id: false,
+            },
+        ],
         attachments: [
             {
                 kind: {
@@ -127,6 +138,14 @@ const postSchema = new mongoose.Schema(
             default: 0,
         },
         videoOriginalWidth: {
+            type: Number,
+            default: 0,
+        },
+        videoWidth: {
+            type: Number,
+            default: 0,
+        },
+        videoHeight: {
             type: Number,
             default: 0,
         },

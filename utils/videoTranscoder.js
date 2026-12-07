@@ -36,6 +36,7 @@ async function uploadFileToR2(localPath, r2Key, bucketName) {
         Bucket: bucketName,
         Key: r2Key,
         ContentType: 'video/mp4',
+        CacheControl: 'public, max-age=31536000, immutable',
         ContentLength: stat.size,
         Body: fileStream
     }));
@@ -166,9 +167,15 @@ export async function transcodeVideoInBackground(postId, mediaKey) {
         });
 
         const videoStream = (metadata.streams || []).find(s => s.codec_type === 'video');
-        const srcHeight = videoStream ? parseInt(videoStream.height, 10) : 0;
-        const srcWidth  = videoStream ? parseInt(videoStream.width,  10) : 0;
-        console.log(`[VideoTranscoder] Source dimensions: ${srcWidth}x${srcHeight}`);
+        const rawSrcHeight = videoStream ? parseInt(videoStream.height, 10) : 0;
+        const rawSrcWidth  = videoStream ? parseInt(videoStream.width,  10) : 0;
+        const rotTag = Number(videoStream?.tags?.rotate || 0);
+        const sideRot = Number((videoStream?.side_data_list || []).find((sd) => sd && sd.rotation !== undefined)?.rotation || 0);
+        const absRot = Math.abs(rotTag || sideRot) % 360;
+        const isRotated90 = absRot === 90 || absRot === 270;
+        const srcWidth = isRotated90 ? rawSrcHeight : rawSrcWidth;
+        const srcHeight = isRotated90 ? rawSrcWidth : rawSrcHeight;
+        console.log(`[VideoTranscoder] Display dimensions: ${srcWidth}x${srcHeight} (raw ${rawSrcWidth}x${rawSrcHeight}, rot ${absRot})`);
 
         // Set estimated processing time dynamically based on video duration
         const duration = metadata.format ? parseFloat(metadata.format.duration || 0) : 0;
@@ -230,6 +237,8 @@ export async function transcodeVideoInBackground(postId, mediaKey) {
             videoQualities:      initialQualities,
             videoOriginalHeight: srcShortSide,
             videoOriginalWidth:  srcLongSide,
+            videoWidth:          srcWidth,
+            videoHeight:         srcHeight,
             isProcessing:        true,
             processingProgress:  0,
             processingStage:     `${maxLabel} kaynak video yüklendi, alt kaliteler ayrıştırılıyor...`,
@@ -312,6 +321,7 @@ export async function transcodeVideoInBackground(postId, mediaKey) {
                         Bucket: bucketName,
                         Key: r2ThumbKey,
                         ContentType: 'image/jpeg',
+                        CacheControl: 'public, max-age=31536000, immutable',
                         ContentLength: thumbStat.size,
                         Body: thumbStream
                     }));

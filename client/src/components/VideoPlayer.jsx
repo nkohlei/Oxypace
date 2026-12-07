@@ -12,6 +12,7 @@ import TimelineScrubPreview from './TimelineScrubPreview';
 import './VideoPlayer.css';
 
 const mountedVideos = new Set();
+const videoDimensionsCache = new Map();
 let scrollTimeout = null;
 let scrollThrottleTimer = null;
 let cachedAutoplayOff = typeof window !== 'undefined' && localStorage.getItem('video_autoplay') === 'off';
@@ -329,7 +330,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
-const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360, video720, video1080, video1440, video2160, videoOriginal, originalHeight, poster, className, isProcessing = false, processingProgress = 0, processingStage = 'Kaliteler ayrıştırılıyor...', estimatedTime = 'Hesaplanıyor...', watchParty, disableWatchSync = false, serverNow: serverNowProp, onReady, onPlay, onPause, onSeek, volume: propVolume, muted: propMuted, onVolumeChange, onMuteChange }) => {
+const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360, video720, video1080, video1440, video2160, videoOriginal, originalHeight, initialWidth = 0, initialHeight = 0, poster, className, isProcessing = false, processingProgress = 0, processingStage = 'Kaliteler ayrıştırılıyor...', estimatedTime = 'Hesaplanıyor...', watchParty, disableWatchSync = false, serverNow: serverNowProp, onReady, onPlay, onPause, onSeek, volume: propVolume, muted: propMuted, onVolumeChange, onMuteChange }) => {
   const { user } = useAuth();
   const videoRefA = useRef(null);
   const videoRefB = useRef(null);
@@ -369,7 +370,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   });
   const [derivedPoster, setDerivedPoster] = useState(null);
   const [isWaiting, setIsWaiting] = useState(false);
-  const [naturalDimensions, setNaturalDimensions] = useState(null);
+  const [naturalDimensions, setNaturalDimensions] = useState(() => {
+    const w = Number(initialWidth) || 0;
+    const h = Number(initialHeight) || 0;
+    if (w > 0 && h > 0) return { width: w, height: h };
+    const key = videoUrl || src || '';
+    if (key && videoDimensionsCache.has(key)) return videoDimensionsCache.get(key);
+    return null;
+  });
   const [probedOriginalHeight, setProbedOriginalHeight] = useState(0);
 
   const containerRef = useRef(null);
@@ -1632,8 +1640,17 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   const handleLoadedMetadataActive = useCallback(() => {
     const el = getActiveEl(); if (!el) return;
     setIsWaiting(false);
-    if (el.videoWidth && el.videoHeight && !naturalDimensions) {
-      setNaturalDimensions({ width: el.videoWidth, height: el.videoHeight });
+    if (el.videoWidth && el.videoHeight) {
+      const cacheKey = videoUrl || src || '';
+      if (cacheKey) {
+        if (videoDimensionsCache.size > 400) {
+          videoDimensionsCache.delete(videoDimensionsCache.keys().next().value);
+        }
+        videoDimensionsCache.set(cacheKey, { width: el.videoWidth, height: el.videoHeight });
+      }
+      if (!naturalDimensions || naturalDimensions.width !== el.videoWidth || naturalDimensions.height !== el.videoHeight) {
+        setNaturalDimensions({ width: el.videoWidth, height: el.videoHeight });
+      }
     }
     handleCaptureFrame(el);
     handleTimeUpdate();
