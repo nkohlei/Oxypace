@@ -1553,3 +1553,108 @@ body:has(.global-upload-banner) .app-wrapper {
 .nav-theme-toggle-btn:hover {
     background: var(--bg-hover) !important;
 }
+
+/* ── Logout Confirmation Modal ── */
+.navbar-logout-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 100020;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.navbar-logout-confirm-dialog {
+    width: 100%;
+    max-width: 360px;
+    background: #12141a;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 22px 22px 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    text-align: center;
+    box-sizing: border-box;
+}
+
+:root[data-theme='light'] .navbar-logout-confirm-dialog,
+[data-theme='light'] .navbar-logout-confirm-dialog {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+}
+
+.navbar-logout-confirm-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    margin: 0 auto 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(239, 68, 68, 0.14);
+    color: #ef4444;
+}
+
+.navbar-logout-confirm-title {
+    margin: 0 0 6px;
+    font-size: 16.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.navbar-logout-confirm-desc {
+    margin: 0 0 18px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+.navbar-logout-confirm-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.navbar-logout-btn-cancel,
+.navbar-logout-btn-confirm {
+    flex: 1;
+    height: 40px;
+    border-radius: 999px !important;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.14s ease;
+}
+
+.navbar-logout-btn-cancel {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-primary);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.navbar-logout-btn-cancel:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme='light'] .navbar-logout-btn-cancel,
+[data-theme='light'] .navbar-logout-btn-cancel {
+    background: rgba(15, 23, 42, 0.05);
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme='light'] .navbar-logout-btn-cancel:hover,
+[data-theme='light'] .navbar-logout-btn-cancel:hover {
+    background: rgba(15, 23, 42, 0.1);
+}
+
+.navbar-logout-btn-confirm {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+.navbar-logout-btn-confirm:hover {
+    background: #b91c1c;
+}

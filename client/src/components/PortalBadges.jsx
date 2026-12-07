@@ -1,5 +1,6 @@
 import React from 'react';
 import Badge from './Badge';
+import BadgeTooltip from './BadgeTooltip';
 import { getImageUrl } from '../utils/imageUtils';
 import './PortalBadges.css';
 
@@ -40,16 +41,27 @@ const PortalBadges = ({ portal, size = 18 }) => {
                 <Badge key={`${slug}-${idx}`} type={slug} size={verifiedSize} />
             ))}
             {hasCustom && (
-                <span
-                    className={`custom-badge-frame shape-${shape} border-${borderStyle}`}
-                    title={portal.customBadge.name || 'Özel Portal Rozeti'}
+                <BadgeTooltip
+                    label={portal.customBadge.name || 'Özel Portal Rozeti'}
+                    affiliation={portal.customBadge.affiliation || portal.customBadge.linkedPortalName || ''}
+                    description={portal.customBadge.description || ''}
+                    preview={
+                        <img
+                            src={getImageUrl(portal.customBadge.url)}
+                            alt={portal.customBadge.name || 'Özel Portal Rozeti'}
+                        />
+                    }
                 >
-                    <img
-                        src={getImageUrl(portal.customBadge.url)}
-                        alt={portal.customBadge.name || 'Özel Portal Rozeti'}
-                        className="custom-badge-icon"
-                    />
-                </span>
+                    <span className={`custom-badge-frame shape-${shape} border-${borderStyle}`}>
+                        <img
+                            src={getImageUrl(portal.customBadge.url)}
+                            alt={portal.customBadge.name || 'Özel Portal Rozeti'}
+                            className="custom-badge-icon"
+                            loading="eager"
+                            decoding="async"
+                        />
+                    </span>
+                </BadgeTooltip>
             )}
         </span>
     );

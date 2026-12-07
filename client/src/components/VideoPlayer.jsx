@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Volume2, VolumeX, Check, Maximize, Play, Pause, RotateCcw, RotateCw, Film } from 'lucide-react';
+import { Volume2, VolumeX, Check, Maximize, Play, Pause, RotateCcw, RotateCw, Film, Smartphone } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { useGlobalStore } from '../store/useGlobalStore';
@@ -7,6 +7,7 @@ import { getImageUrl } from '../utils/imageUtils';
 import { useAuth } from '../context/AuthContext';
 import { adsConfig } from '../config/ads';
 import { isPerfLiteActive } from '../utils/performanceMode';
+import { lockPortrait, toggleWatchPartyOrientation, setNativeImmersiveFullscreen } from '../utils/orientationManager';
 import TimelineScrubPreview from './TimelineScrubPreview';
 import './VideoPlayer.css';
 
@@ -1682,23 +1683,30 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     if (onPlay) onPlay(el.currentTime);
   }, [activeVideo, onPlay, startControlsTimeout]);
 
-  // ─── Video Area Click: 1st tap shows controls, 2nd tap pauses/plays ───
-  const handleVideoAreaClick = useCallback((e) => {
-    e.stopPropagation();
-    if (isSettingsOpen || isQualityMenuOpen) {
-      setIsSettingsOpen(false);
-      setIsQualityMenuOpen(false);
-      return;
-    }
+  const [isMobileDevice] = useState(() =>
+    Capacitor.isNativePlatform() ||
+    (typeof window !== 'undefined' &&
+      (window.innerWidth <= 768 ||
+        (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)))
+  );
 
-    // If center play button is showing on cover, clicking starts playback immediately
-    if (showCenterPlayBtn) {
-      handleCenterPlayClick(e);
-      return;
-    }
+  // Double-tap seek state & refs (matches WatchPartyPlayer gesture UX)
+  const [doubleTapFeedback, setDoubleTapFeedback] = useState(null); // { side: 'left'|'right', seconds: number, id: number }
+  const lastTapInfoRef = useRef({ time: 0, side: null });
+  const singleTapTimerRef = useRef(null);
+  const doubleTapAccumRef = useRef({ side: null, seconds: 0 });
+  const doubleTapClearTimerRef = useRef(null);
 
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+      if (doubleTapClearTimerRef.current) clearTimeout(doubleTapClearTimerRef.current);
+    };
+  }, []);
+
+  const executeSingleVideoTap = useCallback(() => {
     // 1st click: If controls are currently hidden, first click reveals the controls cleanly
-    if (!showControls) {
+    if (!showControlsRef.current) {
       const el = getActiveEl();
       if (el && Number.isFinite(el.currentTime)) {
         lastWholeSecRef.current = Math.floor(el.currentTime);
@@ -1746,7 +1754,69 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       setShowControls(true);
       startControlsTimeout(2000);
     }
-  }, [showCenterPlayBtn, handleCenterPlayClick, showControls, isSettingsOpen, isQualityMenuOpen, activeVideo, startControlsTimeout, watchParty, onPlay, onPause]);
+  }, [activeVideo, startControlsTimeout, watchParty, onPlay, onPause]);
+
+  // ─── Video Area Click: Double-tap left/right seeks -10s/+10s; single tap shows controls / toggles play ───
+  const handleVideoAreaClick = useCallback((e) => {
+    e.stopPropagation();
+    if (isSettingsOpen || isQualityMenuOpen) {
+      setIsSettingsOpen(false);
+      setIsQualityMenuOpen(false);
+      return;
+    }
+
+    // If center play button is showing on cover, clicking starts playback immediately
+    if (showCenterPlayBtn) {
+      handleCenterPlayClick(e);
+      return;
+    }
+
+    // Double-tap left/right seek detection (active on mobile & touch, plus fullscreen)
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!isAdPlaying && rect && rect.width > 0 && typeof e.clientX === 'number') {
+      const relX = (e.clientX - rect.left) / rect.width;
+      const tapZone = relX < 0.36 ? 'left' : (relX > 0.64 ? 'right' : 'center');
+      const now = Date.now();
+      const prevTap = lastTapInfoRef.current;
+
+      if (tapZone !== 'center' && prevTap.side === tapZone && (now - prevTap.time) < 300) {
+        // Double tap confirmed -> cancel pending single tap and seek -10s / +10s
+        if (singleTapTimerRef.current) {
+          clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
+        }
+        lastTapInfoRef.current = { time: now, side: tapZone };
+
+        const delta = tapZone === 'left' ? -10 : 10;
+        handleSeekOffset(delta);
+
+        const prevAccum = doubleTapAccumRef.current;
+        const nextSeconds = prevAccum.side === tapZone ? prevAccum.seconds + 10 : 10;
+        doubleTapAccumRef.current = { side: tapZone, seconds: nextSeconds };
+        setDoubleTapFeedback({ side: tapZone, seconds: nextSeconds, id: now });
+
+        if (doubleTapClearTimerRef.current) clearTimeout(doubleTapClearTimerRef.current);
+        doubleTapClearTimerRef.current = setTimeout(() => {
+          doubleTapAccumRef.current = { side: null, seconds: 0 };
+          setDoubleTapFeedback(null);
+        }, 700);
+        return;
+      }
+
+      lastTapInfoRef.current = { time: now, side: tapZone };
+
+      if (isMobileDevice && tapZone !== 'center') {
+        if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = setTimeout(() => {
+          singleTapTimerRef.current = null;
+          executeSingleVideoTap();
+        }, 240);
+        return;
+      }
+    }
+
+    executeSingleVideoTap();
+  }, [showCenterPlayBtn, handleCenterPlayClick, isSettingsOpen, isQualityMenuOpen, isAdPlaying, isMobileDevice, handleSeekOffset, executeSingleVideoTap]);
 
   // ─── Dedicated Play/Pause Button Click (Direct toggle) ─────────────────
   const handlePlayPauseBtnClick = useCallback((e) => {
@@ -1832,75 +1902,43 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
 
   const [isLandscapeLocked, setIsLandscapeLocked] = useState(false);
 
-  // Strictly enforce portrait on native mobile app whenever fullscreen ends
+  // Strictly enforce portrait & restore system bars whenever fullscreen ends
   useEffect(() => {
     if (!isFullscreen) {
       setIsLandscapeLocked(false);
-      if (Capacitor.isNativePlatform()) {
-        try {
-          Capacitor.Plugins?.ScreenOrientationManager?.setOrientation({ orientation: 'portrait' });
-        } catch (_) {}
-      }
-      if (typeof window !== 'undefined' && window.screen?.orientation?.unlock) {
-        try {
-          window.screen.orientation.unlock();
-        } catch (_) {}
-      }
+      lockPortrait().catch(() => {});
+      setNativeImmersiveFullscreen(false).catch(() => {});
     }
   }, [isFullscreen]);
 
   // Clean up orientation lock on unmount
   useEffect(() => {
     return () => {
-      if (Capacitor.isNativePlatform()) {
-        try {
-          Capacitor.Plugins?.ScreenOrientationManager?.setOrientation({ orientation: 'portrait' });
-        } catch (_) {}
-      }
-      if (typeof window !== 'undefined' && window.screen?.orientation?.unlock) {
-        try {
-          window.screen.orientation.unlock();
-        } catch (_) {}
-      }
+      lockPortrait().catch(() => {});
+      setNativeImmersiveFullscreen(false).catch(() => {});
     };
   }, []);
 
   const handleRotateScreen = useCallback(async (e) => {
     if (e?.stopPropagation) e.stopPropagation();
 
-    // Native mobile app is strictly portrait-only outside WatchParty fullscreen
-    if (Capacitor.isNativePlatform()) {
-      try {
-        Capacitor.Plugins?.ScreenOrientationManager?.setOrientation({ orientation: 'portrait' });
-      } catch (_) {}
-      setIsLandscapeLocked(false);
-      return;
-    }
-
-    // Standard Web Screen Orientation API (Mobile browsers)
-    if (typeof window !== 'undefined' && window.screen?.orientation) {
-      try {
-        const isCurrentlyLandscape = window.screen.orientation.type?.includes('landscape') || isLandscapeLocked;
-        if (isCurrentlyLandscape) {
-          if (window.screen.orientation.lock) {
-            await window.screen.orientation.lock('portrait').catch(() => {});
-          } else if (window.screen.orientation.unlock) {
-            window.screen.orientation.unlock();
-          }
-          setIsLandscapeLocked(false);
-        } else {
-          if (window.screen.orientation.lock) {
-            await window.screen.orientation.lock('landscape').catch(() => {});
-          }
-          setIsLandscapeLocked(true);
-        }
-        return;
-      } catch (err) {
-        console.warn('Web screen.orientation error:', err);
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+    // If user taps rotate while not yet in fullscreen, enter fullscreen first so landscape fills the screen cleanly
+    if (!fsEl && !isLandscapeLocked && containerRef.current) {
+      const req = containerRef.current.requestFullscreen || containerRef.current.webkitRequestFullscreen || containerRef.current.mozRequestFullScreen || containerRef.current.msRequestFullscreen;
+      if (req) {
+        try {
+          await req.call(containerRef.current);
+        } catch (_) {}
       }
     }
 
-    setIsLandscapeLocked(prev => !prev);
+    const nextOrientation = await toggleWatchPartyOrientation(isLandscapeLocked);
+    const nextIsLandscape = nextOrientation === 'landscape';
+    setIsLandscapeLocked(nextIsLandscape);
+    if (Capacitor.isNativePlatform()) {
+      setNativeImmersiveFullscreen(nextIsLandscape || !!document.fullscreenElement).catch(() => {});
+    }
   }, [isLandscapeLocked]);
 
   const handleMouseMove = useCallback((e) => {
@@ -1940,6 +1978,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   const richVideoBg = 'radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.5) 0%, rgba(10, 15, 26, 0.95) 100%), #0a0e17';
 
   let containerStyle = {};
+  let orientationClass = '';
   if (isFullscreen) {
     containerStyle = {
       width: '100vw',
@@ -1973,29 +2012,36 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   } else if (hasDimensions) {
     const { width, height } = naturalDimensions;
     const ratio = width / height;
-    
-    // Bounds: 9:16 (0.5625) and 16:9 (1.7778)
-    const isAbsurd = ratio < 0.5625 || ratio > 1.7778;
-    
-    if (isAbsurd) {
-      // Absurd ratio: clamp the container to the nearest boundary with rich modern gradient
-      const clampedRatio = ratio < 0.5625 ? 0.5625 : 1.7778;
+
+    if (ratio < 0.85) {
+      // Portrait / Vertical video: strict bounded frame, video cleanly centered inside
+      orientationClass = 'media-orient-portrait';
       containerStyle = {
-        aspectRatio: `${clampedRatio}`,
-        background: richVideoBg,
         width: '100%',
+        background: richVideoBg,
       };
-    } else {
-      // Normal ratio: use the exact original aspect ratio and rich gradient if it is taller than 16:9
+    } else if (ratio <= 1.08) {
+      // Square / near-square video: keeps its natural aspect ratio within max-height bounds
+      orientationClass = 'media-orient-square';
       containerStyle = {
         aspectRatio: `${width}/${height}`,
-        background: ratio < 1.7778 ? richVideoBg : 'transparent',
-        boxShadow: ratio < 1.7778 ? '0 10px 40px -15px rgba(0, 0, 0, 0.7)' : 'none',
         width: '100%',
+        background: richVideoBg,
+      };
+    } else {
+      // Landscape video: unconstrained natural aspect ratio unless ultra-thin (> 2.65)
+      orientationClass = 'media-orient-landscape';
+      const clampedLandscape = Math.min(ratio, 2.65);
+      containerStyle = {
+        aspectRatio: `${clampedLandscape}`,
+        width: '100%',
+        background: ratio > 2.65 ? richVideoBg : '#0a0e17',
       };
     }
   } else {
+    orientationClass = 'media-orient-landscape';
     containerStyle = {
+      aspectRatio: '16 / 9',
       background: richVideoBg,
       width: '100%',
     };
@@ -2044,7 +2090,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   return (
     <div
       ref={containerRef}
-      className={`native-player-container left-aligned v16-scale ${className || ''} ${isFullscreen ? 'is-fullscreen' : ''} ${isQualityMenuOpen || isSettingsOpen ? 'has-open-menu' : ''}`}
+      className={`native-player-container left-aligned v16-scale ${orientationClass} ${className || ''} ${isFullscreen ? 'is-fullscreen' : ''} ${isQualityMenuOpen || isSettingsOpen ? 'has-open-menu' : ''}`}
       style={containerStyle}
       onClick={handleVideoAreaClick}
       onMouseMove={handleMouseMove}
@@ -2077,6 +2123,20 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       {!watchParty && isWaiting && (
         <div className="native-loader-overlay">
           <div className="pro-spinner" />
+        </div>
+      )}
+
+      {/* Double-tap seek feedback ripple (Left -10s / Right +10s) */}
+      {doubleTapFeedback && (
+        <div
+          key={doubleTapFeedback.id}
+          className={`native-doubletap-feedback side-${doubleTapFeedback.side}`}
+          aria-hidden="true"
+        >
+          <div className="native-doubletap-pill">
+            {doubleTapFeedback.side === 'left' ? <RotateCcw size={20} /> : <RotateCw size={20} />}
+            <span>{doubleTapFeedback.side === 'left' ? `-${doubleTapFeedback.seconds} sn` : `+${doubleTapFeedback.seconds} sn`}</span>
+          </div>
         </div>
       )}
 
@@ -2216,7 +2276,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
               <span>{formatTime(duration)}</span>
             </div>
 
-            {!isAdPlaying && (
+            {!isAdPlaying && !isMobileDevice && (
               <>
                 <button className="native-skip-btn" onClick={(e) => handleSeekOffset(-10, e)} title="10 Saniye Geri">
                   <RotateCcw size={16} />
@@ -2285,15 +2345,15 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
               </>
             )}
 
-            {isFullscreen && !Capacitor.isNativePlatform() && (
-              <button 
+            {isMobileDevice && (
+              <button
                 type="button"
-                className="native-rotate-btn" 
-                onClick={handleRotateScreen} 
-                title="Ekranı Döndür" 
-                aria-label="Ekranı Döndür"
+                className={`native-rotate-btn ${isLandscapeLocked ? 'active' : ''}`}
+                onClick={handleRotateScreen}
+                title={isLandscapeLocked ? 'Dikey Moda Dön' : 'Yatay Döndür'}
+                aria-label={isLandscapeLocked ? 'Dikey Moda Dön' : 'Yatay Döndür'}
               >
-                <RotateCw size={18} />
+                <Smartphone size={17} style={{ transform: isLandscapeLocked ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 0.2s ease' }} />
               </button>
             )}
 

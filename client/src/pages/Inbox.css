@@ -634,7 +634,7 @@
     box-shadow: none;
     display: flex;
     align-items: center;
-    padding: 0 14px;
+    padding: 0 12px 0 7px;
     height: 48px; /* Compact height */
     width: 100%;
     margin: 0 !important;
@@ -658,27 +658,40 @@
     border-color: rgba(0, 0, 0, 0.22);
 }
 
-/* Plus/Upload Button inside input */
+/* Plus/Upload Button inside input — mathematically concentric with 48px pill curve (7px top/bottom/left) */
 .upload-btn {
-    background-color: #383a40;
-    /* Dark circle background */
-    border-radius: 50%;
-    width: 32px;
-    height: 32px;
-    margin-right: 12px;
-    color: #b9bbbe;
-    display: flex;
+    background-color: #2f3138;
+    border-radius: 50% !important;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0 !important;
+    margin-right: 10px;
+    color: #c5c8ce;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
     border: none;
     flex-shrink: 0;
 }
 
-.upload-btn:hover {
-    color: var(--text-primary);
-    background-color: var(--bg-hover);
+.upload-btn:hover,
+.upload-btn.active {
+    color: #ffffff;
+    background-color: #3f424b;
+}
+
+[data-theme='light'] .upload-btn {
+    background-color: #e4e6eb;
+    color: #334155;
+}
+
+[data-theme='light'] .upload-btn:hover,
+[data-theme='light'] .upload-btn.active {
+    background-color: #d4d8e0;
+    color: #0f172a;
 }
 
 .message-input-wrapper input,

@@ -116,8 +116,23 @@ const Portal = () => {
     const [countdown, setCountdown] = useState(null); // { days, hours, minutes, seconds }
     const [isMember, setIsMember] = useState(false);
 
-    // Channel State
-    const [currentChannel, setCurrentChannel] = useState(null);
+    // Channel State (initialize synchronously from return context / URL / cached portal for 0ms Frame-1 render)
+    const [currentChannel, setCurrentChannel] = useState(() => {
+        const cached = getCached(`oxypace_portal_cache_${id}`);
+        if (!cached || String(cached._id) !== String(id) || !Array.isArray(cached.channels) || cached.channels.length === 0) {
+            return null;
+        }
+        const returnCh = pendingReturnCtxRef.current?.channelId;
+        if (returnCh) {
+            const m = cached.channels.find((c) => String(c._id) === String(returnCh));
+            if (m) return m._id;
+        }
+        if (urlChannel) {
+            const m = cached.channels.find((c) => String(c._id) === String(urlChannel));
+            if (m) return m._id;
+        }
+        return cached.channels[0]?._id || null;
+    });
     const [channelPostCounts, setChannelPostCounts] = useState({});
     const [hasScrolledToPost, setHasScrolledToPost] = useState(false);
     const [messageText, setMessageText] = useState('');
@@ -162,7 +177,23 @@ const Portal = () => {
     const [showPortalInfo, setShowPortalInfo] = useState(false);
     const isTanitimPortal = Boolean(portal?.name && /Oxypace Tan[ıi]t[ıi]m/i.test(portal.name));
     const isOxypaceAdmin = Boolean(user && (user.username?.toLowerCase() === 'oxypace' || user.isAdmin));
-    const canCreatePostInPortal = isTanitimPortal ? isOxypaceAdmin : (user && isMember);
+    const isPortalManager = Boolean(
+        user &&
+        portal &&
+        (String(portal.owner?._id || portal.owner || '') === String(user._id) ||
+            (Array.isArray(portal.admins) && portal.admins.some((a) => String(a?._id || a) === String(user._id))))
+    );
+    const isRegisteredBot = Boolean(user?.isBot);
+    const activeChannelMeta = portal?.channels?.find((c) => String(c._id) === String(currentChannel));
+    const isAnnouncementChannel = Boolean(activeChannelMeta?.isReadOnly || activeChannelMeta?.type === 'announcement');
+    const isRestrictedByAnnouncement =
+        Boolean(portal?.isReadOnly || isAnnouncementChannel) &&
+        !isPortalManager &&
+        !isOxypaceAdmin &&
+        !isRegisteredBot;
+    const canCreatePostInPortal = isTanitimPortal
+        ? isOxypaceAdmin
+        : (Boolean(user && isMember) && !isRestrictedByAnnouncement);
     const plusMenuRef = useRef(null);
     const plusButtonRef = useRef(null);
 
@@ -1279,19 +1310,33 @@ const Portal = () => {
     }, [id, currentChannel, isMobileView, mobileChannelOpen, urlChannel]);
 
     // Restore exact feed scroll position / post element when returning from PostDetail
-    useEffect(() => {
+    useLayoutEffect(() => {
         const ctx = pendingReturnCtxRef.current;
         if (!ctx || String(ctx.portalId) !== String(id)) return;
         if (ctx.channelId && currentChannel && String(ctx.channelId) !== String(currentChannel)) return;
         if (contentLoading || !Array.isArray(posts) || posts.length === 0) return;
 
+        let userInteracted = false;
+        const onUserInteract = () => {
+            userInteracted = true;
+        };
+
+        const feedEl = feedRef.current || document.querySelector('.portal-feed-container.discord-feed') || document.querySelector('.discord-feed');
+
         const restoreScroll = () => {
+            if (userInteracted) return false;
             const postEl = ctx.postId ? document.getElementById(`post-${ctx.postId}`) : null;
             if (postEl) {
-                postEl.scrollIntoView({ behavior: 'instant', block: 'center' });
+                if (feedEl && feedEl.contains(postEl)) {
+                    const feedRect = feedEl.getBoundingClientRect();
+                    const postRect = postEl.getBoundingClientRect();
+                    const delta = postRect.top - feedRect.top - (feedRect.height / 2 - Math.min(postRect.height, feedRect.height * 0.7) / 2);
+                    feedEl.scrollTop = Math.max(0, feedEl.scrollTop + delta);
+                } else {
+                    postEl.scrollIntoView({ behavior: 'instant', block: 'center' });
+                }
                 return true;
             }
-            const feedEl = feedRef.current || document.querySelector('.portal-feed-container.discord-feed');
             if (feedEl && typeof ctx.scrollTop === 'number' && ctx.scrollTop > 0) {
                 feedEl.scrollTop = ctx.scrollTop;
                 return true;
@@ -1299,20 +1344,29 @@ const Portal = () => {
             return false;
         };
 
-        const rafId = requestAnimationFrame(() => {
-            restoreScroll();
-        });
-        const settleTimer = setTimeout(() => {
+        // 1. Immediate synchronous jump before browser paint (eliminates top-of-feed flash)
+        restoreScroll();
+
+        window.addEventListener('wheel', onUserInteract, { passive: true, once: true });
+        window.addEventListener('touchstart', onUserInteract, { passive: true, once: true });
+
+        // 2. Re-pin after layout & media above settle
+        const rafId = requestAnimationFrame(() => restoreScroll());
+        const t1 = setTimeout(() => restoreScroll(), 110);
+        const t2 = setTimeout(() => {
             restoreScroll();
             pendingReturnCtxRef.current = null;
             try { sessionStorage.removeItem('oxypace_return_feed_context'); } catch (_) {}
-        }, 140);
+        }, 300);
 
         return () => {
             cancelAnimationFrame(rafId);
-            clearTimeout(settleTimer);
+            clearTimeout(t1);
+            clearTimeout(t2);
+            window.removeEventListener('wheel', onUserInteract);
+            window.removeEventListener('touchstart', onUserInteract);
         };
-    }, [id, currentChannel, contentLoading, posts]);
+    }, [id, currentChannel, contentLoading, posts.length]);
 
     // Scroll to specific post when loaded
     useEffect(() => {
@@ -1475,13 +1529,18 @@ const Portal = () => {
             abortControllerRef.current = new AbortController();
 
             let hasCachedPosts = false;
-            const parsed = getCached(cacheKey);
+            const returnSnapshot = pendingReturnCtxRef.current?.postId
+                ? getCached(`return_feed_${id}_${currentChannelId}`)
+                : null;
+            const parsed = (Array.isArray(returnSnapshot) && returnSnapshot.length > 0)
+                ? returnSnapshot
+                : getCached(cacheKey);
             if (Array.isArray(parsed) && parsed.length > 0) {
                 setPosts(parsed);
                 setContentLoading(false);
                 hasCachedPosts = true;
                 const returnCtx = pendingReturnCtxRef.current;
-                if (returnCtx && returnCtx.postId && parsed.length > 10) {
+                if (returnCtx && returnCtx.postId) {
                     shouldPreserveLoadedTailRef.current = true;
                 }
             }
@@ -1560,7 +1619,7 @@ const Portal = () => {
                     const existingIds = new Set(prev.map(p => p._id));
                     const uniqueNewPosts = newPosts.filter(p => !existingIds.has(p._id));
                     const merged = [...prev, ...uniqueNewPosts];
-                    setCached(cacheKey, merged.slice(0, 30), { session: true, local: false });
+                    setCached(cacheKey, merged.slice(0, 200));
                     return merged;
                 });
             } else {
@@ -1572,12 +1631,7 @@ const Portal = () => {
                     shouldPreserveLoadedTailRef.current = false;
                 }
                 setPosts(finalPosts);
-                setCached(cacheKey, finalPosts.slice(0, 15), {
-                    session: true,
-                    local: true,
-                    localValue: finalPosts.slice(0, 12),
-                    fallbackValue: finalPosts.slice(0, 10),
-                });
+                setCached(cacheKey, finalPosts.slice(0, 200));
             }
 
             setError('');
@@ -2313,7 +2367,7 @@ const Portal = () => {
                                                                 </div>
                                                             </button>
 
-                                                            {isTanitimPortal ? null : canCreatePostInPortal ? (
+                                                            {(isTanitimPortal || isRestrictedByAnnouncement) ? null : canCreatePostInPortal ? (
                                                                 <div className="channel-input-area">
                                                                     {showPlusMenu && createPortal(
                                                                         <div
@@ -2510,18 +2564,11 @@ const Portal = () => {
                                                                         <div className="message-input-wrapper">
                                                                             <button
                                                                                 ref={plusButtonRef}
+                                                                                type="button"
                                                                                 className={`input-action-btn upload-btn ${showPlusMenu ? 'active' : ''}`}
                                                                                 onClick={handlePlusToggle}
-                                                                                style={{
-                                                                                    backgroundColor: '#383a40',
-                                                                                    borderRadius: '50%',
-                                                                                    width: '32px',
-                                                                                    height: '32px',
-                                                                                    marginRight: '12px',
-                                                                                    color: showPlusMenu
-                                                                                        ? '#ffffff'
-                                                                                        : '#b9bbbe',
-                                                                                }}
+                                                                                title="Dosya veya medya ekle"
+                                                                                aria-label="Dosya veya medya ekle"
                                                                             >
                                                                                 <svg
                                                                                     width="18"

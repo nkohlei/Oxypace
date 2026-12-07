@@ -389,6 +389,15 @@ export const downloadFile = async (url, filename) => {
                                 resolveNativeWait({ cancelled: false });
                                 resolveNativeWait = null;
                             }
+                        } else if (data && data.status === 32) { // STATUS_CANCELLED
+                            if (progressListener) {
+                                progressListener.remove?.();
+                                progressListener = null;
+                            }
+                            if (typeof resolveNativeWait === 'function') {
+                                resolveNativeWait({ cancelled: true });
+                                resolveNativeWait = null;
+                            }
                         } else if (data && data.status === 16) { // STATUS_FAILED
                             if (!isCancelled) {
                                 progressToast.errorProgress('İndirme başarısız oldu');
@@ -414,6 +423,7 @@ export const downloadFile = async (url, filename) => {
                     filename: cleanFilename,
                     mimeType: resolvedMimeType,
                     isApk: false,
+                    dlToken,
                     title: cleanFilename,
                     description: 'Dosya indiriliyor...'
                 });

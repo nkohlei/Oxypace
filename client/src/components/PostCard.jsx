@@ -4,6 +4,8 @@ import { shouldShowTranslation } from '../utils/languageUtils';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useGlobalStore } from '../store/useGlobalStore';
+import { setCached } from '../utils/memoryCache';
 import { getImageUrl } from '../utils/imageUtils';
 import CommentSection from './CommentSection';
 import ShareModal from './ShareModal';
@@ -14,7 +16,6 @@ import { linkifyText, truncateAndLinkifyText, extractFirstUrl } from '../utils/l
 import VideoPlayer from './VideoPlayer';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
-import { useGlobalStore } from '../store/useGlobalStore';
 import './PostCard.css';
 import './MessageBubble.css';
 import LinkPreview from './LinkPreview';
@@ -779,13 +780,22 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                                     const pathMatch = window.location.pathname.match(/^\/portal\/([^/?#]+)/);
                                     const portalId = pathMatch?.[1] || (typeof post.portal === 'object' ? post.portal?._id : post.portal) || null;
                                     const channelId = (typeof post.channel === 'object' ? post.channel?._id : post.channel) || null;
-                                    const feedEl = document.querySelector('.portal-feed-container.discord-feed') || document.querySelector('.content-scroll-area');
+                                    const feedEl =
+                                        document.querySelector('.portal-feed-container.discord-feed') ||
+                                        document.querySelector('.discord-feed') ||
+                                        document.querySelector('.content-scroll-area');
+                                    const currentFeedPosts = useGlobalStore.getState().posts;
+                                    if (portalId && channelId && Array.isArray(currentFeedPosts) && currentFeedPosts.length > 0) {
+                                        const snapshot = currentFeedPosts.slice(0, 200);
+                                        setCached(`return_feed_${portalId}_${channelId}`, snapshot);
+                                        setCached(`portal_posts_${portalId}_${channelId}`, snapshot);
+                                    }
                                     sessionStorage.setItem('oxypace_return_feed_context', JSON.stringify({
                                         pathname: window.location.pathname,
                                         portalId: portalId ? String(portalId) : null,
                                         channelId: channelId ? String(channelId) : null,
                                         postId: String(post._id),
-                                        scrollTop: feedEl ? feedEl.scrollTop : 0,
+                                        scrollTop: feedEl ? feedEl.scrollTop : (window.scrollY || 0),
                                         timestamp: Date.now(),
                                     }));
                                 } catch (_) {}
@@ -996,7 +1006,7 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                         return (
                             <PostAttachments
                                 post={post}
-                                showVideoIdBadge={true}
+                                showVideoIdBadge={false}
                                 onCopyVideoId={handleCopyVideoId}
                                 copiedVideoId={copiedVideoId}
                             />
@@ -1087,18 +1097,6 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, isAdmin, priorit
                                         processingStage={post.processingStage}
                                         estimatedTime={post.estimatedTime}
                                     />
-                                    <div className="post-video-id-wrapper">
-                                        <span
-                                            className="post-video-id-badge"
-                                            onClick={handleCopyVideoId}
-                                            title="Birlikte İzle için Video ID'sini Kopyala"
-                                        >
-                                            <Film size={12} className="video-id-icon" />
-                                            <span className="video-id-label">Video ID:</span>
-                                            <code className="video-id-val">{post._id}</code>
-                                            {copiedVideoId ? <Check size={12} color="#10b981" /> : <Copy size={12} className="copy-icon" />}
-                                        </span>
-                                    </div>
                                 </>
                             ) : post.mediaType === 'youtube' ? (
                                 <YouTubeFacade media={post.media} />

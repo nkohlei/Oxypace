@@ -3,15 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import { X, ArrowUpRight, LogOut, UserPlus, ShieldCheck, Settings, MessageSquare } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
+import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import Badge from './Badge';
 import PortalBadges from './PortalBadges';
+import ProfileImageModal from './ProfileImageModal';
 import './PortalInfoModal.css';
 
 const PortalInfoModal = ({ portal, onClose, isMobile, onLeave, onJoinStatusChange, onOpenSettings }) => {
     const [portalData, setPortalData] = useState(portal || {});
     const [leaving, setLeaving] = useState(false);
     const [joining, setJoining] = useState(false);
+    const [showAvatarViewer, setShowAvatarViewer] = useState(false);
     const sheetRef = useRef(null);
     const isDraggingRef = useRef(false);
     const touchStartY = useRef(0);
@@ -224,11 +226,8 @@ const PortalInfoModal = ({ portal, onClose, isMobile, onLeave, onJoinStatusChang
         : portalData.banner
             ? getImageUrl(portalData.banner)
             : null;
-    const avatarSrc = portalData.avatar
-        ? (/\.gif($|\?)/i.test(portalData.avatar)
-            ? getImageUrl(portalData.avatar, 'original')
-            : getImageUrl(portalData.lowResAvatar || portalData.avatar, 'medium'))
-        : DEFAULT_PORTAL_AVATAR;
+    const avatarSrc = getAvatarUrl(portalData.avatar, DEFAULT_PORTAL_AVATAR);
+    const avatarOriginalSrc = portalData.avatar ? getImageUrl(portalData.avatar, 'original') : DEFAULT_PORTAL_AVATAR;
 
     const content = (
         <div className="portal-info-container">
@@ -244,24 +243,22 @@ const PortalInfoModal = ({ portal, onClose, isMobile, onLeave, onJoinStatusChang
                         decoding="async"
                     />
                 )}
-                <div className="portal-info-avatar-wrapper">
+                <div
+                    className="portal-info-avatar-wrapper"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setShowAvatarViewer(true);
+                    }}
+                    style={{ cursor: 'pointer' }}
+                    title="Portal görselini görüntüle"
+                >
                     <img
-                        src={avatarSrc || DEFAULT_PORTAL_AVATAR}
+                        src={avatarSrc}
                         alt={portalData.name}
                         className="portal-info-avatar-img"
                         loading="eager"
                         decoding="async"
-                        onError={(e) => {
-                            if (e.currentTarget.dataset.fallbackApplied) return;
-                            const orig = portalData.avatar ? getImageUrl(portalData.avatar, 'original') : null;
-                            if (orig && e.currentTarget.src !== orig && !e.currentTarget.dataset.origTried) {
-                                e.currentTarget.dataset.origTried = '1';
-                                e.currentTarget.src = orig;
-                            } else {
-                                e.currentTarget.dataset.fallbackApplied = '1';
-                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                            }
-                        }}
+                        onError={(e) => handleAvatarImageError(e, portalData.avatar, DEFAULT_PORTAL_AVATAR)}
                     />
                 </div>
                 <div className="portal-info-top-actions">
@@ -425,34 +422,51 @@ const PortalInfoModal = ({ portal, onClose, isMobile, onLeave, onJoinStatusChang
         </div>
     );
 
+    const avatarModal = (
+        <ProfileImageModal
+            isOpen={showAvatarViewer}
+            onClose={() => setShowAvatarViewer(false)}
+            imageSrc={avatarOriginalSrc}
+            isOwnProfile={false}
+            username={portalData.name}
+            fallbackAvatar={DEFAULT_PORTAL_AVATAR}
+        />
+    );
+
     if (isMobile) {
         return (
-            <div className="bottom-sheet-overlay" onClick={onClose}>
-                <div
-                    ref={sheetRef}
-                    className="bottom-sheet-content"
-                    onClick={e => e.stopPropagation()}
-                >
-                    <div 
-                        className="bottom-sheet-handle-wrapper"
-                        onTouchStart={handleTouchStart}
-                        onTouchMove={handleTouchMove}
-                        onTouchEnd={handleTouchEnd}
+            <>
+                <div className="bottom-sheet-overlay" onClick={onClose}>
+                    <div
+                        ref={sheetRef}
+                        className="bottom-sheet-content"
+                        onClick={e => e.stopPropagation()}
                     >
-                        <div className="bottom-sheet-handle" />
+                        <div 
+                            className="bottom-sheet-handle-wrapper"
+                            onTouchStart={handleTouchStart}
+                            onTouchMove={handleTouchMove}
+                            onTouchEnd={handleTouchEnd}
+                        >
+                            <div className="bottom-sheet-handle" />
+                        </div>
+                        {content}
                     </div>
-                    {content}
                 </div>
-            </div>
+                {avatarModal}
+            </>
         );
     }
 
     return (
-        <div className="portal-info-modal-overlay" onClick={onClose}>
-            <div className="portal-info-modal-card" onClick={e => e.stopPropagation()}>
-                {content}
+        <>
+            <div className="portal-info-modal-overlay" onClick={onClose}>
+                <div className="portal-info-modal-card" onClick={e => e.stopPropagation()}>
+                    {content}
+                </div>
             </div>
-        </div>
+            {avatarModal}
+        </>
     );
 };
 

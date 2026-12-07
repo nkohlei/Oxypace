@@ -1929,11 +1929,12 @@ const Inbox = () => {
                                             type="button"
                                             className={`upload-btn ${showPlusMenu ? 'active' : ''}`}
                                             onClick={handlePlusToggle}
-                                            title="Yükle"
+                                            title="Dosya veya medya ekle"
+                                            aria-label="Dosya veya medya ekle"
                                         >
                                             <svg
-                                                width="20"
-                                                height="20"
+                                                width="18"
+                                                height="18"
                                                 viewBox="0 0 24 24"
                                                 fill="currentColor"
                                                 style={{ pointerEvents: 'none' }}

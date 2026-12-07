@@ -273,8 +273,12 @@ router.post(
                 }
 
                 if (portal.isReadOnly) {
+                    const isPortalManager =
+                        portal.owner?.toString() === req.user._id.toString() ||
+                        (Array.isArray(portal.admins) && portal.admins.some((a) => a.toString() === req.user._id.toString()));
                     const isOxypaceUser = req.user.username?.toLowerCase() === 'oxypace' || req.user.isAdmin;
-                    if (!isOxypaceUser) {
+                    const isRegisteredBot = Boolean(req.user.isBot);
+                    if (!isOxypaceUser && !isPortalManager && !isRegisteredBot) {
                         return res.status(403).json({ message: 'Bu portal salt okunurdur. Yeni gönderi paylaşılamaz.' });
                     }
                 }
@@ -298,6 +302,20 @@ router.post(
                 }
                 const channelId = matchedChannel ? matchedChannel._id.toString() : String(rawChannel);
                 postData.channel = channelId;
+
+                // Announcement / Read-Only Channel Enforcement: only portal admins/owner, site admins, and registered bots may post
+                if (matchedChannel && (matchedChannel.isReadOnly || matchedChannel.type === 'announcement')) {
+                    const isPortalManager =
+                        portal.owner?.toString() === req.user._id.toString() ||
+                        (Array.isArray(portal.admins) && portal.admins.some((a) => a.toString() === req.user._id.toString()));
+                    const isSiteAdmin = req.user.username?.toLowerCase() === 'oxypace' || Boolean(req.user.isAdmin);
+                    const isRegisteredBot = Boolean(req.user.isBot);
+                    if (!isPortalManager && !isSiteAdmin && !isRegisteredBot) {
+                        return res.status(403).json({
+                            message: 'Bu duyuru kanalında yalnızca yöneticiler ve kayıtlı botlar paylaşım yapabilir.',
+                        });
+                    }
+                }
 
                 // Visual Channel Validation
                 if (matchedChannel && matchedChannel.type === 'image') {

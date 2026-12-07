@@ -4,7 +4,7 @@ import { X, Edit, Trash2 } from 'lucide-react';
 import { DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import './ProfileImageModal.css';
 
-const ProfileImageModal = ({ isOpen, onClose, imageSrc, isOwnProfile, onEdit, onRemove, canRemove = false, username }) => {
+const ProfileImageModal = ({ isOpen, onClose, imageSrc, isOwnProfile, onEdit, onRemove, canRemove = false, username, fallbackAvatar = DEFAULT_USER_AVATAR }) => {
     const [imgError, setImgError] = useState(false);
 
     useEffect(() => {
@@ -13,7 +13,8 @@ const ProfileImageModal = ({ isOpen, onClose, imageSrc, isOwnProfile, onEdit, on
 
     if (!isOpen) return null;
 
-    const resolvedSrc = imageSrc && !imgError ? imageSrc : DEFAULT_USER_AVATAR;
+    const resolvedSrc = imageSrc && !imgError ? imageSrc : fallbackAvatar;
+    const isDefaultSvg = typeof resolvedSrc === 'string' && resolvedSrc.includes('/defaults/');
 
     const modalContent = (
         <div className="profile-image-modal-overlay" onClick={onClose}>

@@ -1,0 +1,171 @@
+.badge-tooltip-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Desktop Hover Pill (replaces ugly native Chrome title box) ── */
+.oxy-badge-hover-pill {
+    position: fixed;
+    z-index: 100050;
+    pointer-events: none;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: rgba(15, 17, 23, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #f4f4f5;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    animation: oxyBadgeFadeIn 0.12s ease-out;
+}
+
+.oxy-badge-hover-pill.placement-top {
+    transform: translate(-50%, -100%);
+}
+
+.oxy-badge-hover-pill.placement-bottom {
+    transform: translate(-50%, 0);
+}
+
+:root[data-theme='light'] .oxy-badge-hover-pill,
+[data-theme='light'] .oxy-badge-hover-pill {
+    background: rgba(18, 21, 28, 0.94);
+    border-color: rgba(15, 23, 42, 0.16);
+    color: #ffffff;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+}
+
+/* ── Click / Tap Rich Info Popover ── */
+.oxy-badge-info-popover {
+    position: fixed;
+    z-index: 100060;
+    padding: 10px 13px;
+    border-radius: 12px;
+    background: rgba(16, 18, 24, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    color: #f4f4f5;
+    min-width: 140px;
+    max-width: min(272px, calc(100vw - 24px));
+    box-sizing: border-box;
+    animation: oxyBadgePopIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.oxy-badge-info-popover.title-only {
+    padding: 8px 12px;
+    min-width: auto;
+}
+
+.oxy-badge-info-popover.placement-top {
+    transform: translate(-50%, -100%);
+}
+
+.oxy-badge-info-popover.placement-bottom {
+    transform: translate(-50%, 0);
+}
+
+:root[data-theme='light'] .oxy-badge-info-popover,
+[data-theme='light'] .oxy-badge-info-popover {
+    background: rgba(255, 255, 255, 0.97);
+    border-color: rgba(15, 23, 42, 0.13);
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+    color: #0f172a;
+}
+
+.oxy-badge-popover-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.oxy-badge-info-popover.has-details .oxy-badge-popover-row {
+    align-items: flex-start;
+}
+
+.oxy-badge-popover-icon {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.oxy-badge-popover-icon img {
+    width: 22px;
+    height: 22px;
+    object-fit: cover;
+    border-radius: 5px;
+    display: block;
+}
+
+.oxy-badge-popover-body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.oxy-badge-popover-title {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: inherit;
+    word-break: break-word;
+}
+
+.oxy-badge-popover-affiliation {
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: rgba(228, 228, 231, 0.85);
+}
+
+.oxy-badge-popover-affiliation strong {
+    color: #ffffff;
+    font-weight: 700;
+}
+
+:root[data-theme='light'] .oxy-badge-popover-affiliation,
+[data-theme='light'] .oxy-badge-popover-affiliation {
+    color: #475569;
+}
+
+:root[data-theme='light'] .oxy-badge-popover-affiliation strong,
+[data-theme='light'] .oxy-badge-popover-affiliation strong {
+    color: #0f172a;
+}
+
+.oxy-badge-popover-desc {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: rgba(212, 212, 216, 0.78);
+    word-break: break-word;
+}
+
+:root[data-theme='light'] .oxy-badge-popover-desc,
+[data-theme='light'] .oxy-badge-popover-desc {
+    color: #475569;
+}
+
+@keyframes oxyBadgeFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes oxyBadgePopIn {
+    from { opacity: 0; scale: 0.94; }
+    to { opacity: 1; scale: 1; }
+}

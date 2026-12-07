@@ -31,17 +31,110 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @CapacitorPlugin(name = "Downloader")
 public class DownloaderPlugin extends Plugin {
 
+    private static class ActiveDownload {
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        volatile HttpURLConnection conn = null;
+        volatile InputStream in = null;
+        volatile File tempFile = null;
+        volatile Uri pendingUri = null;
+    }
+
+    private static class DownloadCancelledException extends IOException {
+        DownloadCancelledException() { super("Download cancelled by user"); }
+    }
+
     private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final ConcurrentHashMap<String, ActiveDownload> activeDownloads = new ConcurrentHashMap<>();
+    private volatile String latestDownloadToken = null;
     private long enqueuedDownloadId = -1;
     private Handler progressHandler = null;
     private Runnable progressRunnable = null;
     private BroadcastReceiver downloadReceiver = null;
+
+    @PluginMethod
+    public void cancelDownload(PluginCall call) {
+        String requestedToken = call.getString("dlToken", null);
+        boolean cancelledAny = false;
+
+        if (requestedToken != null && !requestedToken.isEmpty()) {
+            ActiveDownload target = activeDownloads.remove(requestedToken);
+            if (target != null) {
+                abortActiveDownload(target);
+                cancelledAny = true;
+            }
+        } else if (latestDownloadToken != null) {
+            ActiveDownload target = activeDownloads.remove(latestDownloadToken);
+            if (target != null) {
+                abortActiveDownload(target);
+                cancelledAny = true;
+            }
+        }
+
+        // Also cancel any remaining tracked direct downloads if requestedToken wasn't found
+        if (!cancelledAny && !activeDownloads.isEmpty()) {
+            for (String k : activeDownloads.keySet()) {
+                ActiveDownload target = activeDownloads.remove(k);
+                if (target != null) {
+                    abortActiveDownload(target);
+                    cancelledAny = true;
+                }
+            }
+        }
+
+        // Also cancel any active Android DownloadManager task if running
+        if (enqueuedDownloadId != -1) {
+            try {
+                Context ctx = getContext();
+                if (ctx != null) {
+                    DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
+                    if (dm != null) {
+                        dm.remove(enqueuedDownloadId);
+                    }
+                }
+            } catch (Exception ignored) {}
+            enqueuedDownloadId = -1;
+            cancelledAny = true;
+        }
+
+        JSObject cancelData = new JSObject();
+        cancelData.put("percentage", 0);
+        cancelData.put("status", 32); // STATUS_CANCELLED
+        if (requestedToken != null) cancelData.put("dlToken", requestedToken);
+        notifyListeners("downloadProgress", cancelData);
+
+        JSObject ret = new JSObject();
+        ret.put("cancelled", true);
+        ret.put("found", cancelledAny);
+        call.resolve(ret);
+    }
+
+    private void abortActiveDownload(final ActiveDownload active) {
+        if (active == null) return;
+        active.cancelled.set(true);
+        executor.execute(() -> {
+            try { if (active.in != null) active.in.close(); } catch (Exception ignored) {}
+            try { if (active.conn != null) active.conn.disconnect(); } catch (Exception ignored) {}
+            try {
+                if (active.tempFile != null && active.tempFile.exists()) {
+                    active.tempFile.delete();
+                }
+            } catch (Exception ignored) {}
+            try {
+                Context ctx = getContext();
+                if (ctx != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && active.pendingUri != null) {
+                    ctx.getContentResolver().delete(active.pendingUri, null, null);
+                }
+            } catch (Exception ignored) {}
+        });
+    }
 
     @PluginMethod
     public void downloadFile(PluginCall call) {
@@ -55,6 +148,10 @@ public class DownloaderPlugin extends Plugin {
         String mimeType = call.getString("mimeType", null);
         String title = call.getString("title", filename);
         String description = call.getString("description", "Dosya indiriliyor...");
+        String dlToken = call.getString("dlToken", null);
+        if (dlToken == null || dlToken.isEmpty()) {
+            dlToken = "dl_" + System.currentTimeMillis();
+        }
 
         // APK files: Route directly through Android DownloadManager for in-app upgrade
         if (filename.toLowerCase().endsWith(".apk") || (mimeType != null && mimeType.contains("package-archive"))) {
@@ -67,7 +164,7 @@ public class DownloaderPlugin extends Plugin {
             mimeType = resolveMimeType(filename);
         }
 
-        downloadMediaDirectly(call, url, filename, mimeType);
+        downloadMediaDirectly(call, url, filename, mimeType, dlToken);
     }
 
     private static String resolveMimeType(String filename) {
@@ -131,17 +228,25 @@ public class DownloaderPlugin extends Plugin {
      * 3. Patches MP4 creation/modification timestamps (mvhd, tkhd, mdhd) to the exact moment of download.
      * 4. Copies into MediaStore (Movies/Oxypace for video, Pictures/Oxypace for image) with real-time DATE_TAKEN.
      */
-    private void downloadMediaDirectly(PluginCall call, String fileUrl, String filename, String mimeType) {
+    private void downloadMediaDirectly(PluginCall call, String fileUrl, String filename, String mimeType, String dlToken) {
+        final ActiveDownload active = new ActiveDownload();
+        activeDownloads.put(dlToken, active);
+        latestDownloadToken = dlToken;
+
         JSObject ret = new JSObject();
         ret.put("success", true);
         ret.put("downloadId", System.currentTimeMillis());
+        ret.put("dlToken", dlToken);
         call.resolve(ret);
 
         executor.execute(new Runnable() {
             @Override
             public void run() {
                 Context context = getContext();
-                if (context == null) return;
+                if (context == null) {
+                    activeDownloads.remove(dlToken);
+                    return;
+                }
                 ContentResolver resolver = context.getContentResolver();
 
                 String lower = filename.toLowerCase();
@@ -156,6 +261,8 @@ public class DownloaderPlugin extends Plugin {
                 Uri targetUri = null;
 
                 try {
+                    if (active.cancelled.get()) throw new DownloadCancelledException();
+
                     long now = System.currentTimeMillis();
                     long nowSec = now / 1000;
 
@@ -163,16 +270,19 @@ public class DownloaderPlugin extends Plugin {
                     File cacheDir = context.getCacheDir();
                     if (!cacheDir.exists()) cacheDir.mkdirs();
                     tempDownloadFile = new File(cacheDir, "dl_" + System.currentTimeMillis() + "_" + filename);
+                    active.tempFile = tempDownloadFile;
                     fos = new FileOutputStream(tempDownloadFile);
 
                     String currentUrl = fileUrl.trim().replace(" ", "%20");
                     for (int redirect = 0; redirect < 5; redirect++) {
+                        if (active.cancelled.get()) throw new DownloadCancelledException();
                         URL u = new URL(currentUrl);
                         conn = (HttpURLConnection) u.openConnection();
+                        active.conn = conn;
                         conn.setInstanceFollowRedirects(true);
                         conn.setConnectTimeout(25000);
                         conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "Oxypace/2.2.5 (Android)");
+                        conn.setRequestProperty("User-Agent", "Oxypace/2.6.8 (Android)");
                         conn.connect();
 
                         int status = conn.getResponseCode();
@@ -190,7 +300,9 @@ public class DownloaderPlugin extends Plugin {
                         break;
                     }
 
+                    if (active.cancelled.get()) throw new DownloadCancelledException();
                     in = conn.getInputStream();
+                    active.in = in;
                     long totalLength = conn.getContentLengthLong();
 
                     byte[] buffer = new byte[65536]; // 64 KB
@@ -199,6 +311,7 @@ public class DownloaderPlugin extends Plugin {
                     int lastReportedPercent = -1;
 
                     while ((bytesRead = in.read(buffer)) != -1) {
+                        if (active.cancelled.get()) throw new DownloadCancelledException();
                         fos.write(buffer, 0, bytesRead);
                         totalBytesRead += bytesRead;
 
@@ -211,21 +324,29 @@ public class DownloaderPlugin extends Plugin {
                                 progressData.put("bytesDownloaded", totalBytesRead);
                                 progressData.put("bytesTotal", totalLength);
                                 progressData.put("status", 2); // STATUS_RUNNING
+                                progressData.put("dlToken", dlToken);
                                 notifyListeners("downloadProgress", progressData);
                             }
                         }
                     }
+
+                    if (active.cancelled.get()) throw new DownloadCancelledException();
 
                     fos.flush();
                     fos.close();
                     fos = null;
                     in.close();
                     in = null;
+                    active.in = null;
+
+                    if (active.cancelled.get()) throw new DownloadCancelledException();
 
                     // Step 2: Only optimize genuine MP4/MOV containers (never touch .pptx, .docx, .zip, .pdf, etc.)
                     if (isMp4Container && tempDownloadFile.exists() && tempDownloadFile.length() > 64) {
                         processAndOptimizeMp4(tempDownloadFile, now);
                     }
+
+                    if (active.cancelled.get()) throw new DownloadCancelledException();
 
                     // Step 3: Insert into MediaStore (Movies/Oxypace or Pictures/Oxypace)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -253,6 +374,7 @@ public class DownloaderPlugin extends Plugin {
                         }
 
                         targetUri = resolver.insert(collectionUri, values);
+                        active.pendingUri = targetUri;
                         if (targetUri == null) {
                             throw new IOException("MediaStore insert failed for " + filename);
                         }
@@ -262,10 +384,13 @@ public class DownloaderPlugin extends Plugin {
                             byte[] copyBuf = new byte[65536];
                             int r;
                             while ((r = fis.read(copyBuf)) != -1) {
+                                if (active.cancelled.get()) throw new DownloadCancelledException();
                                 out.write(copyBuf, 0, r);
                             }
                             out.flush();
                         }
+
+                        if (active.cancelled.get()) throw new DownloadCancelledException();
 
                         ContentValues finalValues = new ContentValues();
                         finalValues.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -276,6 +401,7 @@ public class DownloaderPlugin extends Plugin {
                             finalValues.put(MediaStore.Images.Media.DATE_TAKEN, now);
                         }
                         resolver.update(targetUri, finalValues, null, null);
+                        active.pendingUri = null;
 
                         try {
                             String realPath = getPathFromUri(resolver, targetUri);
@@ -306,37 +432,60 @@ public class DownloaderPlugin extends Plugin {
                             byte[] copyBuf = new byte[65536];
                             int r;
                             while ((r = fis.read(copyBuf)) != -1) {
+                                if (active.cancelled.get()) {
+                                    try { legacyDest.delete(); } catch (Exception ignored) {}
+                                    throw new DownloadCancelledException();
+                                }
                                 out.write(copyBuf, 0, r);
                             }
                             out.flush();
+                        }
+
+                        if (active.cancelled.get()) {
+                            try { legacyDest.delete(); } catch (Exception ignored) {}
+                            throw new DownloadCancelledException();
                         }
 
                         legacyDest.setLastModified(now);
                         MediaScannerConnection.scanFile(context.getApplicationContext(), new String[]{ legacyDest.getAbsolutePath() }, new String[]{ mimeType }, null);
                     }
 
+                    if (active.cancelled.get()) throw new DownloadCancelledException();
+
                     // Step 4: Emit completion 100%
                     JSObject doneData = new JSObject();
                     doneData.put("percentage", 100);
                     doneData.put("status", 8); // STATUS_SUCCESSFUL
+                    doneData.put("dlToken", dlToken);
                     notifyListeners("downloadProgress", doneData);
                     android.util.Log.d("DownloaderPlugin", "Media successfully downloaded, optimized & saved to Gallery: " + filename);
 
                 } catch (Exception e) {
-                    android.util.Log.e("DownloaderPlugin", "Direct media download failed: " + e.getMessage(), e);
-
+                    boolean wasCancelled = active.cancelled.get() || (e instanceof DownloadCancelledException);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && targetUri != null) {
                         try {
                             resolver.delete(targetUri, null, null);
                         } catch (Exception ignored) {}
                     }
 
-                    JSObject errData = new JSObject();
-                    errData.put("percentage", 0);
-                    errData.put("status", 16); // STATUS_FAILED
-                    errData.put("error", e.getMessage());
-                    notifyListeners("downloadProgress", errData);
+                    if (wasCancelled) {
+                        android.util.Log.d("DownloaderPlugin", "Direct media download cancelled cleanly: " + filename);
+                        JSObject cancelData = new JSObject();
+                        cancelData.put("percentage", 0);
+                        cancelData.put("status", 32); // STATUS_CANCELLED
+                        cancelData.put("dlToken", dlToken);
+                        notifyListeners("downloadProgress", cancelData);
+                    } else {
+                        android.util.Log.e("DownloaderPlugin", "Direct media download failed: " + e.getMessage(), e);
+                        JSObject errData = new JSObject();
+                        errData.put("percentage", 0);
+                        errData.put("status", 16); // STATUS_FAILED
+                        errData.put("error", e.getMessage());
+                        errData.put("dlToken", dlToken);
+                        notifyListeners("downloadProgress", errData);
+                    }
                 } finally {
+                    activeDownloads.remove(dlToken);
                     try { if (fos != null) fos.close(); } catch (Exception ignored) {}
                     try { if (in != null) in.close(); } catch (Exception ignored) {}
                     try { if (conn != null) conn.disconnect(); } catch (Exception ignored) {}

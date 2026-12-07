@@ -1,16 +1,16 @@
 export const APP_VERSION_CONFIG = {
-    latestVersion: '2.6.7',
-    versionCode: 268,
-    minSupportedVersionCode: 268,
-    otaVersion: '2.6.7-ota.26',
-    builtinOtaVersion: '2.6.7-ota.1',
+    latestVersion: '2.6.8',
+    versionCode: 269,
+    minSupportedVersionCode: 269,
+    otaVersion: '2.6.8-ota.1',
+    builtinOtaVersion: '2.6.8-ota.1',
     otaBundleUrl: 'https://api.oxypace.com.tr/downloads/bundle.zip',
-    otaMinNativeVersionCode: 268,
+    otaMinNativeVersionCode: 269,
     downloadUrl: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
     fallbackDownloadUrl: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
     forceUpdate: true,
     changelog:
-        'Oxypace 2.6.7: Cihaz güvenlik kilidi ve kilit ekranı bildirim gizliliği düzeltmeleri, tam ekran yatay film oynatımında üst durum çubuğu gizleme, canlı oda mobil kart hizalaması, portal üyelik isteği rozeti + anlık cihaz bildirimi, doğru portal katılım tarihleri, süresi dolan uyarı düzeltmesi ve yönetici paneli portal uyarı yönetimi.',
+        'Oxypace 2.6.8: Mobil indirme anlık iptal düzeltmesi, video çift dokunuşla sarma ve yatay döndürme, akıllı dikey/yatay medya çerçeveleme, görsel yakınlaştırma kararlılığı, modern rozet bilgi kartları, sıkıştırılmış hızlı özel ikonlar, post akışı tam konum geri dönüşü ve yeni varsayılan avatarlar.',
 };
 
 export default APP_VERSION_CONFIG;

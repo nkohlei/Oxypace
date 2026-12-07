@@ -75,6 +75,10 @@ const userSchema = new mongoose.Schema(
                 type: String,
                 default: 'thin',
             },
+            affiliation: {
+                type: String,
+                default: '',
+            },
         },
         verificationRequest: {
             status: {

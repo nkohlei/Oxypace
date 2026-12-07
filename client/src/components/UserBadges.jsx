@@ -1,5 +1,6 @@
 import React from 'react';
 import Badge from './Badge';
+import BadgeTooltip from './BadgeTooltip';
 import { getImageUrl } from '../utils/imageUtils';
 import './UserBadges.css';
 
@@ -34,19 +35,28 @@ const UserBadges = ({ user, size = 18 }) => {
                 <Badge type={user.verificationBadge} size={verifiedSize} />
             )}
             {hasCustom && (
-                <span
-                    className={`custom-badge-frame shape-${shape} border-${borderStyle}`}
-                    title={user.customBadge.name || 'Özel Rozet'}
+                <BadgeTooltip
+                    label={user.customBadge.name || 'Özel Rozet'}
+                    affiliation={user.customBadge.affiliation || user.customBadge.linkedPortalName || ''}
+                    description={user.customBadge.description || ''}
+                    preview={
+                        <img
+                            src={getImageUrl(user.customBadge.url)}
+                            alt={user.customBadge.name || 'Özel Rozet'}
+                        />
+                    }
                 >
-                    <img
-                        src={getImageUrl(user.customBadge.url)}
-                        alt={user.customBadge.name || 'Özel Rozet'}
-                        className="custom-badge-icon"
-                        loading="eager"
-                        decoding="async"
-                        fetchpriority="high"
-                    />
-                </span>
+                    <span className={`custom-badge-frame shape-${shape} border-${borderStyle}`}>
+                        <img
+                            src={getImageUrl(user.customBadge.url)}
+                            alt={user.customBadge.name || 'Özel Rozet'}
+                            className="custom-badge-icon"
+                            loading="eager"
+                            decoding="async"
+                            fetchpriority="high"
+                        />
+                    </span>
+                </BadgeTooltip>
             )}
         </span>
     );

@@ -119,6 +119,10 @@ const portalSchema = new mongoose.Schema(
                 type: String,
                 default: 'thin',
             },
+            affiliation: {
+                type: String,
+                default: '',
+            },
         },
         status: {
             type: String,

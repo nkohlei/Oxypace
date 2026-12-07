@@ -1,11 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" fill="none">
   <defs>
-    <linearGradient id="oxyUserBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2c303a" />
-      <stop offset="100%" stop-color="#1f222a" />
+    <radialGradient id="uBg" cx="50%" cy="22%" r="82%">
+      <stop offset="0%" stop-color="#2c313b" />
+      <stop offset="65%" stop-color="#1d2027" />
+      <stop offset="100%" stop-color="#15171c" />
+    </radialGradient>
+    <linearGradient id="uFg" x1="128" y1="54" x2="128" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d7dde7" />
+      <stop offset="100%" stop-color="#96a0b2" />
     </linearGradient>
+    <clipPath id="uClip">
+      <rect width="256" height="256" />
+    </clipPath>
   </defs>
-  <rect width="128" height="128" fill="url(#oxyUserBg)" />
-  <circle cx="64" cy="46" r="19" fill="#8c95a6" />
-  <path d="M30 108c0-18.778 15.222-34 34-34s34 15.222 34 34v6H30v-6z" fill="#8c95a6" />
+  <g clip-path="url(#uClip)">
+    <rect width="256" height="256" fill="url(#uBg)" />
+    <circle cx="128" cy="96" r="40" fill="url(#uFg)" />
+    <path d="M44 256c0-46.392 37.608-84 84-84s84 37.608 84 84" fill="url(#uFg)" />
+  </g>
 </svg>

@@ -2,24 +2,49 @@
    POST IMAGE GALLERY & LIGHTBOX CSS
    ============================================= */
 
-/* Single Image Wrapper (Twitter/X style reserved frame) */
+/* Single Image Wrapper — Proportional Framing with Separate Desktop & Mobile Portrait Bounds */
 .gallery-single-image-wrapper {
     position: relative;
     width: 100%;
     max-width: 100%;
-    aspect-ratio: 16 / 9;
-    min-height: 200px;
-    max-height: 600px;
+    min-height: 160px;
+    max-height: 540px;
     border-radius: 14px;
     overflow: hidden;
     cursor: default;
-    background: rgba(255, 255, 255, 0.03);
+    background: rgba(255, 255, 255, 0.028);
     border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
     display: flex;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+:root[data-theme='light'] .gallery-single-image-wrapper,
+[data-theme='light'] .gallery-single-image-wrapper {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.1);
+}
+
+/* Landscape images: unconstrained natural dimensions (except ultra-thin > 2.65) */
+.gallery-single-image-wrapper.media-orient-landscape {
+    max-height: 560px;
+}
+
+.gallery-single-image-wrapper.media-orient-ultrawide {
+    max-height: 440px;
+}
+
+/* Square / near-square images: own natural shape within balanced frame */
+.gallery-single-image-wrapper.media-orient-square {
+    max-height: 500px;
+}
+
+/* Vertical / portrait images: stricter desktop height cap, centered inside visible frame */
+.gallery-single-image-wrapper.media-orient-portrait {
+    height: 460px;
+    max-height: 460px;
 }
 
 .gallery-single-image-wrapper.is-loaded {
@@ -55,7 +80,7 @@
 .gallery-single-image-wrapper .gallery-image.single-img {
     width: 100%;
     height: 100%;
-    max-height: 600px;
+    max-height: 100%;
     object-fit: contain;
     display: block;
     position: relative;
@@ -337,41 +362,42 @@
     filter: brightness(1);
 }
 
-/* Top Ultra HD Status Badge */
+/* Top Ultra HD Status Badge — Non-Neon Platform Glass + Mobile Safe Area Offset */
 .oxypace-lightbox-hd-badge {
     position: absolute;
-    top: 24px;
+    top: calc(18px + var(--safe-area-top, env(safe-area-inset-top, 0px)));
     left: 50%;
     transform: translateX(-50%);
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 16px;
-    border-radius: 24px;
+    padding: 6px 14px;
+    border-radius: 999px;
     font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.015em;
     z-index: 1000001;
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     pointer-events: none;
     user-select: none;
-    transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    white-space: nowrap;
+    transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .oxypace-lightbox-hd-badge.loading {
-    background: rgba(10, 16, 26, 0.82);
-    border: 1px solid rgba(0, 240, 255, 0.4);
-    color: #00f0ff;
-    box-shadow: 0 0 20px rgba(0, 240, 255, 0.25), inset 0 0 10px rgba(0, 240, 255, 0.1);
+    background: rgba(18, 20, 26, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #d4d4d8;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
 }
 
 .oxypace-lightbox-hd-badge.ready {
-    background: rgba(8, 22, 16, 0.85);
-    border: 1px solid rgba(16, 185, 129, 0.5);
-    color: #10b981;
-    box-shadow: 0 0 20px rgba(16, 185, 129, 0.25), inset 0 0 10px rgba(16, 185, 129, 0.1);
-    animation: hdBadgeFade 3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    background: rgba(18, 20, 26, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f4f4f5;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
+    animation: hdBadgeFade 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes hdBadgeFade {
@@ -493,45 +519,52 @@ html.has-3button-nav .oxypace-lightbox-footer {
 
 @media (max-width: 768px) {
     .gallery-single-image-wrapper {
-        min-height: 180px;
-        max-height: 440px;
+        min-height: 150px;
+        max-height: 430px;
+        border-radius: 12px;
     }
 
-    .gallery-single-image-wrapper .gallery-image.single-img {
-        max-height: 440px;
+    .gallery-single-image-wrapper.media-orient-landscape {
+        max-height: 430px;
+    }
+
+    .gallery-single-image-wrapper.media-orient-square {
+        max-height: 400px;
+    }
+
+    .gallery-single-image-wrapper.media-orient-portrait {
+        height: 380px;
+        max-height: 380px;
     }
 
     .post-gallery-carousel-wrapper {
-        height: 320px;
-        max-height: 320px;
+        height: 340px;
+        max-height: 340px;
+        border-radius: 12px;
     }
 
     .post-gallery-slide .gallery-image.slide-img {
-        max-height: 320px;
+        max-height: 340px;
     }
 
-    .oxypace-lightbox-nav-btn {
-        width: 40px;
-        height: 40px;
+    .oxypace-lightbox-hd-badge {
+        top: calc(18px + max(env(safe-area-inset-top, 0px), var(--safe-area-top, 28px)));
+        font-size: 11.5px;
+        padding: 5px 12px;
     }
 
-    .oxypace-lightbox-nav-btn.prev {
-        left: 10px;
-    }
-
-    .oxypace-lightbox-nav-btn.next {
-        right: 10px;
-    }
-
-    /* Mobilde post akışında kaydırma ok butonlarını gizle (parmakla kaydırma yeterli) */
-    .gallery-nav-btn {
-        display: none;
-    }
-
-    /* Mobilde yalnızca post detay sayfasında (PostDetail) ok butonlarını göster */
+    /* Hide side arrow buttons on mobile/touch — desktop only */
+    .oxypace-lightbox-nav-btn,
+    .gallery-nav-btn,
     .pd-page-root .gallery-nav-btn {
-        display: flex;
-        width: 32px;
-        height: 32px;
+        display: none !important;
+    }
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .oxypace-lightbox-nav-btn,
+    .gallery-nav-btn,
+    .pd-page-root .gallery-nav-btn {
+        display: none !important;
     }
 }

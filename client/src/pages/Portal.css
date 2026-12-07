@@ -277,9 +277,43 @@
     overflow: hidden;
     display: flex;
     align-items: center;
-    padding: 0 16px;
+    padding: 0 12px 0 7px;
     height: 48px;
     transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.message-input-wrapper .upload-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    margin-right: 10px;
+    background-color: #2f3138;
+    color: #c5c8ce;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.message-input-wrapper .upload-btn:hover,
+.message-input-wrapper .upload-btn.active {
+    background-color: #3f424b;
+    color: #ffffff;
+}
+
+[data-theme='light'] .message-input-wrapper .upload-btn {
+    background-color: #e4e6eb;
+    color: #334155;
+}
+
+[data-theme='light'] .message-input-wrapper .upload-btn:hover,
+[data-theme='light'] .message-input-wrapper .upload-btn.active {
+    background-color: #d4d8e0;
+    color: #0f172a;
 }
 
 [data-theme='light'] .message-input-wrapper {

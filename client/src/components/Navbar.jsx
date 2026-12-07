@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, memo } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
@@ -92,6 +93,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
     const isHomePage = location.pathname === '/';
 
     const [showMenu, setShowMenu] = useState(false);
+    const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const unreadCount = useGlobalStore((state) => state.unreadNotificationsCount);
     const setUnreadCount = useGlobalStore((state) => state.setUnreadNotificationsCount);
     const [adminPendingCount, setAdminPendingCount] = useState(cachedAdminPendingCount);
@@ -227,7 +229,13 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
         };
     }, [showMenu]);
 
+    const handleRequestLogout = () => {
+        setShowMenu(false);
+        setShowLogoutConfirm(true);
+    };
+
     const handleLogout = () => {
+        setShowLogoutConfirm(false);
         if (socket) {
             try {
                 socket.emit('logout');
@@ -573,7 +581,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                     <div className="dropdown-divider" />
                                     <button
                                         className="dropdown-item logout"
-                                        onClick={handleLogout}
+                                        onClick={handleRequestLogout}
                                     >
                                         <LogOut size={20} strokeWidth={1.5} />
                                         Çıkış Yap
@@ -594,6 +602,46 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                 isOpen={showAddAccountModal}
                 onClose={() => setShowAddAccountModal(false)}
             />
+
+            {showLogoutConfirm && createPortal(
+                <div
+                    className="navbar-logout-confirm-overlay"
+                    onClick={() => setShowLogoutConfirm(false)}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Çıkış onayı"
+                >
+                    <div
+                        className="navbar-logout-confirm-dialog"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="navbar-logout-confirm-icon">
+                            <LogOut size={20} strokeWidth={2} />
+                        </div>
+                        <h3 className="navbar-logout-confirm-title">Çıkış Yapılsın mı?</h3>
+                        <p className="navbar-logout-confirm-desc">
+                            <strong>@{user?.username}</strong> hesabından çıkış yapmak istediğinize emin misiniz?
+                        </p>
+                        <div className="navbar-logout-confirm-actions">
+                            <button
+                                type="button"
+                                className="navbar-logout-btn-cancel"
+                                onClick={() => setShowLogoutConfirm(false)}
+                            >
+                                Vazgeç
+                            </button>
+                            <button
+                                type="button"
+                                className="navbar-logout-btn-confirm"
+                                onClick={handleLogout}
+                            >
+                                Çıkış Yap
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
         </>
     );
 };

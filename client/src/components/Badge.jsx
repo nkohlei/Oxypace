@@ -5,7 +5,32 @@ import {
     Eye, Swords, Atom
 } from 'lucide-react';
 import { useBadges } from '../context/BadgeContext';
+import BadgeTooltip from './BadgeTooltip';
 import './Badge.css';
+
+const VERIFIED_BADGE_DESCRIPTIONS = {
+    'oxypace-official': 'Oxypace tarafından doğrulanmış resmi hesap veya topluluk.',
+    'oxypace-gold': 'Doğrulanmış kurumsal kuruluş veya resmi topluluk hesabı.',
+    'oxypace-executive': 'Oxypace yönetim ve liderlik ekibi üyesi.',
+    'oxypace-partner': 'Oxypace resmi stratejik iş ortağı.',
+    'x-gold': 'Doğrulanmış resmi kuruluş veya kurumsal hesap.',
+    'gold': 'Doğrulanmış resmi kuruluş veya kurumsal hesap.',
+    'x-grey': 'Resmi kurum, devlet veya kamusal kimlik doğrulaması.',
+    'official': 'Oxypace tarafından doğrulanmış resmi hesap.',
+    'x-affiliate': 'Doğrulanmış bir kuruluşla resmi olarak bağlantılı hesap.',
+    'platinum': 'Oxypace seçkin platin onaylı hesap veya topluluk.',
+    'meta-verified': 'Kimliği doğrulanmış onaylı hesap.',
+    'x-blue': 'Kimliği Oxypace tarafından doğrulanmış onaylı hesap.',
+    'blue': 'Kimliği Oxypace tarafından doğrulanmış onaylı hesap.',
+    'verified': 'Oxypace tarafından doğrulanmış onaylı topluluk portalı.',
+};
+
+const getVerificationBadgeDesc = (slug, category) => {
+    const key = String(slug || '').toLowerCase();
+    if (VERIFIED_BADGE_DESCRIPTIONS[key]) return VERIFIED_BADGE_DESCRIPTIONS[key];
+    if (category === 'portal') return 'Oxypace tarafından doğrulanmış resmi topluluk portalı.';
+    return 'Kimliği Oxypace tarafından doğrulanmış onaylı hesap.';
+};
 
 // Lucide icon mapping fallback
 const LUCIDE_MAP = {
@@ -109,7 +134,7 @@ const resolveShape = (shape, slug, icon) => {
     return 'rosette_10';
 };
 
-const Badge = ({ type, badge, size = 20, className = '' }) => {
+const Badge = ({ type, badge, size = 20, className = '', disableTooltip = false }) => {
     const { getBadge, loaded } = useBadges();
     const badgeDef = badge || getBadge(type);
     const gradId = useMemo(() => `badge-fx-${++_badgeGradCounter}`, []);
@@ -391,11 +416,10 @@ const Badge = ({ type, badge, size = 20, className = '' }) => {
         }
     };
 
-    return (
+    const badgeSvgElement = (
         <span
             className={`verification-badge badge-shape-${shape} ${animClass} ${styleClass} ${className}`.trim()}
             style={wrapperStyle}
-            title={name || type}
             data-badge-slug={slug}
         >
             <svg
@@ -435,6 +459,25 @@ const Badge = ({ type, badge, size = 20, className = '' }) => {
                 {renderInnerIcon()}
             </svg>
         </span>
+    );
+
+    if (disableTooltip || String(slug || '').startsWith('_')) {
+        return badgeSvgElement;
+    }
+
+    const tooltipLabel = name || type;
+    const tooltipDesc = resolvedBadge.description || getVerificationBadgeDesc(slug || type, resolvedBadge.category);
+
+    return (
+        <BadgeTooltip
+            label={tooltipLabel}
+            description={tooltipDesc}
+            preview={
+                <Badge badge={resolvedBadge} size={22} disableTooltip />
+            }
+        >
+            {badgeSvgElement}
+        </BadgeTooltip>
     );
 };
 

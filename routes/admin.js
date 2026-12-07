@@ -21,6 +21,7 @@ import ActivityLog from '../models/ActivityLog.js';
 import logActivity from '../utils/auditLogger.js';
 import { APP_VERSION_CONFIG } from '../config/appVersion.js';
 import { generateBotPassword } from '../utils/botPassword.js';
+import { optimizeCustomBadgeAsset } from '../utils/optimizeCustomBadge.js';
 
 const router = express.Router();
 
@@ -1872,17 +1873,20 @@ router.get('/custom-badges', protect, requirePermission('canManageBadges'), asyn
 // @access  Private/Admin
 router.post('/custom-badges', protect, requirePermission('canManageBadges'), async (req, res) => {
     try {
-        const { name, url, key, shape, borderStyle } = req.body;
+        const { name, url, key, shape, borderStyle, affiliation } = req.body;
         if (!name || !url || !key) {
             return res.status(400).json({ message: 'Lütfen rozet adı, görsel URL ve anahtarını belirtin.' });
         }
 
+        const optimized = await optimizeCustomBadgeAsset({ key, url });
+
         const badge = await CustomBadge.create({
-            name,
-            url,
-            key,
+            name: name.trim(),
+            url: optimized.url || url,
+            key: optimized.key || key,
             shape: shape || 'round',
-            borderStyle: borderStyle || 'thin'
+            borderStyle: borderStyle || 'thin',
+            ...(affiliation !== undefined ? { affiliation: String(affiliation || '').trim() } : {}),
         });
         res.status(201).json(badge);
     } catch (error) {
@@ -1896,7 +1900,7 @@ router.post('/custom-badges', protect, requirePermission('canManageBadges'), asy
 // @access  Private/Admin
 router.put('/custom-badges/:id', protect, requirePermission('canManageBadges'), async (req, res) => {
     try {
-        const { name, url, key, shape, borderStyle } = req.body;
+        const { name, url, key, shape, borderStyle, affiliation } = req.body;
         const badge = await CustomBadge.findById(req.params.id);
         if (!badge) {
             return res.status(404).json({ message: 'Rozet bulunamadı.' });
@@ -1905,10 +1909,14 @@ router.put('/custom-badges/:id', protect, requirePermission('canManageBadges'), 
         const oldUrl = badge.url;
 
         if (name) badge.name = name.trim();
-        if (url) badge.url = url;
-        if (key) badge.key = key;
+        if (url || key) {
+            const optimized = await optimizeCustomBadgeAsset({ key: key || badge.key, url: url || badge.url });
+            badge.url = optimized.url || url || badge.url;
+            badge.key = optimized.key || key || badge.key;
+        }
         if (shape) badge.shape = shape;
         if (borderStyle) badge.borderStyle = borderStyle;
+        if (affiliation !== undefined) badge.affiliation = String(affiliation || '').trim();
 
         await badge.save();
 
@@ -1919,9 +1927,10 @@ router.put('/custom-badges/:id', protect, requirePermission('canManageBadges'), 
 
             const portalUpdate = {};
             if (name) portalUpdate['customBadge.name'] = badge.name;
-            if (url) portalUpdate['customBadge.url'] = badge.url;
+            if (url || key) portalUpdate['customBadge.url'] = badge.url;
             if (shape) portalUpdate['customBadge.shape'] = badge.shape;
             if (borderStyle) portalUpdate['customBadge.borderStyle'] = badge.borderStyle;
+            if (affiliation !== undefined) portalUpdate['customBadge.affiliation'] = badge.affiliation;
 
             await Promise.all([
                 Portal.updateMany({ 'customBadge.url': oldUrl }, { $set: portalUpdate }),

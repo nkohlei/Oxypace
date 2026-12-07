@@ -195,39 +195,61 @@ export const PostImageGallery = ({ media, isOptimistic = false }) => {
     );
 };
 
-// In-memory cache of resolved image aspect ratios & loaded state to eliminate layout jumps on scroll/re-mount
-const imageAspectRatioCache = new Map();
+// In-memory cache of resolved image dimensions & loaded state to eliminate layout jumps on scroll/re-mount
+const imageMetaCache = new Map();
 const imageLoadedSet = new Set();
+
+const classifyImageOrientation = (naturalWidth, naturalHeight) => {
+    const ratio = naturalWidth / naturalHeight;
+    if (!Number.isFinite(ratio) || ratio <= 0) {
+        return { ratio: 16 / 9, orientation: 'landscape', cssRatio: '16 / 9' };
+    }
+    if (ratio < 0.85) {
+        // Portrait / vertical image: constrained inside visible vertical-limit frame, centered cleanly
+        return { ratio, orientation: 'portrait', cssRatio: null };
+    }
+    if (ratio <= 1.08) {
+        // Square or near-square: keep natural proportions
+        return { ratio, orientation: 'square', cssRatio: `${naturalWidth} / ${naturalHeight}` };
+    }
+    // Landscape: unconstrained natural ratio unless ultra-thin (> 2.65)
+    const clampedLandscape = Math.min(ratio, 2.65);
+    return {
+        ratio,
+        orientation: ratio > 2.65 ? 'ultrawide' : 'landscape',
+        cssRatio: `${clampedLandscape}`,
+    };
+};
 
 const rememberImageDimensions = (url, naturalWidth, naturalHeight) => {
     if (!url || !naturalWidth || !naturalHeight) return null;
-    const ratio = naturalWidth / naturalHeight;
-    if (isNaN(ratio) || ratio <= 0) return null;
-    const clamped = `${Math.max(0.5, Math.min(ratio, 3.0))}`;
-    if (imageAspectRatioCache.size > 500) {
-        const oldestKey = imageAspectRatioCache.keys().next().value;
-        imageAspectRatioCache.delete(oldestKey);
+    const meta = classifyImageOrientation(naturalWidth, naturalHeight);
+    if (imageMetaCache.size > 500) {
+        const oldestKey = imageMetaCache.keys().next().value;
+        imageMetaCache.delete(oldestKey);
         imageLoadedSet.delete(oldestKey);
     }
-    imageAspectRatioCache.set(url, clamped);
+    imageMetaCache.set(url, meta);
     imageLoadedSet.add(url);
-    return clamped;
+    return meta;
 };
 
 /**
- * Single image display with cached aspect-ratio frame (zero layout shift on re-visit)
+ * Single image display with natural proportional framing:
+ * - Landscape & square images display in their natural aspect ratio
+ * - Vertical/portrait images sit cleanly centered inside a stricter desktop/mobile max-height frame
  */
 const SinglePostImage = ({ imgUrl, onOpenLightbox }) => {
     const resolvedUrl = getImageUrl(imgUrl, 'feed');
-    const cachedRatio = imageAspectRatioCache.get(resolvedUrl);
+    const cachedMeta = imageMetaCache.get(resolvedUrl);
     const [isLoaded, setIsLoaded] = useState(() => imageLoadedSet.has(resolvedUrl));
-    const [aspectRatio, setAspectRatio] = useState(() => cachedRatio || '16 / 9');
+    const [imgMeta, setImgMeta] = useState(() => cachedMeta || { orientation: 'landscape', cssRatio: '16 / 9' });
     const imgRef = useRef(null);
 
     useEffect(() => {
-        const nextCachedRatio = imageAspectRatioCache.get(resolvedUrl);
-        if (nextCachedRatio) {
-            setAspectRatio(nextCachedRatio);
+        const nextCached = imageMetaCache.get(resolvedUrl);
+        if (nextCached) {
+            setImgMeta(nextCached);
         }
         if (imageLoadedSet.has(resolvedUrl)) {
             setIsLoaded(true);
@@ -235,20 +257,20 @@ const SinglePostImage = ({ imgUrl, onOpenLightbox }) => {
         }
         if (imgRef.current?.complete && imgRef.current?.naturalWidth > 0) {
             setIsLoaded(true);
-            const nextRatio = rememberImageDimensions(
+            const meta = rememberImageDimensions(
                 resolvedUrl,
                 imgRef.current.naturalWidth,
                 imgRef.current.naturalHeight
             );
-            if (nextRatio) setAspectRatio(nextRatio);
+            if (meta) setImgMeta(meta);
         }
     }, [resolvedUrl]);
 
     const handleLoad = (e) => {
         setIsLoaded(true);
         const { naturalWidth, naturalHeight } = e.target;
-        const nextRatio = rememberImageDimensions(resolvedUrl, naturalWidth, naturalHeight);
-        if (nextRatio) setAspectRatio(nextRatio);
+        const meta = rememberImageDimensions(resolvedUrl, naturalWidth, naturalHeight);
+        if (meta) setImgMeta(meta);
     };
 
     const handleError = (e) => {
@@ -261,10 +283,12 @@ const SinglePostImage = ({ imgUrl, onOpenLightbox }) => {
         setIsLoaded(true);
     };
 
+    const wrapperStyle = imgMeta.cssRatio ? { aspectRatio: imgMeta.cssRatio } : undefined;
+
     return (
         <div
-            className={`gallery-single-image-wrapper ${isLoaded ? 'is-loaded' : 'is-loading'}`}
-            style={{ aspectRatio }}
+            className={`gallery-single-image-wrapper media-orient-${imgMeta.orientation} ${isLoaded ? 'is-loaded' : 'is-loading'}`}
+            style={wrapperStyle}
             onClick={(e) => isLoaded && onOpenLightbox(0, e)}
             title={isLoaded ? 'Görseli büyüt' : undefined}
         >
@@ -363,21 +387,33 @@ const LightboxModal = ({
     const isPinchingRef = useRef(false);
     const initialPinchDistRef = useRef(0);
     const initialPinchScaleRef = useRef(1);
+    const pinchEndAtRef = useRef(0);
     const lastTapRef = useRef(0);
+    const lastTouchAtRef = useRef(0);
+    const swipeStartRef = useRef(null);
     const hasDraggedRef = useRef(false);
 
-    // Reset zoom & prefetch high-res quality when active image changes
+    // Derive stable string URL so parent re-renders (creating a new `images` array reference)
+    // NEVER reset the user's active zoom or pan!
+    const currentImageRaw = images[currentIndex];
+    const currentSrc = getImageUrl(currentImageRaw);
+    const prevSrcRef = useRef(currentSrc);
+
+    // Reset zoom & prefetch high-res ONLY when the actual active image index or URL changes
     useEffect(() => {
-        setScale(1);
-        setPosition({ x: 0, y: 0 });
-        setIsDragging(false);
-        hasDraggedRef.current = false;
+        const imageChanged = prevSrcRef.current !== currentSrc;
+        prevSrcRef.current = currentSrc;
+        if (imageChanged) {
+            setScale(1);
+            setPosition({ x: 0, y: 0 });
+            setIsDragging(false);
+            hasDraggedRef.current = false;
+        }
 
         let isMounted = true;
         setIsHighResLoaded(false);
         setHighResLoading(true);
 
-        const currentSrc = getImageUrl(images[currentIndex]);
         if (!currentSrc) {
             setHighResLoading(false);
             return;
@@ -419,7 +455,7 @@ const LightboxModal = ({
         return () => {
             isMounted = false;
         };
-    }, [currentIndex, images]);
+    }, [currentIndex, currentSrc]);
 
     // Handle mouse wheel zoom centered on cursor
     useEffect(() => {
@@ -498,16 +534,19 @@ const LightboxModal = ({
     };
 
     // Double click / Double tap to toggle zoom
-    const handleDoubleClick = (e) => {
-        e.stopPropagation();
+    const handleDoubleClick = (e, fromTouch = false) => {
+        if (!fromTouch && Date.now() - lastTouchAtRef.current < 500) {
+            return; // Ignore synthetic mouse dblclick fired right after a touch double-tap
+        }
+        e?.stopPropagation?.();
         if (scale > 1) {
             setScale(1);
             setPosition({ x: 0, y: 0 });
         } else {
             const rect = containerRef.current?.getBoundingClientRect();
             if (rect) {
-                const clientX = e.clientX ?? (rect.left + rect.width / 2);
-                const clientY = e.clientY ?? (rect.top + rect.height / 2);
+                const clientX = e?.clientX ?? (rect.left + rect.width / 2);
+                const clientY = e?.clientY ?? (rect.top + rect.height / 2);
                 const mouseX = clientX - (rect.left + rect.width / 2);
                 const mouseY = clientY - (rect.top + rect.height / 2);
                 setScale(2.5);
@@ -522,12 +561,14 @@ const LightboxModal = ({
         }
     };
 
-    // Mobile Touch Handlers: Pinch-to-zoom and Pan
+    // Mobile Touch Handlers: Pinch-to-zoom, Pan, and 1x Swipe Navigation
     const handleTouchStart = (e) => {
+        lastTouchAtRef.current = Date.now();
         if (e.touches.length === 2) {
             // Two fingers: Pinch to zoom
             isPinchingRef.current = true;
             hasDraggedRef.current = true;
+            swipeStartRef.current = null;
             setIsDragging(false);
             const dist = Math.hypot(
                 e.touches[0].clientX - e.touches[1].clientX,
@@ -537,11 +578,12 @@ const LightboxModal = ({
             initialPinchScaleRef.current = scale;
         } else if (e.touches.length === 1) {
             hasDraggedRef.current = false;
-            // One finger: detect double tap or pan
+            // Ignore double-tap detection right after lifting one finger from a pinch
             const now = Date.now();
-            if (now - lastTapRef.current < 300) {
-                handleDoubleClick(e.touches[0]);
+            if (now - pinchEndAtRef.current > 380 && now - lastTapRef.current < 280) {
+                handleDoubleClick(e.touches[0], true);
                 lastTapRef.current = 0;
+                swipeStartRef.current = null;
                 return;
             }
             lastTapRef.current = now;
@@ -550,6 +592,9 @@ const LightboxModal = ({
                 setIsDragging(true);
                 dragStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
                 startPosRef.current = { ...position };
+                swipeStartRef.current = null;
+            } else if (isMultiple) {
+                swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
             }
         }
     };
@@ -585,15 +630,29 @@ const LightboxModal = ({
     };
 
     const handleTouchEnd = (e) => {
-        if (e.touches.length < 2) {
+        lastTouchAtRef.current = Date.now();
+        if (isPinchingRef.current && e.touches.length < 2) {
             isPinchingRef.current = false;
+            pinchEndAtRef.current = Date.now();
+            lastTapRef.current = 0;
         }
         if (e.touches.length === 0) {
+            // Horizontal swipe navigation between gallery photos on mobile when not zoomed
+            if (swipeStartRef.current && isMultiple && scale <= 1.05 && e.changedTouches?.[0]) {
+                const dx = e.changedTouches[0].clientX - swipeStartRef.current.x;
+                const dy = e.changedTouches[0].clientY - swipeStartRef.current.y;
+                if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    hasDraggedRef.current = true;
+                    if (dx < 0) onNext?.(e);
+                    else onPrev?.(e);
+                }
+            }
+            swipeStartRef.current = null;
             setIsDragging(false);
             if (hasDraggedRef.current) {
                 setTimeout(() => {
                     hasDraggedRef.current = false;
-                }, 100);
+                }, 150);
             }
             if (scale <= 1.05) {
                 setScale(1);

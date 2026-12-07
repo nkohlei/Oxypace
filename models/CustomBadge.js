@@ -25,6 +25,11 @@ const customBadgeSchema = new mongoose.Schema(
             enum: ['thin', 'subtle', 'glow', 'none'],
             default: 'thin',
         },
+        affiliation: {
+            type: String,
+            default: '',
+            trim: true,
+        },
     },
     {
         timestamps: true,
