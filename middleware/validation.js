@@ -111,6 +111,16 @@ export const profileValidation = [
         .isLength({ max: 500 })
         .withMessage('Bio en fazla 500 karakter olabilir')
         .trim(),
+    body('location')
+        .optional()
+        .isLength({ max: 60 })
+        .withMessage('Konum en fazla 60 karakter olabilir')
+        .trim(),
+    body('website')
+        .optional()
+        .isLength({ max: 120 })
+        .withMessage('Web sitesi adresi en fazla 120 karakter olabilir')
+        .trim(),
     validate,
 ];
 

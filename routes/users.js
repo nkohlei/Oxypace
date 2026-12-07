@@ -29,6 +29,8 @@ function emitUserProfileUpdated(userDoc) {
         profile: {
             displayName: userDoc.profile?.displayName,
             bio: userDoc.profile?.bio,
+            location: userDoc.profile?.location || '',
+            website: userDoc.profile?.website || '',
             avatar: userDoc.profile?.avatar,
             lowResAvatar: userDoc.profile?.lowResAvatar,
             coverImage: userDoc.profile?.coverImage,
@@ -659,7 +661,7 @@ router.get('/me', protect, async (req, res) => {
 // @access  Private
 router.put('/me', protect, profileValidation, async (req, res) => {
     try {
-        const { displayName, bio, avatar, username } = req.body;
+        const { displayName, bio, avatar, username, location, website } = req.body;
 
         // Check for profanity, insults, or sexual expressions in any field
         const profanityCheck = validateProfileFields({ username, displayName, bio });
@@ -672,6 +674,8 @@ router.put('/me', protect, profileValidation, async (req, res) => {
             username: user.username,
             displayName: user.profile?.displayName,
             bio: user.profile?.bio,
+            location: user.profile?.location || '',
+            website: user.profile?.website || '',
             avatar: user.profile?.avatar
         };
 
@@ -705,6 +709,30 @@ router.put('/me', protect, profileValidation, async (req, res) => {
         if (bio !== undefined) {
             user.profile.bio = bio;
         }
+        if (location !== undefined) {
+            user.profile.location = String(location || '').trim().slice(0, 60);
+        }
+        if (website !== undefined) {
+            const rawSite = String(website || '').trim().slice(0, 120);
+            if (!rawSite) {
+                user.profile.website = '';
+            } else {
+                const lowerSite = rawSite.toLowerCase();
+                if (lowerSite.startsWith('javascript:') || lowerSite.startsWith('data:') || lowerSite.startsWith('vbscript:')) {
+                    return res.status(400).json({ message: 'Geçersiz web sitesi adresi.' });
+                }
+                const normalizedUrl = /^https?:\/\//i.test(rawSite) ? rawSite : `https://${rawSite}`;
+                try {
+                    const parsed = new URL(normalizedUrl);
+                    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+                        return res.status(400).json({ message: 'Geçerli bir web sitesi adresi girin (ör. oxypace.com.tr).' });
+                    }
+                    user.profile.website = normalizedUrl;
+                } catch {
+                    return res.status(400).json({ message: 'Geçerli bir web sitesi adresi girin (ör. oxypace.com.tr).' });
+                }
+            }
+        }
         if (avatar !== undefined) {
             const avatarChanged = String(avatar || '').trim() !== String(user.profile?.avatar || '').trim();
             if (avatarChanged) {
@@ -721,6 +749,8 @@ router.put('/me', protect, profileValidation, async (req, res) => {
             username: user.username,
             displayName: user.profile?.displayName,
             bio: user.profile?.bio,
+            location: user.profile?.location || '',
+            website: user.profile?.website || '',
             avatar: user.profile?.avatar
         };
         const changedFields = Object.keys(newProfile).filter(k => oldProfile[k] !== newProfile[k]);

@@ -45,7 +45,7 @@ import UserAvatar from '../components/UserAvatar';
 import PortalInfoModal from '../components/PortalInfoModal';
 import FadeTruncateText from '../components/FadeTruncateText';
 import { useSocket } from '../context/SocketContext';
-import { User, FileText, Globe, Users, Lock, X, Check, Shield, AlertCircle, CheckCircle2, AtSign, Info, ChevronDown, Search, Download, Image, Camera, Mic, FolderOpen, ClipboardPaste, UserCheck, Crown } from 'lucide-react';
+import { User, FileText, Globe, Users, Lock, X, Check, Shield, AlertCircle, CheckCircle2, AtSign, Info, ChevronDown, Search, Download, Image, Camera, Mic, FolderOpen, ClipboardPaste, UserCheck, MoreHorizontal, MapPin, Link2, Calendar, Copy, Flag, UserMinus, Settings as SettingsIcon, ExternalLink } from 'lucide-react';
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
 import { validateProfileFields } from '../utils/profanityFilter';
 import './Profile.css';
@@ -175,13 +175,34 @@ const Profile = () => {
         };
     }, [isOwnProfile, currentUser?._id]);
     const [showReportModal, setShowReportModal] = useState(false);
+    const [showBannerMenu, setShowBannerMenu] = useState(false);
+    const [showAboutModal, setShowAboutModal] = useState(false);
+    const [bannerCopyFeedback, setBannerCopyFeedback] = useState('');
+    const bannerMenuRef = useRef(null);
     const [selectedPortalForInfo, setSelectedPortalForInfo] = useState(null);
     const [formData, setFormData] = useState(() => ({
         username: (isOwnProfile ? currentUser?.username : profileUser?.username) || '',
         displayName: (isOwnProfile ? currentUser?.profile?.displayName : profileUser?.profile?.displayName) || '',
         bio: (isOwnProfile ? currentUser?.profile?.bio : profileUser?.profile?.bio) || '',
+        location: (isOwnProfile ? currentUser?.profile?.location : profileUser?.profile?.location) || '',
+        website: (isOwnProfile ? currentUser?.profile?.website : profileUser?.profile?.website) || '',
         portalVisibility: 'public', // Default
     }));
+
+    useEffect(() => {
+        if (!showBannerMenu) return undefined;
+        const handleClickOutside = (e) => {
+            if (bannerMenuRef.current && !bannerMenuRef.current.contains(e.target)) {
+                setShowBannerMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('touchstart', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('touchstart', handleClickOutside);
+        };
+    }, [showBannerMenu]);
 
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState('');
@@ -372,6 +393,8 @@ const Profile = () => {
             (formData.username || '') !== (initialFormData.username || '') ||
             (formData.displayName || '') !== (initialFormData.displayName || '') ||
             (formData.bio || '') !== (initialFormData.bio || '') ||
+            (formData.location || '') !== (initialFormData.location || '') ||
+            (formData.website || '') !== (initialFormData.website || '') ||
             (formData.portalVisibility || 'public') !== (initialFormData.portalVisibility || 'public')
         );
     };
@@ -1148,8 +1171,14 @@ const Profile = () => {
 
         // 2. Validate username format
         const cleanUsername = (formData.username || '').trim().toLowerCase();
-        if (!/^[a-zA-Z0-9_]{3,30}$/.test(cleanUsername)) {
-            setError('Kullanıcı adı 3-30 karakter arasında olmalı ve yalnızca harf, rakam ile alt çizgi (_) içerebilir.');
+        const isVerifiedOrAdmin = Boolean(
+            currentUser?.isAdmin ||
+            currentUser?.isVerified ||
+            (currentUser?.verificationBadge && currentUser.verificationBadge !== 'none')
+        );
+        const maxUsernameLen = isVerifiedOrAdmin ? 35 : 30;
+        if (!new RegExp(`^[a-zA-Z0-9_]{3,${maxUsernameLen}}$`).test(cleanUsername)) {
+            setError(`Kullanıcı adı 3-${maxUsernameLen} karakter arasında olmalı ve yalnızca harf, rakam ile alt çizgi (_) içerebilir.`);
             return;
         }
 
@@ -1160,6 +1189,8 @@ const Profile = () => {
                 username: cleanUsername,
                 displayName: formData.displayName,
                 bio: formData.bio,
+                location: (formData.location || '').trim(),
+                website: (formData.website || '').trim(),
             });
 
             // Update settings (for privacy)
@@ -1167,19 +1198,25 @@ const Profile = () => {
                 privacy: { portalVisibility: formData.portalVisibility },
             });
 
+            const savedProfile = profileResponse.data?.user?.profile || {};
+
             // Deep copy to ensure React detects the state change
             const updatedUser = {
                 ...currentUser,
                 username: cleanUsername,
-                profile: { ...(currentUser.profile || {}) },
+                profile: {
+                    ...(currentUser.profile || {}),
+                    displayName: savedProfile.displayName ?? formData.displayName,
+                    bio: savedProfile.bio ?? formData.bio,
+                    location: savedProfile.location ?? (formData.location || '').trim(),
+                    website: savedProfile.website ?? (formData.website || '').trim(),
+                },
                 settings: {
                     ...(currentUser.settings || {}),
                     privacy: { ...(currentUser.settings?.privacy || {}) },
                 },
             };
             updatedUser.username = cleanUsername;
-            updatedUser.profile.displayName = formData.displayName;
-            updatedUser.profile.bio = formData.bio;
             updatedUser.settings.privacy.portalVisibility = formData.portalVisibility;
 
             updateUser(updatedUser);
@@ -1188,7 +1225,13 @@ const Profile = () => {
             setProfileUser((prev) => ({
                 ...prev,
                 username: cleanUsername,
-                profile: { ...prev.profile, ...formData, username: cleanUsername },
+                profile: {
+                    ...prev.profile,
+                    displayName: updatedUser.profile.displayName,
+                    bio: updatedUser.profile.bio,
+                    location: updatedUser.profile.location,
+                    website: updatedUser.profile.website,
+                },
                 settings: settingsResponse.data.settings,
             }));
 
@@ -1234,38 +1277,67 @@ const Profile = () => {
         navigate(`/inbox?user=${profileUser.username}`);
     };
 
+    const openProfileEditModal = () => {
+        const initData = {
+            username: profileUser?.username || currentUser?.username || '',
+            displayName: profileUser?.profile?.displayName || '',
+            bio: profileUser?.profile?.bio || '',
+            location: profileUser?.profile?.location || '',
+            website: profileUser?.profile?.website || '',
+            portalVisibility: profileUser?.settings?.privacy?.portalVisibility || 'public',
+        };
+        setFormData(initData);
+        setInitialFormData(initData);
+        setError('');
+        setSuccess('');
+        setShowUsernameGuide(false);
+        setVisibilityDropdownOpen(false);
+        setShowConfirmClose(false);
+        setEditing(true);
+    };
+
+    const handleCopyProfileText = async (text, label) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            setBannerCopyFeedback(label);
+            setTimeout(() => setBannerCopyFeedback(''), 1800);
+        } catch {
+            window.prompt('Kopyalayın:', text);
+        }
+        setShowBannerMenu(false);
+    };
+
+    const formatWebsiteLabel = (rawUrl) => {
+        if (!rawUrl) return '';
+        return String(rawUrl).replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '');
+    };
+
     // Helper for button text
     const getFollowButton = () => {
         if (profileUser.isFriend) {
             return (
                 <button
-                    className="profile-action-btn success icon-only"
+                    type="button"
+                    className="profile-action-btn friend-check-btn icon-only"
                     onClick={() => setConfirmRemoveFriend(profileUser)}
                     title="Arkadaşsınız — Çıkarmak için tıklayın"
                     aria-label="Arkadaşlıktan çıkar"
                 >
-                    <svg
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                    >
-                        <path d="M20 6L9 17l-5-5" />
-                    </svg>
+                    <Check size={17} strokeWidth={2.4} />
                 </button>
             );
         } else if (profileUser.hasRequested) {
             return (
                 <button
-                    className="profile-action-btn secondary icon-only"
+                    type="button"
+                    className="profile-action-btn pending-btn icon-only"
                     onClick={handleFollow}
                     title="İstek Gönderildi"
+                    aria-label="İstek Gönderildi"
                 >
                     <svg
-                        width="20"
-                        height="20"
+                        width="18"
+                        height="18"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -1280,9 +1352,9 @@ const Profile = () => {
         } else {
             return (
                 <button
-                    className="profile-action-btn primary"
+                    type="button"
+                    className="profile-action-btn connect-btn"
                     onClick={handleFollow}
-                    style={{ backgroundColor: '#248046', color: 'white', padding: '0 16px' }}
                 >
                     Tanış
                 </button>
@@ -1375,30 +1447,135 @@ const Profile = () => {
                                 )}
 
                                 {isOwnProfile && (
+                                    <input
+                                        type="file"
+                                        ref={coverInputRef}
+                                        onChange={handleCoverSelect}
+                                        style={{ display: 'none' }}
+                                        accept="image/*,.heic,.heif,image/heic,image/heif"
+                                    />
+                                )}
+                            </div>
+
+                            {/* Top-Right Banner Controls (Outside overflow:hidden so menu never clips) */}
+                            <div className="profile-banner-top-actions" ref={bannerMenuRef}>
+                                {isOwnProfile && (
                                     <button
-                                        className="edit-banner-btn"
-                                        onClick={() => coverInputRef.current.click()}
+                                        type="button"
+                                        className="profile-banner-circle-btn edit-banner-btn-inline"
+                                        onClick={() => coverInputRef.current?.click()}
+                                        title="Kapak fotoğrafını değiştir"
+                                        aria-label="Kapak fotoğrafını değiştir"
                                     >
-                                        <svg
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            width="20"
-                                            height="20"
-                                        >
-                                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                                            <circle cx="12" cy="13" r="4"></circle>
-                                        </svg>
+                                        <Camera size={17} strokeWidth={2.1} />
                                     </button>
                                 )}
-                                <input
-                                    type="file"
-                                    ref={coverInputRef}
-                                    onChange={handleCoverSelect}
-                                    style={{ display: 'none' }}
-                                    accept="image/*,.heic,.heif,image/heic,image/heif"
-                                />
+                                <button
+                                    type="button"
+                                    className="profile-banner-circle-btn profile-banner-more-btn"
+                                    onClick={() => setShowBannerMenu((prev) => !prev)}
+                                    title="Daha fazla seçenek"
+                                    aria-label="Daha fazla seçenek"
+                                    aria-expanded={showBannerMenu}
+                                >
+                                    <MoreHorizontal size={18} strokeWidth={2.2} />
+                                </button>
+
+                                {bannerCopyFeedback && (
+                                    <div className="profile-banner-copy-toast">
+                                        {bannerCopyFeedback}
+                                    </div>
+                                )}
+
+                                {showBannerMenu && (
+                                    <div className="profile-banner-dropdown" role="menu">
+                                        <button
+                                            type="button"
+                                            className="profile-banner-dropdown-item"
+                                            onClick={() => handleCopyProfileText(`${window.location.origin}/profile/${profileUser.username}`, 'Bağlantı kopyalandı')}
+                                        >
+                                            <Link2 size={15} />
+                                            <span>Profil bağlantısını kopyala</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="profile-banner-dropdown-item"
+                                            onClick={() => handleCopyProfileText(`@${profileUser.username}`, 'Kullanıcı adı kopyalandı')}
+                                        >
+                                            <Copy size={15} />
+                                            <span>Kullanıcı adını kopyala</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="profile-banner-dropdown-item"
+                                            onClick={() => {
+                                                setShowBannerMenu(false);
+                                                setShowAboutModal(true);
+                                            }}
+                                        >
+                                            <Info size={15} />
+                                            <span>Bu hesap hakkında</span>
+                                        </button>
+
+                                        {isOwnProfile && (
+                                            <>
+                                                <div className="profile-banner-dropdown-divider" />
+                                                <button
+                                                    type="button"
+                                                    className="profile-banner-dropdown-item"
+                                                    onClick={() => {
+                                                        setShowBannerMenu(false);
+                                                        openProfileEditModal();
+                                                    }}
+                                                >
+                                                    <User size={15} />
+                                                    <span>Profili düzenle</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="profile-banner-dropdown-item"
+                                                    onClick={() => {
+                                                        setShowBannerMenu(false);
+                                                        navigate('/settings');
+                                                    }}
+                                                >
+                                                    <SettingsIcon size={15} />
+                                                    <span>Hesap ayarları</span>
+                                                </button>
+                                            </>
+                                        )}
+
+                                        {!isOwnProfile && !profileUser?.isSystemAccount && (
+                                            <>
+                                                <div className="profile-banner-dropdown-divider" />
+                                                {profileUser.isFriend && (
+                                                    <button
+                                                        type="button"
+                                                        className="profile-banner-dropdown-item"
+                                                        onClick={() => {
+                                                            setShowBannerMenu(false);
+                                                            setConfirmRemoveFriend(profileUser);
+                                                        }}
+                                                    >
+                                                        <UserMinus size={15} />
+                                                        <span>Arkadaşlıktan çıkar</span>
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    className="profile-banner-dropdown-item danger"
+                                                    onClick={() => {
+                                                        setShowBannerMenu(false);
+                                                        setShowReportModal(true);
+                                                    }}
+                                                >
+                                                    <Flag size={15} />
+                                                    <span>@{profileUser.username} hesabını bildir</span>
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                             <div className="profile-avatar-wrapper">
                                 <div
@@ -1430,7 +1607,8 @@ const Profile = () => {
                                             <div className="action-row">
                                                 {getFollowButton()}
                                                 <button
-                                                    className="profile-action-btn primary"
+                                                    type="button"
+                                                    className={`profile-action-btn message-btn ${profileUser.isFriend ? 'primary-pill' : 'secondary-pill'}`}
                                                     onClick={handleMessage}
                                                     disabled={profileUser?.canMessage === false}
                                                     title={
@@ -1438,75 +1616,18 @@ const Profile = () => {
                                                             ? (profileUser?.dmBlockReason || 'Bu kullanıcı yalnızca arkadaşlarından mesaj kabul ediyor.')
                                                             : 'Mesaj Gönder'
                                                     }
-                                                    style={{
-                                                        minWidth: '80px',
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        gap: '4px',
-                                                        ...(profileUser?.canMessage === false
-                                                            ? { opacity: 0.5, cursor: 'not-allowed' }
-                                                            : {}),
-                                                    }}
                                                 >
-                                                    {profileUser?.canMessage === false && <Lock size={14} />}
-                                                    Mesaj
-                                                </button>
-                                                <button
-                                                    className="profile-action-btn danger icon-only"
-                                                    onClick={() => setShowReportModal(true)}
-                                                    title="Bildir"
-                                                    style={{
-                                                        minWidth: '40px',
-                                                        backgroundColor: 'rgba(231, 76, 60, 0.1)',
-                                                        color: '#e74c3c',
-                                                        border: '1px solid rgba(231, 76, 60, 0.2)',
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        padding: '0 10px',
-                                                        height: '36px',
-                                                        borderRadius: '8px',
-                                                        cursor: 'pointer',
-                                                        transition: 'background 0.2s'
-                                                    }}
-                                                    onMouseOver={(e) => e.currentTarget.style.backgroundColor = 'rgba(231, 76, 60, 0.2)'}
-                                                    onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'rgba(231, 76, 60, 0.1)'}
-                                                >
-                                                    <svg
-                                                        width="18"
-                                                        height="18"
-                                                        viewBox="0 0 24 24"
-                                                        fill="none"
-                                                        stroke="currentColor"
-                                                        strokeWidth="2"
-                                                    >
-                                                        <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
-                                                        <line x1="4" y1="22" x2="4" y2="15"></line>
-                                                    </svg>
+                                                    {profileUser?.canMessage === false && <Lock size={13} />}
+                                                    <span>Mesaj</span>
                                                 </button>
                                             </div>
                                         </div>
                                     )}
                                     {isOwnProfile && (
                                         <button
+                                            type="button"
                                             className="profile-edit-trigger-btn"
-                                            onClick={() => {
-                                                const initData = {
-                                                    username: profileUser?.username || currentUser?.username || '',
-                                                    displayName: profileUser?.profile?.displayName || '',
-                                                    bio: profileUser?.profile?.bio || '',
-                                                    portalVisibility: profileUser?.settings?.privacy?.portalVisibility || 'public',
-                                                };
-                                                setFormData(initData);
-                                                setInitialFormData(initData);
-                                                setError('');
-                                                setSuccess('');
-                                                setShowUsernameGuide(false);
-                                                setVisibilityDropdownOpen(false);
-                                                setShowConfirmClose(false);
-                                                setEditing(true);
-                                            }}
+                                            onClick={openProfileEditModal}
                                         >
                                             <svg
                                                 width="14"
@@ -1564,30 +1685,75 @@ const Profile = () => {
                                     </div>
                                 )}
 
-                                <div className="profile-date-text">
-                                    <svg
-                                        width="14"
-                                        height="14"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        style={{ marginRight: '6px' }}
-                                    >
-                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                        <polyline points="7 10 12 15 17 10"></polyline>
-                                        <line x1="12" y1="15" x2="12" y2="3"></line>
-                                    </svg>
-                                    <span>
-                                        {new Date(
-                                            profileUser.createdAt || Date.now()
-                                        ).toLocaleDateString('tr-TR', {
-                                            year: 'numeric',
-                                            month: 'short',
-                                            day: 'numeric',
-                                        })}{' '}
-                                        Katıldı
+                                {/* Profile Metadata Row: Konum, Web Sitesi, Katılım Tarihi */}
+                                <div className="profile-meta-row">
+                                    {profileUser?.profile?.location && (
+                                        <span className="profile-meta-item">
+                                            <MapPin size={14} strokeWidth={2} />
+                                            <span>{profileUser.profile.location}</span>
+                                        </span>
+                                    )}
+                                    {profileUser?.profile?.website && (
+                                        <a
+                                            href={/^https?:\/\//i.test(profileUser.profile.website) ? profileUser.profile.website : `https://${profileUser.profile.website}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="profile-meta-item profile-meta-link"
+                                        >
+                                            <Link2 size={14} strokeWidth={2} />
+                                            <span>{formatWebsiteLabel(profileUser.profile.website)}</span>
+                                        </a>
+                                    )}
+                                    <span className="profile-meta-item">
+                                        <Calendar size={14} strokeWidth={2} />
+                                        <span>
+                                            {new Date(
+                                                profileUser.createdAt || Date.now()
+                                            ).toLocaleDateString('tr-TR', {
+                                                year: 'numeric',
+                                                month: 'long',
+                                            })}{' '}
+                                            tarihinde katıldı
+                                        </span>
                                     </span>
+                                </div>
+
+                                {/* Profile Counters Row: Paylaşım, Arkadaş, Üyelik */}
+                                <div className="profile-stats-row">
+                                    {(!profileUser.contentLocked || isOwnProfile) && (
+                                        <button
+                                            type="button"
+                                            className="profile-stat-pill"
+                                            onClick={() => setActiveTab('posts')}
+                                        >
+                                            <strong className="profile-stat-num">
+                                                {(profileUser.postCount ?? userPosts.length ?? 0).toLocaleString('tr-TR')}
+                                            </strong>
+                                            <span className="profile-stat-label">Gönderi</span>
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="profile-stat-pill"
+                                        onClick={() => (!profileUser.contentLocked || isOwnProfile) && setActiveTab('friends')}
+                                    >
+                                        <strong className="profile-stat-num">
+                                            {(profileUser.friendCount ?? profileUser.friends?.length ?? 0).toLocaleString('tr-TR')}
+                                        </strong>
+                                        <span className="profile-stat-label">Arkadaş</span>
+                                    </button>
+                                    {!profileUser.portalsHidden && (!profileUser.contentLocked || isOwnProfile) && (
+                                        <button
+                                            type="button"
+                                            className="profile-stat-pill"
+                                            onClick={() => setActiveTab('memberships')}
+                                        >
+                                            <strong className="profile-stat-num">
+                                                {(profileUser.portals?.length ?? 0).toLocaleString('tr-TR')}
+                                            </strong>
+                                            <span className="profile-stat-label">Portal</span>
+                                        </button>
+                                    )}
                                 </div>
 
                                 {activeTab === 'profile_actions_legacy_removed' && (
@@ -2283,8 +2449,11 @@ const Profile = () => {
                                                                         {(isFounder || isJoinedMember) && (
                                                                             <div className="portal-item-actions">
                                                                                 {isFounder ? (
-                                                                                    <span className="portal-founder-crown-icon" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
-                                                                                        <Crown size={15} strokeWidth={2.2} />
+                                                                                    <span className="portal-founder-crest" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
+                                                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                                                            <path d="M12 2.5L20.5 12L12 21.5L3.5 12L12 2.5Z" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+                                                                                            <path d="M12 7.5L16 12L12 16.5L8 12L12 7.5Z" fill="currentColor" />
+                                                                                        </svg>
                                                                                     </span>
                                                                                 ) : (
                                                                                     <span className="portal-member-status-icon" title="Üyesiniz" aria-label="Üyesiniz">
@@ -2549,8 +2718,11 @@ const Profile = () => {
                                                                     {(isFounder || isJoinedMember) && (
                                                                         <div className="portal-item-actions">
                                                                             {isFounder ? (
-                                                                                <span className="portal-founder-crown-icon" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
-                                                                                    <Crown size={15} strokeWidth={2.2} />
+                                                                                <span className="portal-founder-crest" title="Kurucusu Olduğunuz Portal" aria-label="Kurucusu Olduğunuz Portal">
+                                                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                                                        <path d="M12 2.5L20.5 12L12 21.5L3.5 12L12 2.5Z" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+                                                                                        <path d="M12 7.5L16 12L12 16.5L8 12L12 7.5Z" fill="currentColor" />
+                                                                                    </svg>
                                                                                 </span>
                                                                             ) : (
                                                                                 <span className="portal-member-status-icon" title="Üyesiniz" aria-label="Üyesiniz">
@@ -2837,6 +3009,56 @@ const Profile = () => {
                                     </div>
                                 </div>
 
+                                {/* Konum & Web Sitesi */}
+                                <div className="profile-edit-two-col">
+                                    <div className="profile-edit-field-group">
+                                        <div className="profile-edit-field-header">
+                                            <label htmlFor="input-location" className="profile-edit-field-label">
+                                                <MapPin size={14} className="profile-edit-field-icon" />
+                                                <span>Konum</span>
+                                            </label>
+                                            <span className="profile-edit-counter">
+                                                {(formData.location || '').length}/60
+                                            </span>
+                                        </div>
+                                        <div className="profile-edit-input-wrapper">
+                                            <input
+                                                id="input-location"
+                                                type="text"
+                                                name="location"
+                                                value={formData.location || ''}
+                                                onChange={handleChange}
+                                                maxLength={60}
+                                                placeholder="İstanbul, Türkiye"
+                                                className="profile-edit-input"
+                                                autoComplete="off"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="profile-edit-field-group">
+                                        <div className="profile-edit-field-header">
+                                            <label htmlFor="input-website" className="profile-edit-field-label">
+                                                <Link2 size={14} className="profile-edit-field-icon" />
+                                                <span>Web Sitesi</span>
+                                            </label>
+                                        </div>
+                                        <div className="profile-edit-input-wrapper">
+                                            <input
+                                                id="input-website"
+                                                type="text"
+                                                name="website"
+                                                value={formData.website || ''}
+                                                onChange={handleChange}
+                                                maxLength={120}
+                                                placeholder="https://oxypace.com.tr"
+                                                className="profile-edit-input"
+                                                autoComplete="off"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
                                 {/* Compact Portal Visibility Dropdown */}
                                 <div className="profile-edit-field-group">
                                     <div className="profile-edit-field-header">
@@ -3047,6 +3269,120 @@ const Profile = () => {
                         }
                     }}
                 />
+            )}
+
+            {/* About This Account Modal (Bu Hesap Hakkında) */}
+            {showAboutModal && profileUser && (
+                <div
+                    className="profile-page-confirm-overlay"
+                    onClick={() => setShowAboutModal(false)}
+                >
+                    <div
+                        className="profile-confirm-dialog profile-about-dialog"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="profile-about-header">
+                            <span className="profile-about-eyebrow">BU HESAP HAKKINDA</span>
+                            <button
+                                type="button"
+                                className="profile-about-close-btn"
+                                onClick={() => setShowAboutModal(false)}
+                                aria-label="Kapat"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="profile-about-identity">
+                            <div className="profile-about-avatar">
+                                <UserAvatar
+                                    src={profileUser?.profile?.avatar}
+                                    alt={profileUser.username}
+                                    style={{ width: '100%', height: '100%' }}
+                                    isDeleted={profileUser?.isDeleted}
+                                    sizeType="small"
+                                />
+                            </div>
+                            <div className="profile-about-identity-text">
+                                <div className="profile-about-name-row">
+                                    <strong>{profileUser.profile?.displayName || profileUser.username}</strong>
+                                    <UserBadges user={profileUser} size={16} />
+                                </div>
+                                <span>@{profileUser.username}</span>
+                            </div>
+                        </div>
+
+                        <div className="profile-about-list">
+                            <div className="profile-about-row">
+                                <span className="profile-about-label"><Calendar size={14} /> Katılma Tarihi</span>
+                                <span className="profile-about-val">
+                                    {new Date(profileUser.createdAt || Date.now()).toLocaleDateString('tr-TR', {
+                                        year: 'numeric',
+                                        month: 'long',
+                                        day: 'numeric',
+                                    })}
+                                </span>
+                            </div>
+                            <div className="profile-about-row">
+                                <span className="profile-about-label"><Shield size={14} /> Hesap Türü</span>
+                                <span className="profile-about-val">
+                                    {profileUser.isBot
+                                        ? 'Otomatik Bot Hesabı'
+                                        : profileUser.isAdmin
+                                            ? 'Oxypace Yönetici'
+                                            : (profileUser.verificationBadge && profileUser.verificationBadge !== 'none')
+                                                ? 'Onaylı Hesap'
+                                                : 'Standart Hesap'}
+                                </span>
+                            </div>
+                            {profileUser?.profile?.location && (
+                                <div className="profile-about-row">
+                                    <span className="profile-about-label"><MapPin size={14} /> Konum</span>
+                                    <span className="profile-about-val">{profileUser.profile.location}</span>
+                                </div>
+                            )}
+                            {profileUser?.profile?.website && (
+                                <div className="profile-about-row">
+                                    <span className="profile-about-label"><Link2 size={14} /> Web Sitesi</span>
+                                    <a
+                                        href={/^https?:\/\//i.test(profileUser.profile.website) ? profileUser.profile.website : `https://${profileUser.profile.website}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="profile-about-val profile-about-link"
+                                    >
+                                        <span>{formatWebsiteLabel(profileUser.profile.website)}</span>
+                                        <ExternalLink size={12} />
+                                    </a>
+                                </div>
+                            )}
+                            <div className="profile-about-stats-grid">
+                                <div className="profile-about-stat-cell">
+                                    <strong>{(!profileUser.contentLocked || isOwnProfile) ? (profileUser.postCount ?? userPosts.length ?? 0).toLocaleString('tr-TR') : 'Gizli'}</strong>
+                                    <span>Gönderi</span>
+                                </div>
+                                <div className="profile-about-stat-cell">
+                                    <strong>{(profileUser.friendCount ?? profileUser.friends?.length ?? 0).toLocaleString('tr-TR')}</strong>
+                                    <span>Arkadaş</span>
+                                </div>
+                                <div className="profile-about-stat-cell">
+                                    <strong>{(!profileUser.portalsHidden && (!profileUser.contentLocked || isOwnProfile)) ? (profileUser.portals?.length ?? 0).toLocaleString('tr-TR') : 'Gizli'}</strong>
+                                    <span>Portal</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="profile-confirm-actions" style={{ marginTop: '14px' }}>
+                            <button
+                                type="button"
+                                className="profile-confirm-btn-stay"
+                                style={{ width: '100%' }}
+                                onClick={() => setShowAboutModal(false)}
+                            >
+                                Kapat
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
 
             {/* Friend Removal Confirmation Modal */}

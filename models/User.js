@@ -115,6 +115,18 @@ const userSchema = new mongoose.Schema(
                 default: '',
                 maxlength: 500,
             },
+            location: {
+                type: String,
+                default: '',
+                maxlength: 60,
+                trim: true,
+            },
+            website: {
+                type: String,
+                default: '',
+                maxlength: 120,
+                trim: true,
+            },
             avatar: {
                 type: String,
                 default: '',
