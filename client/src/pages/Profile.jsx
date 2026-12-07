@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback, Fragment, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { getImageUrl, DEFAULT_USER_AVATAR, DEFAULT_PORTAL_AVATAR, isDefaultUserAvatar } from '../utils/imageUtils';
+import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_USER_AVATAR, DEFAULT_PORTAL_AVATAR, isDefaultUserAvatar } from '../utils/imageUtils';
 import { filterProfileLocations } from '../utils/locations';
+import { consumeInflightRequest, prefetchPortal, prefetchProfile } from '../utils/bootPrefetch';
 import { preloadImage } from '../utils/preloadUtils';
 import { getCached, setCached } from '../utils/memoryCache';
 import { uploadFile } from '../utils/uploadUtils';
@@ -257,30 +258,30 @@ const Profile = () => {
         };
     }, [locationDropdownOpen, formData.location]);
 
-    // Preload member/friend/portal thumbnails eagerly so switching tabs shows avatars immediately
+    // Lightly warm the first visible portal & friend thumbnails using canonical `-thumbnail.webp` (never cold `-lowres.webp`)
     useEffect(() => {
         if (!profileUser) return;
         const portalsToPreload = [
-            ...(profileUser.portals || []),
-            ...(profileUser.mutualPortals || []),
+            ...(profileUser.portals || []).slice(0, 10),
+            ...(profileUser.mutualPortals || []).slice(0, 6),
         ];
         portalsToPreload.forEach((p) => {
-            const src = p?.lowResAvatar || p?.avatar;
+            const src = p?.avatar;
             if (src && !src.startsWith('/defaults/')) {
-                preloadImage(src, 'thumbnail');
+                preloadImage(src, /\.gif($|\?)/i.test(src) ? 'original' : 'thumbnail');
             }
         });
         const friendsToPreload = [
-            ...(profileUser.friends || []),
-            ...(profileUser.mutualFriends || []),
+            ...(profileUser.friends || []).slice(0, 10),
+            ...(profileUser.mutualFriends || []).slice(0, 6),
         ];
         friendsToPreload.forEach((f) => {
-            const src = f?.profile?.lowResAvatar || f?.profile?.avatar;
+            const src = f?.profile?.avatar;
             if (src && !src.startsWith('/defaults/')) {
-                preloadImage(src, 'thumbnail');
+                preloadImage(src, /\.gif($|\?)/i.test(src) ? 'original' : 'thumbnail');
             }
         });
-    }, [profileUser?._id, profileUser?.portals, profileUser?.friends, profileUser?.mutualFriends, profileUser?.mutualPortals]);
+    }, [profileUser?._id, profileUser?.portals?.length, profileUser?.friends?.length]);
 
     // Friend & Portal Action Modals
     const [confirmRemoveFriend, setConfirmRemoveFriend] = useState(null);
@@ -547,9 +548,22 @@ const Profile = () => {
         setPostsPage(1);
         setHasMorePosts(false);
         if (isOwnProfile) {
+            if (currentUser) setProfileUser(currentUser);
+            const cachedOwnPosts = currentUser?._id ? getCached(`oxypace_profile_posts_${currentUser._id}`) : null;
+            if (Array.isArray(cachedOwnPosts)) setUserPosts(cachedOwnPosts);
             fetchMyProfile();
             setActiveTab('posts'); // Reset to posts for own profile
         } else {
+            const cachedOther = username ? getCached(`oxypace_cached_profile_${username}`) : null;
+            if (cachedOther) {
+                setProfileUser(cachedOther);
+            }
+            const cachedOtherPosts = username ? getCached(`oxypace_profile_posts_${username}`) : null;
+            if (Array.isArray(cachedOtherPosts)) {
+                setUserPosts(cachedOtherPosts);
+            } else {
+                setUserPosts([]);
+            }
             fetchUserProfile(username);
             setActiveTab('posts'); // Reset for others
         }
@@ -1038,9 +1052,10 @@ const Profile = () => {
 
     const fetchUserProfile = async (username) => {
         try {
-            const response = await axios.get(`/api/users/${username}`);
+            const inflight = consumeInflightRequest(`profile:${username}`);
+            const response = (inflight ? await inflight : null) || await axios.get(`/api/users/${username}`);
             setProfileUser(response.data);
-            setCached(`oxypace_cached_profile_${username}`, response.data, { session: true, local: false });
+            setCached(`oxypace_cached_profile_${username}`, response.data);
             const avatarUrl = response.data?.profile?.avatar || response.data?.avatar;
             const coverUrl = response.data?.profile?.coverImage || response.data?.coverImage;
             if (avatarUrl) preloadImage(avatarUrl, 'medium');
@@ -2218,17 +2233,13 @@ const Profile = () => {
                                                                         >
                                                                             <div className="badge-portal-avatar">
                                                                                 <img
-                                                                                    src={getImageUrl(post.portal.lowResAvatar || post.portal.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                    src={getAvatarUrl(post.portal.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                                     alt=""
                                                                                     loading="lazy"
                                                                                     decoding="async"
                                                                                     width="24"
                                                                                     height="24"
-                                                                                    onError={(e) => {
-                                                                                        if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
-                                                                                            e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                                                                        }
-                                                                                    }}
+                                                                                    onError={(e) => handleAvatarImageError(e, post.portal.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                                 />
                                                                             </div>
                                                                             <span className="badge-portal-name">{post.portal.name || 'Portal'}</span>
@@ -2565,6 +2576,8 @@ const Profile = () => {
                                                                     <div
                                                                         key={p._id}
                                                                         className={`portal-item-card ${isFounder ? 'portal-item-card--founder' : ''}`}
+                                                                        onMouseEnter={() => prefetchPortal(p._id)}
+                                                                        onPointerDown={() => prefetchPortal(p._id)}
                                                                         onClick={() =>
                                                                             setSelectedPortalForInfo(p)
                                                                         }
@@ -2572,17 +2585,13 @@ const Profile = () => {
                                                                         <div className="portal-item-left">
                                                                             <div className="p-avatar">
                                                                                 <img
-                                                                                    src={getImageUrl(p.lowResAvatar || p.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                    src={getAvatarUrl(p.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                                     alt=""
                                                                                     loading="eager"
                                                                                     decoding="async"
                                                                                     width="38"
                                                                                     height="38"
-                                                                                    onError={(e) => {
-                                                                                        if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
-                                                                                            e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                                                                        }
-                                                                                    }}
+                                                                                    onError={(e) => handleAvatarImageError(e, p.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                                 />
                                                                             </div>
                                                                             <div className="portal-item-info">
@@ -2636,6 +2645,8 @@ const Profile = () => {
                                                                 <div
                                                                     key={friend._id}
                                                                     className="friend-item-card"
+                                                                    onMouseEnter={() => prefetchProfile(friend.username)}
+                                                                    onPointerDown={() => prefetchProfile(friend.username)}
                                                                     onClick={() =>
                                                                         navigate(`/profile/${friend.username}`)
                                                                     }
@@ -2643,20 +2654,13 @@ const Profile = () => {
                                                                     <div className="friend-item-left">
                                                                         <img
                                                                             className="friend-avatar-img"
-                                                                            src={getImageUrl(
-                                                                                friend.profile?.lowResAvatar || friend.profile?.avatar,
-                                                                                'thumbnail'
-                                                                            ) || DEFAULT_USER_AVATAR}
+                                                                            src={getAvatarUrl(friend.profile?.avatar, DEFAULT_USER_AVATAR)}
                                                                             alt=""
                                                                             loading="eager"
                                                                             decoding="async"
                                                                             width="38"
                                                                             height="38"
-                                                                            onError={(e) => {
-                                                                                if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
-                                                                                    e.currentTarget.src = DEFAULT_USER_AVATAR;
-                                                                                }
-                                                                            }}
+                                                                            onError={(e) => handleAvatarImageError(e, friend.profile?.avatar, DEFAULT_USER_AVATAR)}
                                                                         />
                                                                         <div className="friend-card-info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
                                                                             <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '3px', minWidth: 0 }}>
@@ -2715,6 +2719,8 @@ const Profile = () => {
                                                             <div
                                                                 key={friend._id}
                                                                 className="friend-item-card"
+                                                                onMouseEnter={() => prefetchProfile(friend.username)}
+                                                                onPointerDown={() => prefetchProfile(friend.username)}
                                                                 onClick={() =>
                                                                     navigate(`/profile/${friend.username}`)
                                                                 }
@@ -2722,20 +2728,13 @@ const Profile = () => {
                                                                 <div className="friend-item-left">
                                                                     <img
                                                                         className="friend-avatar-img"
-                                                                        src={getImageUrl(
-                                                                            friend.profile?.lowResAvatar || friend.profile?.avatar,
-                                                                            'thumbnail'
-                                                                        ) || DEFAULT_USER_AVATAR}
+                                                                        src={getAvatarUrl(friend.profile?.avatar, DEFAULT_USER_AVATAR)}
                                                                         alt=""
                                                                         loading="eager"
                                                                         decoding="async"
                                                                         width="38"
                                                                         height="38"
-                                                                        onError={(e) => {
-                                                                            if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
-                                                                                e.currentTarget.src = DEFAULT_USER_AVATAR;
-                                                                            }
-                                                                        }}
+                                                                        onError={(e) => handleAvatarImageError(e, friend.profile?.avatar, DEFAULT_USER_AVATAR)}
                                                                     />
                                                                     <div className="friend-card-info" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
                                                                         <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '3px', minWidth: 0 }}>
@@ -2777,17 +2776,13 @@ const Profile = () => {
                                                                 >
                                                                     <div className="p-avatar small">
                                                                         <img
-                                                                            src={getImageUrl(p.lowResAvatar || p.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                            src={getAvatarUrl(p.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                             alt=""
                                                                             loading="eager"
                                                                             decoding="async"
                                                                             width="32"
                                                                             height="32"
-                                                                            onError={(e) => {
-                                                                                if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
-                                                                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                                                                }
-                                                                            }}
+                                                                            onError={(e) => handleAvatarImageError(e, p.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                         />
                                                                     </div>
                                                                     <div className="portal-item-info">
@@ -2821,17 +2816,13 @@ const Profile = () => {
                                                                 >
                                                                     <img
                                                                         className="friend-avatar-img"
-                                                                        src={getImageUrl(u.profile?.lowResAvatar || u.profile?.avatar, 'thumbnail') || DEFAULT_USER_AVATAR}
+                                                                        src={getAvatarUrl(u.profile?.avatar, DEFAULT_USER_AVATAR)}
                                                                         alt=""
                                                                         loading="eager"
                                                                         decoding="async"
                                                                         width="36"
                                                                         height="36"
-                                                                        onError={(e) => {
-                                                                            if (!e.currentTarget.src.endsWith(DEFAULT_USER_AVATAR)) {
-                                                                                e.currentTarget.src = DEFAULT_USER_AVATAR;
-                                                                            }
-                                                                        }}
+                                                                        onError={(e) => handleAvatarImageError(e, u.profile?.avatar, DEFAULT_USER_AVATAR)}
                                                                     />
                                                                     <div className="friend-name-row" style={{ display: 'flex', alignItems: 'center', gap: '2.5px', minWidth: 0, flex: 1 }}>
                                                                         <FadeTruncateText className="f-name">
@@ -2867,22 +2858,20 @@ const Profile = () => {
                                                                 <div
                                                                     key={p._id}
                                                                     className={`portal-item-card ${isFounder ? 'portal-item-card--founder' : ''}`}
+                                                                    onMouseEnter={() => prefetchPortal(p._id)}
+                                                                    onPointerDown={() => prefetchPortal(p._id)}
                                                                     onClick={() => navigate(`/portal/${p._id}`)}
                                                                 >
                                                                     <div className="portal-item-left">
                                                                         <div className="p-avatar">
                                                                             <img
-                                                                                src={getImageUrl(p.lowResAvatar || p.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                src={getAvatarUrl(p.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                                 alt=""
                                                                                 loading="eager"
                                                                                 decoding="async"
                                                                                 width="38"
                                                                                 height="38"
-                                                                                onError={(e) => {
-                                                                                    if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
-                                                                                        e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                                                                    }
-                                                                                }}
+                                                                                onError={(e) => handleAvatarImageError(e, p.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                             />
                                                                         </div>
                                                                         <div className="portal-item-info">
@@ -3022,13 +3011,9 @@ const Profile = () => {
                                                                                     </svg>
                                                                                 ) : (
                                                                                     <img
-                                                                                        src={getImageUrl(group.portal?.lowResAvatar || group.portal?.avatar, 'thumbnail') || DEFAULT_PORTAL_AVATAR}
+                                                                                        src={getAvatarUrl(group.portal?.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                                         alt=""
-                                                                                        onError={(e) => {
-                                                                                            if (!e.currentTarget.src.endsWith(DEFAULT_PORTAL_AVATAR)) {
-                                                                                                e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                                                                            }
-                                                                                        }}
+                                                                                        onError={(e) => handleAvatarImageError(e, group.portal?.avatar, DEFAULT_PORTAL_AVATAR)}
                                                                                     />
                                                                                 )}
                                                                             </div>

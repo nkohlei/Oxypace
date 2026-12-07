@@ -13,6 +13,7 @@ import { useSocket, useOnlineUsers } from '../context/SocketContext';
 import RoomTimer from './RoomTimer';
 
 import { getImageUrl } from '../utils/imageUtils';
+import { prefetchChannelPosts } from '../utils/bootPrefetch';
 import { UserPlus, Bell, ChevronRight, ChevronLeft, Volume2, Megaphone, Hash, Info, UserCheck, Image, Mic, MessageSquare, Settings } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import PortalInfoModal from './PortalInfoModal';
@@ -435,6 +436,8 @@ const ChannelSidebar = ({
                                     key={channel.id}
                                     className={`channel-item ${isActive ? 'active' : ''}`}
                                     onClick={() => onChangeChannel(channel.id)}
+                                    onMouseEnter={() => !isVoice && portal?._id && prefetchChannelPosts(portal._id, channel.id)}
+                                    onPointerDown={() => !isVoice && portal?._id && prefetchChannelPosts(portal._id, channel.id)}
                                     style={{
                                         padding: '6px 8px',
                                         margin: '2px 0',

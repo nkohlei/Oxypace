@@ -7,7 +7,8 @@ import { useUI } from '../context/UIContext';
 import { useGlobalStore } from '../store/useGlobalStore';
 import { useUploadStore } from '../store/useUploadStore';
 import CreatePortalModal from './CreatePortalModal';
-import { getImageUrl, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
+import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
+import { prefetchPortal, prefetchExplore, prefetchInbox } from '../utils/bootPrefetch';
 import { preloadPortals } from '../utils/preloadUtils';
 import { MessageSquare, Compass, Plus, Save, ArrowUpDown } from 'lucide-react';
 import './PortalSidebar.css';
@@ -311,6 +312,8 @@ const PortalSidebar = () => {
                     id="tour-step-messages"
                     className={`sidebar-item ${location.pathname === '/messages' || location.pathname === '/inbox' ? 'active' : ''}`}
                     onClick={() => handleNavigation('/messages')}
+                    onMouseEnter={prefetchInbox}
+                    onPointerDown={prefetchInbox}
                 >
                     <div className="portal-icon-container">
                         <div className="portal-icon">
@@ -337,6 +340,8 @@ const PortalSidebar = () => {
                                 className={`sidebar-item ${isPortalActive(portal._id) ? 'active' : ''} ${isReordering ? 'reordering' : ''} ${draggedIndex === index ? 'dragging' : ''} ${filteredCount > 0 ? 'has-unread' : ''}`}
                                 title={`${portal.name} • ${portal.postCount || 0} gönderi`}
                                 onClick={() => handlePortalClick(portal)}
+                                onMouseEnter={() => !isReordering && prefetchPortal(portal._id)}
+                                onPointerDown={() => !isReordering && prefetchPortal(portal._id)}
                                 onDragStart={(e) => handleDragStart(e, index)}
                                 onDragOver={(e) => handleDragOver(e, index)}
                                 onDragEnd={handleDragEnd}
@@ -349,28 +354,14 @@ const PortalSidebar = () => {
 
                                 <div className="portal-icon-container">
                                     <div className="portal-icon">
-                                        <img 
-                                            src={
-                                                portal.avatar
-                                                    ? ((/\.gif($|\?)/i.test(portal.avatar))
-                                                        ? getImageUrl(portal.avatar, 'original')
-                                                        : getImageUrl(portal.lowResAvatar || portal.avatar, failedThumbnails[portal._id] === (portal.lowResAvatar || portal.avatar) ? 'original' : 'thumbnail'))
-                                                    : DEFAULT_PORTAL_AVATAR
-                                            } 
-                                            alt={portal.name} 
-                                            draggable="false" 
+                                        <img
+                                            src={getAvatarUrl(portal.avatar, DEFAULT_PORTAL_AVATAR)}
+                                            alt={portal.name}
+                                            draggable="false"
                                             loading="eager"
                                             decoding="async"
                                             style={{ imageRendering: '-webkit-optimize-contrast' }}
-                                            onError={(e) => {
-                                                if (e.currentTarget.dataset.fallbackApplied) return;
-                                                if (portal.avatar && failedThumbnails[portal._id] !== (portal.lowResAvatar || portal.avatar)) {
-                                                    handlePortalImageError(portal._id, portal.lowResAvatar || portal.avatar);
-                                                } else {
-                                                    e.currentTarget.dataset.fallbackApplied = '1';
-                                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                                }
-                                            }}
+                                            onError={(e) => handleAvatarImageError(e, portal.avatar, DEFAULT_PORTAL_AVATAR)}
                                         />
                                     </div>
 
@@ -397,6 +388,8 @@ const PortalSidebar = () => {
                         id="tour-step-discover"
                         className={`sidebar-item ${isActive('/search') ? 'active' : ''}`}
                         onClick={() => handleNavigation('/search')}
+                        onMouseEnter={prefetchExplore}
+                        onPointerDown={prefetchExplore}
                         style={isReordering ? { opacity: 0.3, pointerEvents: 'none' } : {}}
                     >
                         <div className="portal-icon">

@@ -57,6 +57,9 @@ if (token) {
     axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
 }
 
+import { startBootPrefetch } from './utils/bootPrefetch.js';
+startBootPrefetch();
+
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { HelmetProvider } from 'react-helmet-async';
 import { initDisplayScale } from './utils/displayScale.js';

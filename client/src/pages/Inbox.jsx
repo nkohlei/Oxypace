@@ -59,6 +59,8 @@ import UserBar from '../components/UserBar';
 import { useGlobalStore } from '../store/useGlobalStore';
 import { dismissDeliveredMessageNotifications, setActiveChatPartner } from '../utils/notificationUtils';
 import { preloadUsers } from '../utils/preloadUtils';
+import { getCached, setCached } from '../utils/memoryCache';
+import { consumeInflightRequest } from '../utils/bootPrefetch';
 import './Inbox.css';
 
 const formatDateDivider = (dateStr) => {
@@ -95,7 +97,10 @@ const Inbox = () => {
     const { user } = useAuth();
     const { socket } = useSocket();
     const isGhost = typeof window !== 'undefined' && !!localStorage.getItem('admin_backup_token');
-    const [conversations, setConversations] = useState([]);
+    const [conversations, setConversations] = useState(() => {
+        const cached = getCached('oxypace_cached_conversations');
+        return Array.isArray(cached) ? cached : [];
+    });
     const [selectedUser, setSelectedUser] = useState(null);
 
     useEffect(() => {
@@ -126,7 +131,10 @@ const Inbox = () => {
     const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => {
+        const cached = getCached('oxypace_cached_conversations');
+        return !(Array.isArray(cached) && cached.length > 0);
+    });
     const [messagesLoading, setMessagesLoading] = useState(false);
     const messagesEndRef = useRef(null);
     const messagesContainerRef = useRef(null);
@@ -746,7 +754,8 @@ const Inbox = () => {
 
     const fetchConversations = async () => {
         try {
-            const response = await axios.get('/api/messages/conversations');
+            const inflight = consumeInflightRequest('inbox:conversations');
+            const response = (inflight ? await inflight : null) || await axios.get('/api/messages/conversations');
             if (Array.isArray(response.data)) {
                 const activeId = selectedUserRef.current?._id ? String(selectedUserRef.current._id) : null;
                 const sanitized = response.data.map((conv) => {
@@ -767,6 +776,7 @@ const Inbox = () => {
                     return conv;
                 });
                 setConversations(sanitized);
+                setCached('oxypace_cached_conversations', sanitized);
                 preloadUsers(sanitized.map(c => c.user).filter(Boolean));
             } else {
                 setConversations([]);
@@ -783,7 +793,8 @@ const Inbox = () => {
         try {
             const response = await axios.get(`/api/users/${username}`);
             setSelectedUser(response.data);
-            setMessages([]);
+            const cachedMsgs = getCached(`oxypace_cached_messages_${response.data._id}`);
+            setMessages(Array.isArray(cachedMsgs) ? cachedMsgs : []);
             fetchMessages(response.data._id);
         } catch (err) {
             console.error('Failed to fetch user:', err);
@@ -791,13 +802,25 @@ const Inbox = () => {
     };
 
     const fetchMessages = async (userId) => {
-        setMessagesLoading(true);
-        setChatScrollReady(false);
+        const msgCacheKey = `oxypace_cached_messages_${userId}`;
+        const cachedMsgs = getCached(msgCacheKey);
+        const hasCached = Array.isArray(cachedMsgs) && cachedMsgs.length > 0;
+        if (hasCached) {
+            setMessages(cachedMsgs);
+            setMessagesLoading(false);
+            setChatScrollReady(true);
+        } else {
+            setMessagesLoading(true);
+            setChatScrollReady(false);
+        }
         lastMessageIdRef.current = null;
         isNearBottomRef.current = true;
         try {
             const response = await axios.get(`/api/messages/${userId}`);
             setMessages(response.data);
+            if (Array.isArray(response.data)) {
+                setCached(msgCacheKey, response.data);
+            }
             // Refresh global unread count
             useGlobalStore.getState().fetchUnreadMessagesCount();
         } catch (err) {
@@ -811,12 +834,17 @@ const Inbox = () => {
     const handleConversationClick = (conversation) => {
         setSelectedUser(conversation.user);
         // Clear unread count immediately in UI
-        setConversations(prev => prev.map(c => 
-            String(c.user?._id) === String(conversation.user._id)
-                ? { ...c, unreadCount: 0 }
-                : c
-        ));
-        setMessages([]);
+        setConversations(prev => {
+            const next = prev.map(c => 
+                String(c.user?._id) === String(conversation.user._id)
+                    ? { ...c, unreadCount: 0 }
+                    : c
+            );
+            setCached('oxypace_cached_conversations', next);
+            return next;
+        });
+        const cachedMsgs = getCached(`oxypace_cached_messages_${conversation.user._id}`);
+        setMessages(Array.isArray(cachedMsgs) ? cachedMsgs : []);
         fetchMessages(conversation.user._id);
     };
 

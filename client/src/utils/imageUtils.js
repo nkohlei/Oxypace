@@ -15,6 +15,42 @@ export const isDefaultPortalAvatar = (url) => {
     return !clean || clean === DEFAULT_PORTAL_AVATAR || clean.endsWith('/defaults/default-portal-avatar.svg');
 };
 
+/**
+ * Canonical fast avatar URL helper:
+ * - Always resolves non-GIF avatars via Cloudflare Edge `-thumbnail.webp` (warm ~70ms, tiny payload)
+ *   instead of cold `-lowres.webp` (~1.6s misses), so Sidebar, Explore, Profile, and Feed share ONE
+ *   exact HTTP-cached URL across the entire app.
+ * - Preserves animated `.gif` avatars at `'original'`.
+ * - Falls back cleanly to default user/portal SVG when empty.
+ */
+export const getAvatarUrl = (avatarPath, fallback = DEFAULT_USER_AVATAR) => {
+    if (!avatarPath) return fallback;
+    if (typeof avatarPath === 'string' && /\.gif($|\?)/i.test(avatarPath)) {
+        return getImageUrl(avatarPath, 'original') || fallback;
+    }
+    return getImageUrl(avatarPath, 'thumbnail') || fallback;
+};
+
+/**
+ * Two-stage avatar error handler:
+ * 1. If `-thumbnail.webp` fails (e.g. legacy upload without thumbnail), retry `'original'`.
+ * 2. If `'original'` also fails, fall back to the default SVG icon.
+ */
+export const handleAvatarImageError = (e, rawAvatarPath, fallback = DEFAULT_USER_AVATAR) => {
+    const img = e?.currentTarget;
+    if (!img || img.dataset.fallbackApplied) return;
+    if (rawAvatarPath && !img.dataset.origTried) {
+        const orig = getImageUrl(rawAvatarPath, 'original');
+        if (orig && img.src !== orig) {
+            img.dataset.origTried = '1';
+            img.src = orig;
+            return;
+        }
+    }
+    img.dataset.fallbackApplied = '1';
+    img.src = fallback;
+};
+
 const URL_MEMO_CACHE = new Map();
 const MAX_MEMO_ITEMS = 1500;
 

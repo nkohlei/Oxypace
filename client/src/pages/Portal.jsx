@@ -18,7 +18,8 @@ import TanitimShowcase from '../components/TanitimShowcase';
 import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { preloadImage, preloadUsers } from '../utils/preloadUtils';
-import { getCached, setCached } from '../utils/memoryCache';
+import { getCached, setCached, patchCachedPost } from '../utils/memoryCache';
+import { consumeInflightRequest } from '../utils/bootPrefetch';
 import { useUI } from '../context/UIContext';
 import { useActiveVoiceRoom } from '../context/VoiceContext';
 const PortalSettingsModal = lazy(() => import('../components/PortalSettingsModal'));
@@ -96,10 +97,18 @@ const Portal = () => {
     const isDesktopSidebarCollapsed = uiContext?.isDesktopSidebarCollapsed || false;
     const isGhost = typeof window !== 'undefined' && !!localStorage.getItem('admin_backup_token');
 
-    const [portal, setPortal] = useState(null);
+    const [portal, setPortal] = useState(() => {
+        const cached = getCached(`oxypace_portal_cache_${id}`);
+        return cached && String(cached._id) === String(id) && Array.isArray(cached.channels) && cached.channels.length > 0
+            ? cached
+            : null;
+    });
     const posts = useGlobalStore((state) => state.posts);
     const setPosts = useGlobalStore((state) => state.setPosts);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => {
+        const cached = getCached(`oxypace_portal_cache_${id}`);
+        return !(cached && String(cached._id) === String(id) && Array.isArray(cached.channels) && cached.channels.length > 0);
+    });
 
     const [contentLoading, setContentLoading] = useState(false); // New state for channel content loading
     const [error, setError] = useState('');
@@ -414,6 +423,7 @@ const Portal = () => {
 
                     return [newPost, ...prev];
                 });
+                patchCachedPost('created', newPost);
             } else {
                 console.log('🚫 Realtime Post Rejected: Wrong context', {
                     postPortal: newPostPortalId,
@@ -429,6 +439,7 @@ const Portal = () => {
             const isTargetPortal = !updatedPortalId || String(updatedPortalId) === String(id);
             if (isTargetPortal) {
                 setPosts((prev) => prev.map(p => String(p._id) === String(updatedPost._id) ? updatedPost : p));
+                patchCachedPost('updated', updatedPost);
             }
         };
 
@@ -436,6 +447,7 @@ const Portal = () => {
             if (!portalId || String(portalId) === String(id)) {
                 if (postId) {
                     setPosts((prev) => prev.filter(p => String(p._id) !== String(postId)));
+                    patchCachedPost('deleted', postId);
                 }
             }
         };
@@ -1074,6 +1086,9 @@ const Portal = () => {
                     return p;
                 });
             });
+            if (res?.data?._id) {
+                patchCachedPost('created', res.data);
+            }
         } catch (err) {
             console.error('Send message failed', err);
             const errorMsg = err.response?.data?.message || err.message;
@@ -1338,13 +1353,33 @@ const Portal = () => {
         if (!portal || String(portal._id) !== String(id) || !Array.isArray(portal.channels) || portal.channels.length === 0) {
             if (cachedPortalForId) {
                 setPortal(cachedPortalForId);
+                const nextCh =
+                    (urlChannel && cachedPortalForId.channels.find((c) => String(c._id) === String(urlChannel))?._id) ||
+                    (pendingReturnCtxRef.current?.channelId &&
+                        cachedPortalForId.channels.find((c) => String(c._id) === String(pendingReturnCtxRef.current.channelId))?._id) ||
+                    cachedPortalForId.channels[0]?._id ||
+                    null;
+                if (nextCh) {
+                    setCurrentChannel(nextCh);
+                    const cachedPosts = getCached(`portal_posts_${id}_${nextCh}`);
+                    if (Array.isArray(cachedPosts) && cachedPosts.length > 0) {
+                        setPosts(cachedPosts);
+                        setContentLoading(false);
+                    } else {
+                        setPosts([]);
+                    }
+                }
                 setLoading(false);
             } else {
+                setPortal(null);
+                setCurrentChannel(null);
+                setPosts([]);
                 setLoading(true);
                 // Parallel prefetch of initial channel posts so uncached portals load in 1 RTT instead of 2!
                 const initialChHint = pendingReturnCtxRef.current?.channelId || urlChannel || 'general';
+                const existingInflight = consumeInflightRequest(`portal_posts:${id}:${initialChHint}`);
                 const authTok = localStorage.getItem('token');
-                const prefetchPromise = axios
+                const prefetchPromise = existingInflight || axios
                     .get(`/api/portals/${id}/posts?channel=${encodeURIComponent(initialChHint)}&limit=10`, {
                         ...(authTok ? { headers: { Authorization: `Bearer ${authTok}` } } : {}),
                     })
@@ -1361,15 +1396,11 @@ const Portal = () => {
         let lastErr = null;
         for (let attempt = 0; attempt < 3; attempt++) {
             try {
-                const res = await axios.get(`/api/portals/${id}`);
+                const inflightPortal = attempt === 0 ? consumeInflightRequest(`portal:${id}`) : null;
+                const res = (inflightPortal ? await inflightPortal : null) || await axios.get(`/api/portals/${id}`);
                 setPortal(res.data);
-                const slimMembers =
-                    Array.isArray(res.data?.members) &&
-                    user?._id &&
-                    res.data.members.some((m) => String(m?._id || m) === String(user._id))
-                        ? [user._id]
-                        : [];
-                setCached(`oxypace_portal_cache_${id}`, { ...res.data, members: slimMembers }, { session: true, local: true });
+                // Store full unstripped portal in session RAM (never localStorage) so member counts & metadata never flash/jump
+                setCached(`oxypace_portal_cache_${id}`, res.data);
                 if (res.data?.avatar) preloadImage(res.data.avatar, 'original');
                 const b = res.data?.coverImage || res.data?.banner;
                 if (b) preloadImage(b, 'original');
@@ -1494,6 +1525,16 @@ const Portal = () => {
             ) {
                 prefetchedInitialPostsRef.current = null;
                 res = await prefetched.promise;
+            }
+            if (!res && !isLoadMore) {
+                const inflightDirect = consumeInflightRequest(`portal_posts:${id}:${currentChannelId}`);
+                const inflightGeneral = !inflightDirect && primaryChId && String(currentChannelId) === String(primaryChId)
+                    ? consumeInflightRequest(`portal_posts:${id}:general`)
+                    : null;
+                const inflightHit = inflightDirect || inflightGeneral;
+                if (inflightHit) {
+                    res = await inflightHit;
+                }
             }
             if (!res) {
                 res = await axios.get(url, config);

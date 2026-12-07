@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { consumeInflightRequest } from '../utils/bootPrefetch';
 
 const BadgeContext = createContext();
 
@@ -28,14 +29,16 @@ export const BadgeProvider = ({ children }) => {
 
     const fetchBadges = useCallback(async () => {
         try {
-            const { data } = await axios.get('/api/badges');
+            const inflight = consumeInflightRequest('boot:badges');
+            const data = inflight
+                ? (await inflight) ?? (await axios.get('/api/badges')).data
+                : (await axios.get('/api/badges')).data;
             if (data && data.length > 0) {
                 setBadges(data);
                 const map = {};
                 data.forEach(b => { map[b.slug] = b; });
                 setBadgeMap(map);
             } else {
-                // Use fallbacks
                 const map = {};
                 FALLBACK_BADGES.forEach(b => { map[b.slug] = b; });
                 setBadgeMap(map);

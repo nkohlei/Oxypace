@@ -3,7 +3,8 @@ import axios from 'axios';
 import { useGlobalStore } from '../store/useGlobalStore';
 import { getImageUrl } from '../utils/imageUtils';
 import { getActiveOtaVersion } from '../utils/otaUpdater';
-import { persistLocalIdle, clearMemoryCache } from '../utils/memoryCache';
+import { persistLocalIdle, clearMemoryCache, patchCachedUser, patchCachedPortal, patchCachedPortalMembership } from '../utils/memoryCache';
+import { consumeInflightRequest } from '../utils/bootPrefetch';
 
 const resolveAbsAvatarUrl = (raw) => {
     if (!raw) return '';
@@ -189,11 +190,16 @@ export const AuthProvider = ({ children }) => {
 
     const fetchUser = async (authToken = token) => {
         try {
-            const response = await axios.get('/api/users/me', {
-                headers: {
-                    Authorization: `Bearer ${authToken}`,
-                },
-            });
+            const inflightMe = authToken && authToken === localStorage.getItem('token')
+                ? consumeInflightRequest('boot:me')
+                : null;
+            const response = inflightMe
+                ? await inflightMe
+                : await axios.get('/api/users/me', {
+                    headers: {
+                        Authorization: `Bearer ${authToken}`,
+                    },
+                });
             const userData = response.data;
             if (userData && userData._id && localStorage.getItem(`isSecurityConfigured_${userData._id}`) === 'true') {
                 userData.securityQuestionsConfigured = true;
@@ -484,6 +490,7 @@ export const AuthProvider = ({ children }) => {
                 ...nextPatch,
                 securityQuestionsConfigured: newConfigured
             };
+            patchCachedUser(updated);
             persistLocalIdle('user', updated);
             return updated;
         });
@@ -498,6 +505,7 @@ export const AuthProvider = ({ children }) => {
     const syncPortalInUser = useCallback((portalPayload) => {
         if (!portalPayload?._id) return;
         const pid = String(portalPayload._id);
+        patchCachedPortal(portalPayload);
         setUser((prevUser) => {
             if (!prevUser) return prevUser;
             const updateEntry = (entry) => {
@@ -521,6 +529,7 @@ export const AuthProvider = ({ children }) => {
         if (!portalOrId) return;
         const pid = typeof portalOrId === 'object' ? String(portalOrId._id || '') : String(portalOrId);
         if (!pid) return;
+        patchCachedPortalMembership(pid, action);
         const portalObj = typeof portalOrId === 'object' ? portalOrId : { _id: pid };
 
         setUser((prevUser) => {

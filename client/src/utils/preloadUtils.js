@@ -72,11 +72,11 @@ export const preloadImages = (urls = [], sizeType = 'original', priority = 'low'
  */
 export const preloadPortals = (portals = []) => {
     if (!Array.isArray(portals) || typeof window === 'undefined' || isPerfLiteActive()) return;
-    portals.slice(0, 25).forEach((p) => {
+    portals.slice(0, 16).forEach((p) => {
         if (!p) return;
-        const avatar = p.lowResAvatar || p.avatar;
-        if (avatar) {
-            preloadImage(avatar, 'thumbnail');
+        const avatar = p.avatar;
+        if (avatar && !avatar.startsWith('/defaults/')) {
+            preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail');
         }
         const banner = p.coverImage || p.banner;
         if (banner) {
@@ -90,11 +90,11 @@ export const preloadPortals = (portals = []) => {
  */
 export const preloadUsers = (users = []) => {
     if (!Array.isArray(users) || typeof window === 'undefined' || isPerfLiteActive()) return;
-    users.slice(0, 30).forEach((u) => {
+    users.slice(0, 20).forEach((u) => {
         if (!u) return;
-        const avatar = u.profile?.lowResAvatar || u.profile?.avatar || u.avatar;
-        if (avatar) {
-            preloadImage(avatar, 'thumbnail');
+        const avatar = u.profile?.avatar || u.avatar;
+        if (avatar && !avatar.startsWith('/defaults/')) {
+            preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail');
         }
         if (u.customBadge?.url) {
             preloadImage(u.customBadge.url, 'original');
@@ -108,14 +108,14 @@ export const preloadUsers = (users = []) => {
 export const preloadPosts = (posts = []) => {
     if (!Array.isArray(posts) || typeof window === 'undefined' || isPerfLiteActive()) return;
 
-    posts.slice(0, 15).forEach((post, idx) => {
+    posts.slice(0, 12).forEach((post, idx) => {
         if (!post) return;
         const priority = idx < 4 ? 'high' : 'low';
         const author = post.author;
         if (author) {
-            const avatar = author.profile?.lowResAvatar || author.profile?.avatar || author.avatar;
-            if (avatar) {
-                preloadImage(avatar, 'thumbnail', priority);
+            const avatar = author.profile?.avatar || author.avatar;
+            if (avatar && !avatar.startsWith('/defaults/')) {
+                preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail', priority);
             }
             if (author.customBadge?.url) {
                 preloadImage(author.customBadge.url, 'original', priority);
@@ -147,9 +147,9 @@ export const preloadMessages = (messages = []) => {
         if (!msg) return;
         const sender = msg.sender;
         if (sender) {
-            const avatar = sender.profile?.lowResAvatar || sender.profile?.avatar || sender.avatar;
-            if (avatar) {
-                preloadImage(avatar, 'thumbnail');
+            const avatar = sender.profile?.avatar || sender.avatar;
+            if (avatar && !avatar.startsWith('/defaults/')) {
+                preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail');
             }
         }
         if (msg.mediaUrl && typeof msg.mediaUrl === 'string') {

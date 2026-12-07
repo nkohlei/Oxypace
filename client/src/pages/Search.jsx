@@ -5,8 +5,9 @@ import { SlidersHorizontal, Globe, UserCheck, Users, Clock, Lock } from 'lucide-
 import Navbar from '../components/Navbar';
 import SubHeader from '../components/SubHeader';
 import { useAuth } from '../context/AuthContext';
-import { getImageUrl, DEFAULT_PORTAL_AVATAR, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
+import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_PORTAL_AVATAR, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import { getCached, setCached } from '../utils/memoryCache';
+import { consumeInflightRequest, prefetchPortal } from '../utils/bootPrefetch';
 import { preloadPortals, preloadUsers } from '../utils/preloadUtils';
 import Badge from '../components/Badge';
 import UserBadges from '../components/UserBadges';
@@ -25,16 +26,14 @@ const getTitleLengthTier = (name = '') => {
 
 const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, onJoin }) => {
     const titleTier = getTitleLengthTier(portal.name);
-    const avatarSrc = portal.avatar
-        ? (/\.gif($|\?)/i.test(portal.avatar)
-            ? getImageUrl(portal.avatar, 'original')
-            : getImageUrl(portal.lowResAvatar || portal.avatar, 'thumbnail'))
-        : DEFAULT_PORTAL_AVATAR;
+    const avatarSrc = getAvatarUrl(portal.avatar, DEFAULT_PORTAL_AVATAR);
 
     return (
         <div
             className="modern-portal-card"
             onClick={() => onCardClick(portal)}
+            onMouseEnter={() => prefetchPortal(portal._id)}
+            onPointerDown={() => prefetchPortal(portal._id)}
         >
             {/* Slim Banner with native lazy <img> + Overlaid Avatar, Title & Corner Badges */}
             <div
@@ -96,17 +95,7 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
                             decoding="async"
                             width="36"
                             height="36"
-                            onError={(e) => {
-                                if (e.currentTarget.dataset.fallbackApplied) return;
-                                const orig = portal.avatar ? getImageUrl(portal.avatar, 'original') : null;
-                                if (orig && e.currentTarget.src !== orig && !e.currentTarget.dataset.origTried) {
-                                    e.currentTarget.dataset.origTried = '1';
-                                    e.currentTarget.src = orig;
-                                } else {
-                                    e.currentTarget.dataset.fallbackApplied = '1';
-                                    e.currentTarget.src = DEFAULT_PORTAL_AVATAR;
-                                }
-                            }}
+                            onError={(e) => handleAvatarImageError(e, portal.avatar, DEFAULT_PORTAL_AVATAR)}
                         />
                     </div>
                     <div className="card-title-group">
@@ -234,7 +223,8 @@ const Search = () => {
             setLoading(true);
         }
         try {
-            const res = await axios.get(`/api/portals?keyword=${keyword}`);
+            const inflight = !keyword ? consumeInflightRequest('explore:portals') : null;
+            const res = (inflight ? await inflight : null) || await axios.get(`/api/portals?keyword=${keyword}`);
             if (Array.isArray(res.data)) {
                 setPortalResults(res.data);
                 if (!keyword) {
