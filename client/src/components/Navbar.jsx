@@ -96,6 +96,14 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
     const [showMenu, setShowMenu] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [accountToRemove, setAccountToRemove] = useState(null);
+    const [ehPressed, setEhPressed] = useState(false);
+    const ehPressTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (ehPressTimerRef.current) clearTimeout(ehPressTimerRef.current);
+        };
+    }, []);
 
     useEffect(() => {
         if (!accountToRemove && !showLogoutConfirm) return undefined;
@@ -297,13 +305,13 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                     <div className="nav-left">
                         {isNativeOrMobileLogo ? (
                             <div className="brand-logo brand-logo--static" aria-label="Oxypace">
-                                <img src="/logo.png" alt="Oxypace Logo" className="logo-image" width="38" height="38" decoding="async" />
-                                <img src="/oxypace-text-logo2.webp" alt="oxypace" className="logo-text" width="110" height="25" decoding="async" />
+                                <img src="/logo-emblem.webp?v=269" alt="Oxypace Logo" className="logo-image" width="46" height="34" decoding="async" />
+                                <img src="/oxypace-text-logo2.webp?v=269" alt="oxypace" className="logo-text" width="106" height="24" decoding="async" />
                             </div>
                         ) : (
                             <Link to="/" className="brand-logo" onClick={handleLogoClick}>
-                                <img src="/logo.png" alt="Oxypace Logo" className="logo-image" width="38" height="38" decoding="async" />
-                                <img src="/oxypace-text-logo2.webp" alt="oxypace" className="logo-text" width="110" height="25" decoding="async" />
+                                <img src="/logo-emblem.webp?v=269" alt="Oxypace Logo" className="logo-image" width="46" height="34" decoding="async" />
+                                <img src="/oxypace-text-logo2.webp?v=269" alt="oxypace" className="logo-text" width="106" height="24" decoding="async" />
                             </Link>
                         )}
 
@@ -347,9 +355,25 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                         {/* EVENT HORIZON Blog Button (Visible when logged in and in platform) */}
                         {user && !location.pathname.startsWith('/blog') && (
                             <button
-                                className="event-horizon-nav-btn"
-                                title="EVENT HORIZON Blog"
+                                type="button"
+                                className={`event-horizon-nav-btn${ehPressed ? ' is-pressed' : ''}`}
+                                title="EVENT HORIZON"
+                                aria-label="EVENT HORIZON"
+                                onPointerDown={() => {
+                                    setEhPressed(true);
+                                    if (ehPressTimerRef.current) clearTimeout(ehPressTimerRef.current);
+                                }}
+                                onPointerUp={() => {
+                                    ehPressTimerRef.current = setTimeout(() => setEhPressed(false), 260);
+                                }}
+                                onPointerLeave={() => {
+                                    ehPressTimerRef.current = setTimeout(() => setEhPressed(false), 180);
+                                }}
+                                onPointerCancel={() => setEhPressed(false)}
                                 onClick={async () => {
+                                    setEhPressed(true);
+                                    if (ehPressTimerRef.current) clearTimeout(ehPressTimerRef.current);
+                                    ehPressTimerRef.current = setTimeout(() => setEhPressed(false), 320);
                                     if (Capacitor.isNativePlatform()) {
                                         try {
                                             await Browser.open({
@@ -366,8 +390,14 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                     }
                                 }}
                             >
-                                <span className="eh-line1">EVENT</span>
-                                <span className="eh-line2">HORIZON</span>
+                                <img
+                                    src="/event-horizon-logo.webp?v=269"
+                                    alt="EVENT HORIZON"
+                                    className="event-horizon-logo-img"
+                                    width="68"
+                                    height="26"
+                                    decoding="async"
+                                />
                             </button>
                         )}
 

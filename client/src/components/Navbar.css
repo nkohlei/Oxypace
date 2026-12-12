@@ -135,8 +135,8 @@
     display: flex;
     align-items: center;
     height: 100%;
-    gap: 12px;
-    padding-top: 3px; /* Optical adjustment to fix top-heavy appearance */
+    gap: 10px;
+    padding-top: 0;
     text-decoration: none;
     color: var(--text-primary);
     font-weight: 800;
@@ -146,29 +146,28 @@
 }
 
 .logo-text {
-    height: 1.45rem;
+    height: 23px;
+    width: auto;
     object-fit: contain;
-    /* Adjust for light/dark mode filtering. 
-       Base image is WHITE.
-       Light mode: convert WHITE to NAVY using CSS filters. 
-       First brightness(0) makes it black, then filter to navy. */
-    filter: brightness(0) invert(18%) sepia(43%) saturate(3665%) hue-rotate(206deg) brightness(90%) contrast(101%);
-    transition: filter 0.3s ease;
+    filter: none;
+    transition: opacity 0.2s ease;
+    display: block;
 }
 
 /* Dark mode generic selector */
 :root[data-theme="dark"] .logo-text,
 .dark .logo-text,
 body.dark-mode .logo-text {
-    /* Keep it white in dark mode */
     filter: none;
 }
 
 .logo-image {
-    width: 38px;
-    height: 38px;
-    border-radius: 9px;
+    width: auto;
+    height: 35px;
+    border-radius: 0;
     object-fit: contain;
+    display: block;
+    flex-shrink: 0;
 }
 
 /* Center slot — used by map page to inject portal search into the Navbar */
@@ -272,64 +271,61 @@ body.dark-mode .logo-text {
     margin-left: 8px;
 }
 
-/* EVENT HORIZON Nav Button (Positioned closely next to Profile Menu Button) */
+/* EVENT HORIZON Nav Button — frameless at rest; subtly softened rectangular border appears ONLY when clicked/pressed */
 .event-horizon-nav-btn {
-    display: flex;
-    flex-direction: column;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     text-decoration: none;
-    line-height: 1.1;
-    font-weight: 900;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    letter-spacing: 0.5px;
-    padding: 4px 8px;
-    border-radius: 8px;
-    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease, transform 0.14s ease;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1.5px solid transparent;
     background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
     user-select: none;
+    -webkit-tap-highlight-color: transparent;
     margin-right: 0;
 }
 
-.event-horizon-nav-btn .eh-line1 {
-    font-size: 0.72rem;
-    color: #ffffff;
-    font-weight: 900;
-}
-
-.event-horizon-nav-btn .eh-line2 {
-    font-size: 0.72rem;
-    color: #a0a0a0;
-    font-weight: 800;
+.event-horizon-logo-img {
+    display: block;
+    height: 26px;
+    width: auto;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
 }
 
 .event-horizon-nav-btn:hover {
+    background: transparent;
+    border-color: transparent;
+}
+
+.event-horizon-nav-btn:active,
+.event-horizon-nav-btn.is-pressed,
+.event-horizon-nav-btn:focus-visible {
+    border-color: rgba(255, 255, 255, 0.52);
     background: rgba(255, 255, 255, 0.08);
-    transform: translateY(-1px);
-}
-
-.event-horizon-nav-btn:hover .eh-line2 {
-    color: #ffffff;
-}
-
-:root[data-theme='light'] .event-horizon-nav-btn .eh-line1,
-[data-theme='light'] .event-horizon-nav-btn .eh-line1 {
-    color: #0f172a;
-}
-
-:root[data-theme='light'] .event-horizon-nav-btn .eh-line2,
-[data-theme='light'] .event-horizon-nav-btn .eh-line2 {
-    color: #475569;
+    transform: scale(0.97);
 }
 
 :root[data-theme='light'] .event-horizon-nav-btn:hover,
 [data-theme='light'] .event-horizon-nav-btn:hover {
-    background: rgba(15, 23, 42, 0.06);
+    background: transparent;
+    border-color: transparent;
 }
 
-:root[data-theme='light'] .event-horizon-nav-btn:hover .eh-line2,
-[data-theme='light'] .event-horizon-nav-btn:hover .eh-line2 {
-    color: #0f172a;
+:root[data-theme='light'] .event-horizon-nav-btn:active,
+:root[data-theme='light'] .event-horizon-nav-btn.is-pressed,
+:root[data-theme='light'] .event-horizon-nav-btn:focus-visible,
+[data-theme='light'] .event-horizon-nav-btn:active,
+[data-theme='light'] .event-horizon-nav-btn.is-pressed,
+[data-theme='light'] .event-horizon-nav-btn:focus-visible {
+    border-color: rgba(15, 23, 42, 0.42);
+    background: rgba(15, 23, 42, 0.06);
 }
 
 /* Oxypace Portal Nav Button (White pill button replacing Login when user is logged in on Blog page) */
@@ -1292,8 +1288,8 @@ body.dark-mode .dropdown-item.admin-link:hover {
     }
 
     .brand-logo .logo-image {
-        height: 38px;
-        width: 38px;
+        height: 33px;
+        width: auto;
         flex-shrink: 0;
     }
 
@@ -1323,6 +1319,10 @@ body.dark-mode .dropdown-item.admin-link:hover {
     .event-horizon-nav-btn {
         padding: 4px 6px;
         margin-right: 0;
+    }
+
+    .event-horizon-logo-img {
+        height: 23px;
     }
 
     .nav-center {

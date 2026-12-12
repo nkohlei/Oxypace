@@ -155,11 +155,11 @@ export default function Home() {
                     title="Oxypace Anasayfa"
                 >
                     <img
-                        src="/oxypace-ice-logo.png"
+                        src="/logo-emblem.webp?v=269"
                         alt="Oxypace"
-                        width="56"
-                        height="56"
-                        className="w-11 h-11 sm:w-13 sm:h-13 object-contain filter drop-shadow-[0_4px_18px_rgba(255,255,255,0.45)]"
+                        width="60"
+                        height="45"
+                        className="h-10 sm:h-11 w-auto object-contain"
                     />
                 </Link>
             </div>
@@ -390,11 +390,11 @@ export default function Home() {
                             title="Oxypace"
                         >
                             <img
-                                src="/oxypace-ice-logo.png"
+                                src="/logo-emblem.webp?v=269"
                                 alt="Oxypace"
-                                width="40"
-                                height="40"
-                                className="w-9 h-9 sm:w-10 sm:h-10 object-contain filter drop-shadow-[0_2px_12px_rgba(255,255,255,0.35)]"
+                                width="50"
+                                height="38"
+                                className="h-9 sm:h-10 w-auto object-contain"
                             />
                         </Link>
                     </div>
