@@ -13,6 +13,7 @@ import axios from 'axios';
 import r2 from '../config/r2.js';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { generatePdfThumbnail } from '../utils/pdfHelper.js';
+import { generateChatMediaMetadata } from '../utils/feedMediaOptimizer.js';
 import logActivity from '../utils/auditLogger.js';
 import { computeDmAccess } from '../utils/dmPrivacy.js';
 
@@ -384,6 +385,8 @@ router.post('/:id/forward', protect, mongoIdValidation('id'), async (req, res) =
                 mediaSize: original.mediaSize,
                 mediaType: original.mediaType,
                 mediaThumbnail: original.mediaThumbnail,
+                mediaWidth: original.mediaWidth || 0,
+                mediaHeight: original.mediaHeight || 0,
                 sharedPost: original.sharedPost,
                 sharedPortal: original.sharedPortal,
                 forwarded: true,
@@ -502,6 +505,8 @@ router.post(
             let mediaName = req.body.mediaName || '';
             let mediaSize = Number(req.body.mediaSize) || 0;
             let mediaType = req.body.mediaType || '';
+            let mediaWidth = Math.max(0, Math.round(Number(req.body.mediaWidth) || 0));
+            let mediaHeight = Math.max(0, Math.round(Number(req.body.mediaHeight) || 0));
             let mediaKey = req.body.mediaKey || (req.file ? req.file.key : null);
             let media = undefined;
 
@@ -608,6 +613,8 @@ router.post(
                 mediaSize,
                 mediaType,
                 mediaThumbnail,
+                mediaWidth,
+                mediaHeight,
                 sharedPost: postId,
                 sharedPortal: portalId,
                 replyTo: replyToId,
@@ -648,6 +655,11 @@ router.post(
                         console.warn('⚠️ [Message Route] Background PDF thumbnail failed:', thumbErr?.message || thumbErr);
                     }
                 })();
+            } else if (media) {
+                // Generate lightweight chat WebP preview + exact dimensions asynchronously for instant DM loads
+                setImmediate(() => {
+                    generateChatMediaMetadata(message._id, io).catch(() => {});
+                });
             }
 
             logActivity({

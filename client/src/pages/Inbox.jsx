@@ -147,6 +147,7 @@ const Inbox = () => {
     const [messagesLoading, setMessagesLoading] = useState(false);
     const messagesEndRef = useRef(null);
     const messagesContainerRef = useRef(null);
+    const messagesContentRef = useRef(null);
     const [media, setMedia] = useState([]);
     const [replyingTo, setReplyingTo] = useState(null);
     const [typingUsers, setTypingUsers] = useState({}); // userId -> boolean
@@ -182,6 +183,8 @@ const Inbox = () => {
     const [showScrollToBottom, setShowScrollToBottom] = useState(false);
     const [chatScrollReady, setChatScrollReady] = useState(true);
     const isNearBottomRef = useRef(true);
+    const pinnedToBottomRef = useRef(true);
+    const lastScrollTopRef = useRef(0);
     const lastMessageIdRef = useRef(null);
     const initialPinUntilRef = useRef(0);
 
@@ -432,11 +435,19 @@ const Inbox = () => {
     }, [selectedUser]);
 
     const scrollToBottom = useCallback((instant = true) => {
+        pinnedToBottomRef.current = true;
+        isNearBottomRef.current = true;
+        setShowScrollToBottom(false);
         if (messagesContainerRef.current) {
-            messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-        }
-        if (messagesEndRef.current) {
-            messagesEndRef.current.scrollIntoView({ behavior: instant ? 'auto' : 'smooth', block: 'end' });
+            if (instant) {
+                messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+                lastScrollTopRef.current = messagesContainerRef.current.scrollTop;
+            } else {
+                messagesContainerRef.current.scrollTo({
+                    top: messagesContainerRef.current.scrollHeight,
+                    behavior: 'smooth',
+                });
+            }
         }
     }, []);
 
@@ -574,6 +585,14 @@ const Inbox = () => {
                 });
             };
 
+            const handleMessageUpdated = (patch) => {
+                if (!patch?._id) return;
+                const patchId = String(patch._id);
+                setMessages((prev) =>
+                    prev.map((m) => (String(m._id) === patchId ? { ...m, ...patch } : m))
+                );
+            };
+
             const handleDmTypingUpdate = ({ senderId, isTyping }) => {
                 setTypingUsers((prev) => ({
                     ...prev,
@@ -584,6 +603,7 @@ const Inbox = () => {
             socket.on('message', handleIncomingMessage);
             socket.on('newMessage', handleIncomingMessage);
             socket.on('messageSent', handleIncomingMessage);
+            socket.on('messageUpdated', handleMessageUpdated);
             socket.on('messagesRead', handleMessagesRead);
             socket.on('messageDeleted', handleMessageDeleted);
             socket.on('messageReaction', handleMessageReaction);
@@ -595,6 +615,7 @@ const Inbox = () => {
                 socket.off('message', handleIncomingMessage);
                 socket.off('newMessage', handleIncomingMessage);
                 socket.off('messageSent', handleIncomingMessage);
+                socket.off('messageUpdated', handleMessageUpdated);
                 socket.off('messagesRead', handleMessagesRead);
                 socket.off('messageDeleted', handleMessageDeleted);
                 socket.off('messageReaction', handleMessageReaction);
@@ -605,17 +626,28 @@ const Inbox = () => {
         }
     }, [socket, selectedUser, user._id, updateConversationInstant, markConversationAsRead]);
 
-    // Track scroll position & show/hide "Aşağı in" button (never triggers scroll on message mutations)
+    // Track scroll position & distinguish intentional user upward scrolling from late media height expansion
     useEffect(() => {
         const container = messagesContainerRef.current;
         if (!selectedUser || !container) return undefined;
 
         const handleScroll = () => {
-            const distanceFromBottom = container.scrollHeight - container.clientHeight - container.scrollTop;
-            isNearBottomRef.current = distanceFromBottom <= 120;
-            setShowScrollToBottom(distanceFromBottom > 180);
-            if (distanceFromBottom > 120) {
-                initialPinUntilRef.current = 0;
+            const curTop = container.scrollTop;
+            const distanceFromBottom = container.scrollHeight - container.clientHeight - curTop;
+            const userScrolledUp = curTop < lastScrollTopRef.current - 4;
+            lastScrollTopRef.current = curTop;
+
+            if (distanceFromBottom <= 48) {
+                pinnedToBottomRef.current = true;
+                isNearBottomRef.current = true;
+                setShowScrollToBottom(false);
+            } else if (userScrolledUp && distanceFromBottom > 60) {
+                pinnedToBottomRef.current = false;
+                isNearBottomRef.current = distanceFromBottom <= 120;
+                setShowScrollToBottom(distanceFromBottom > 180);
+            } else if (!pinnedToBottomRef.current) {
+                isNearBottomRef.current = distanceFromBottom <= 120;
+                setShowScrollToBottom(distanceFromBottom > 180);
             }
         };
 
@@ -623,36 +655,47 @@ const Inbox = () => {
         return () => container.removeEventListener('scroll', handleScroll);
     }, [selectedUser?._id]);
 
-    // Synchronous pre-paint jump to bottom when a conversation finishes loading (first visible frame is ALWAYS at the bottom)
+    // Synchronous pre-paint jump to bottom + continuous inner-content ResizeObserver lock
+    // Prevents chat from EVER drifting upward when images, videos, shared posts, or link previews finish loading
     useLayoutEffect(() => {
         const container = messagesContainerRef.current;
+        const innerContent = messagesContentRef.current;
         if (!selectedUser || messagesLoading || !container) return undefined;
 
-        container.scrollTop = container.scrollHeight;
+        pinnedToBottomRef.current = true;
         isNearBottomRef.current = true;
+        container.scrollTop = container.scrollHeight;
+        lastScrollTopRef.current = container.scrollTop;
         setShowScrollToBottom(false);
         lastMessageIdRef.current = messages.length > 0 ? String(messages[messages.length - 1]._id) : null;
-        initialPinUntilRef.current = Date.now() + 700;
+        initialPinUntilRef.current = Date.now() + 2500;
         setChatScrollReady(true);
 
-        // Keep pinned to bottom briefly if images/media finish sizing right after initial open
-        const handleMediaResize = () => {
-            if (Date.now() <= initialPinUntilRef.current && isNearBottomRef.current && messagesContainerRef.current) {
-                messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+        const keepPinnedToBottom = () => {
+            const c = messagesContainerRef.current;
+            if (!c || !pinnedToBottomRef.current) return;
+            const targetTop = c.scrollHeight;
+            if (c.scrollHeight - c.clientHeight - c.scrollTop > 1) {
+                c.scrollTop = targetTop;
+                lastScrollTopRef.current = c.scrollTop;
             }
         };
 
         let resizeObserver = null;
         if (typeof ResizeObserver !== 'undefined') {
-            resizeObserver = new ResizeObserver(handleMediaResize);
+            resizeObserver = new ResizeObserver(keepPinnedToBottom);
+            if (innerContent) resizeObserver.observe(innerContent);
             resizeObserver.observe(container);
         }
-        container.addEventListener('load', handleMediaResize, true);
-        const rafId = requestAnimationFrame(handleMediaResize);
+        container.addEventListener('load', keepPinnedToBottom, true);
+        const raf1 = requestAnimationFrame(() => {
+            keepPinnedToBottom();
+            requestAnimationFrame(keepPinnedToBottom);
+        });
 
         return () => {
-            cancelAnimationFrame(rafId);
-            container.removeEventListener('load', handleMediaResize, true);
+            cancelAnimationFrame(raf1);
+            container.removeEventListener('load', keepPinnedToBottom, true);
             if (resizeObserver) resizeObserver.disconnect();
         };
     }, [selectedUser?._id, messagesLoading]);
@@ -674,9 +717,11 @@ const Inbox = () => {
         const senderId = String(latestMsg.sender?._id || latestMsg.sender || '');
         const isMyNewMessage = senderId && String(user?._id || '') === senderId;
 
-        if (!prevLastId || isMyNewMessage || isNearBottomRef.current) {
-            container.scrollTop = container.scrollHeight;
+        if (!prevLastId || isMyNewMessage || pinnedToBottomRef.current || isNearBottomRef.current) {
+            pinnedToBottomRef.current = true;
             isNearBottomRef.current = true;
+            container.scrollTop = container.scrollHeight;
+            lastScrollTopRef.current = container.scrollTop;
             setShowScrollToBottom(false);
         }
     }, [messages, selectedUser?._id, messagesLoading, user?._id]);
@@ -988,8 +1033,30 @@ const Inbox = () => {
         if (videoInputRef.current) videoInputRef.current.value = '';
         if (docInputRef.current) docInputRef.current.value = '';
 
+        const probeLocalMediaDimensions = (file, objectUrl) => new Promise((resolve) => {
+            if (!file || !objectUrl) return resolve({ width: 0, height: 0 });
+            const mime = String(file.type || '').toLowerCase();
+            if (mime.startsWith('image/')) {
+                const img = new Image();
+                img.onload = () => resolve({ width: img.naturalWidth || 0, height: img.naturalHeight || 0 });
+                img.onerror = () => resolve({ width: 0, height: 0 });
+                img.src = objectUrl;
+            } else if (mime.startsWith('video/')) {
+                const vid = document.createElement('video');
+                vid.preload = 'metadata';
+                vid.muted = true;
+                vid.onloadedmetadata = () => resolve({ width: vid.videoWidth || 0, height: vid.videoHeight || 0 });
+                vid.onerror = () => resolve({ width: 0, height: 0 });
+                vid.src = objectUrl;
+            } else {
+                resolve({ width: 0, height: 0 });
+            }
+        });
+
         const sendOneMessage = async (content, fileObj, replyTo) => {
             const optimisticId = Date.now().toString() + Math.random().toString();
+            const localObjectUrl = fileObj ? URL.createObjectURL(fileObj) : null;
+            const localDims = fileObj ? await probeLocalMediaDimensions(fileObj, localObjectUrl) : { width: 0, height: 0 };
             const optimisticMessage = {
                 _id: optimisticId,
                 sender: { _id: user._id, username: user.username, profile: user.profile },
@@ -999,10 +1066,12 @@ const Inbox = () => {
                     profile: selectedUser.profile,
                 },
                 content: content,
-                media: fileObj ? URL.createObjectURL(fileObj) : null,
+                media: localObjectUrl,
                 mediaName: fileObj?.name,
                 mediaSize: fileObj?.size,
                 mediaType: fileObj?.type,
+                mediaWidth: localDims.width,
+                mediaHeight: localDims.height,
                 createdAt: new Date().toISOString(),
                 isOptimistic: true,
                 replyTo: replyTo,
@@ -1029,6 +1098,10 @@ const Inbox = () => {
                         messageData.mediaName = fileObj.name;
                         messageData.mediaSize = fileObj.size;
                         messageData.mediaType = fileObj.type;
+                    }
+                    if (localDims.width > 0 && localDims.height > 0) {
+                        messageData.mediaWidth = localDims.width;
+                        messageData.mediaHeight = localDims.height;
                     }
                 }
 
@@ -1716,6 +1789,7 @@ const Inbox = () => {
                                 ref={messagesContainerRef}
                                 style={{ visibility: !messagesLoading && !chatScrollReady ? 'hidden' : 'visible' }}
                             >
+                                <div className="messages-content-wrapper" ref={messagesContentRef}>
                                 {messagesLoading ? (
                                     <div className="spinner-container" style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: '200px' }}>
                                         <div className="spinner"></div>
@@ -1779,6 +1853,7 @@ const Inbox = () => {
                                                     isConsecutive={isConsecutive}
                                                     currentUserId={myId}
                                                     isGhost={isGhost}
+                                                    eagerLoad={index >= messages.length - 12}
                                                     selectMode={selectMode}
                                                     isSelected={selectedMessageIds.includes(String(message._id))}
                                                     isHighlighted={highlightedMessageId === String(message._id)}
@@ -1816,6 +1891,7 @@ const Inbox = () => {
                                     </div>
                                 )}
                                 <div ref={messagesEndRef} />
+                                </div>
                             </div>
 
                             {showScrollToBottom && (

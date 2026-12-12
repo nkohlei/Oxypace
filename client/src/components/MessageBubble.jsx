@@ -37,12 +37,42 @@ import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
+// Compute exact Frame-0 chat media box dimensions (zero 0px void, zero layout shift on load)
+const computeChatMediaBoxStyle = (rawW, rawH, isVideo = false) => {
+    const isMobileVp = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const maxW = isMobileVp ? 210 : 245;
+    const maxH = isMobileVp ? 250 : 290;
+    const minW = 140;
+    const minH = 110;
+
+    const w = Number(rawW) || 0;
+    const h = Number(rawH) || 0;
+    if (w > 0 && h > 0) {
+        const ratio = w / h;
+        let dispW = maxW;
+        let dispH = dispW / ratio;
+        if (dispH > maxH) {
+            dispH = maxH;
+            dispW = dispH * ratio;
+        }
+        dispW = Math.max(minW, Math.min(maxW, Math.round(dispW)));
+        dispH = Math.max(minH, Math.min(maxH, Math.round(dispH)));
+        return { width: `${dispW}px`, height: `${dispH}px` };
+    }
+
+    // Fallback when legacy dimensions aren't yet backfilled: clean framed box (never 0px)
+    const fallbackW = maxW;
+    const fallbackH = isVideo ? Math.round(maxW * (9 / 16)) : Math.round(maxW * 0.78);
+    return { width: `${fallbackW}px`, height: `${fallbackH}px` };
+};
+
 const MessageBubble = ({
     message,
     isOwn,
     isConsecutive,
     currentUserId,
     isGhost = false,
+    eagerLoad = false,
     selectMode = false,
     isSelected = false,
     isHighlighted = false,
@@ -80,6 +110,14 @@ const MessageBubble = ({
     const [menuOpen, setMenuOpen] = React.useState(false);
     const [menuPos, setMenuPos] = React.useState({ top: 0, left: 0, isMobileSheet: false });
     const [highlightReactions, setHighlightReactions] = React.useState(false);
+    const [mediaLoaded, setMediaLoaded] = React.useState(false);
+    const [mediaFallbackOrig, setMediaFallbackOrig] = React.useState(false);
+    const [sharedMediaLoaded, setSharedMediaLoaded] = React.useState(false);
+
+    React.useEffect(() => {
+        setMediaLoaded(false);
+        setMediaFallbackOrig(false);
+    }, [message._id, message.media, message.mediaThumbnail]);
 
     const bubbleRef = React.useRef(null);
     const menuRef = React.useRef(null);
@@ -432,52 +470,88 @@ const MessageBubble = ({
                                         )}
                                     </div>
                                 </div>
-                            ) : (
-                                <div className="message-media" onClick={toggleLightbox}>
-                                    {isVideo ? (
-                                        <div className="video-container">
-                                            <video
-                                                src={message.isOptimistic ? message.media : getImageUrl(message.media)}
-                                                className="bubble-video"
-                                                muted
-                                                playsInline
-                                                preload="metadata"
-                                            />
-                                            <div className="native-center-play-overlay msg-video-play-cover">
-                                                <div className="native-center-play-btn">
-                                                    <Play className="native-center-play-icon" />
+                            ) : (() => {
+                                const frameStyle = computeChatMediaBoxStyle(message.mediaWidth, message.mediaHeight, isVideo);
+                                const imgDisplaySrc = message.isOptimistic
+                                    ? message.media
+                                    : (mediaFallbackOrig || !message.mediaThumbnail
+                                        ? getImageUrl(message.media)
+                                        : getImageUrl(message.mediaThumbnail));
+                                const videoThumbSrc = (!message.isOptimistic && !mediaFallbackOrig && message.mediaThumbnail)
+                                    ? getImageUrl(message.mediaThumbnail)
+                                    : null;
+
+                                return (
+                                    <div
+                                        className={`message-media message-media-frame ${mediaLoaded ? 'is-loaded' : 'is-loading'}`}
+                                        style={frameStyle}
+                                        onClick={toggleLightbox}
+                                    >
+                                        {!mediaLoaded && <div className="msg-media-skeleton" aria-hidden="true" />}
+                                        {isVideo ? (
+                                            <div className="video-container" style={{ width: '100%', height: '100%' }}>
+                                                {videoThumbSrc ? (
+                                                    <img
+                                                        src={videoThumbSrc}
+                                                        alt="Video"
+                                                        className={`bubble-video msg-media-asset ${mediaLoaded ? 'is-loaded' : ''}`}
+                                                        loading={eagerLoad ? 'eager' : 'lazy'}
+                                                        fetchPriority={eagerLoad ? 'high' : 'auto'}
+                                                        decoding="async"
+                                                        onLoad={() => setMediaLoaded(true)}
+                                                        onError={() => setMediaFallbackOrig(true)}
+                                                    />
+                                                ) : (
+                                                    <video
+                                                        src={message.isOptimistic ? message.media : getImageUrl(message.media)}
+                                                        className={`bubble-video msg-media-asset ${mediaLoaded ? 'is-loaded' : ''}`}
+                                                        muted
+                                                        playsInline
+                                                        preload="metadata"
+                                                        onLoadedData={() => setMediaLoaded(true)}
+                                                        onLoadedMetadata={() => setMediaLoaded(true)}
+                                                    />
+                                                )}
+                                                <div className="native-center-play-overlay msg-video-play-cover">
+                                                    <div className="native-center-play-btn">
+                                                        <Play className="native-center-play-icon" />
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    ) : (
-                                        <img
-                                            src={
-                                                message.isOptimistic
-                                                    ? message.media
-                                                    : getImageUrl(message.media)
-                                            }
-                                            alt="Attachment"
-                                            loading="lazy"
-                                            decoding="async"
-                                            width="240"
-                                            height="240"
-                                        />
-                                    )}
-                                    {!message.isOptimistic && (
-                                        <button
-                                            type="button"
-                                            className="msg-download-btn"
-                                            onClick={(e) => handleDownload(e, getImageUrl(message.media))}
-                                            title="İndir"
-                                        >
-                                            <Download size={16} strokeWidth={2} />
-                                        </button>
-                                    )}
-                                    {!message.content && (
-                                        <div className="media-time-badge">{renderStatusMeta(true)}</div>
-                                    )}
-                                </div>
-                            ))}
+                                        ) : (
+                                            <img
+                                                src={imgDisplaySrc}
+                                                alt="Attachment"
+                                                className={`msg-media-asset ${mediaLoaded ? 'is-loaded' : ''}`}
+                                                loading={eagerLoad ? 'eager' : 'lazy'}
+                                                fetchPriority={eagerLoad ? 'high' : 'auto'}
+                                                decoding="async"
+                                                onLoad={() => setMediaLoaded(true)}
+                                                onError={() => {
+                                                    if (!mediaFallbackOrig && message.mediaThumbnail) {
+                                                        setMediaFallbackOrig(true);
+                                                    } else {
+                                                        setMediaLoaded(true);
+                                                    }
+                                                }}
+                                            />
+                                        )}
+                                        {!message.isOptimistic && (
+                                            <button
+                                                type="button"
+                                                className="msg-download-btn"
+                                                onClick={(e) => handleDownload(e, getImageUrl(message.media))}
+                                                title="İndir"
+                                            >
+                                                <Download size={16} strokeWidth={2} />
+                                            </button>
+                                        )}
+                                        {!message.content && (
+                                            <div className="media-time-badge">{renderStatusMeta(true)}</div>
+                                        )}
+                                    </div>
+                                );
+                            })())}
 
                         {message.replyTo && (
                             <div
@@ -566,12 +640,23 @@ const MessageBubble = ({
                                 );
                             } else if (firstVidAtt || isLegacyVideo) {
                                 const vidSrc = firstVidAtt ? getImageUrl(firstVidAtt.url) : getImageUrl(mediaArr[0]);
-                                const vidPoster = firstVidAtt?.thumbnailUrl ? getImageUrl(firstVidAtt.thumbnailUrl) : undefined;
+                                const rawVidPoster = firstVidAtt?.thumbnailUrl || displayPost.videoThumbnail || '';
+                                const vidPoster = rawVidPoster ? getImageUrl(rawVidPoster) : undefined;
                                 previewEl = (
-                                    <div className="shared-post-media-preview">
+                                    <div className={`shared-post-media-preview ${sharedMediaLoaded ? 'is-loaded' : 'is-loading'}`}>
+                                        {!sharedMediaLoaded && <div className="msg-media-skeleton" aria-hidden="true" />}
                                         <div className="shared-post-video-wrapper">
                                             {vidPoster ? (
-                                                <img src={vidPoster} alt="Video" className="shared-post-video" loading="lazy" decoding="async" />
+                                                <img
+                                                    src={vidPoster}
+                                                    alt="Video"
+                                                    className={`shared-post-video msg-media-asset ${sharedMediaLoaded ? 'is-loaded' : ''}`}
+                                                    loading={eagerLoad ? 'eager' : 'lazy'}
+                                                    fetchPriority={eagerLoad ? 'high' : 'auto'}
+                                                    decoding="async"
+                                                    onLoad={() => setSharedMediaLoaded(true)}
+                                                    onError={() => setSharedMediaLoaded(true)}
+                                                />
                                             ) : (
                                                 <video
                                                     src={vidSrc}
@@ -579,6 +664,7 @@ const MessageBubble = ({
                                                     muted
                                                     playsInline
                                                     preload="metadata"
+                                                    onLoadedMetadata={() => setSharedMediaLoaded(true)}
                                                 />
                                             )}
                                             <div className="native-center-play-overlay msg-video-play-cover">
@@ -593,15 +679,31 @@ const MessageBubble = ({
                                     </div>
                                 );
                             } else if (firstImgAtt || isLegacyImage) {
-                                const imgSrc = firstImgAtt ? getImageUrl(firstImgAtt.url) : getImageUrl(mediaArr[0]);
+                                const feedPreviewUrl = Array.isArray(displayPost.feedMedia)
+                                    ? displayPost.feedMedia[0]
+                                    : (typeof displayPost.feedMedia === 'string' ? displayPost.feedMedia : '');
+                                const fallbackImgUrl = firstImgAtt ? firstImgAtt.url : mediaArr[0];
+                                const imgSrc = getImageUrl(feedPreviewUrl || fallbackImgUrl);
                                 const isGifPost = firstImgAtt?.kind === 'gif' || displayPost.mediaType === 'gif' || /\.gif(\?|$)/i.test(imgSrc);
                                 previewEl = (
-                                    <div className="shared-post-media-preview">
+                                    <div className={`shared-post-media-preview ${sharedMediaLoaded ? 'is-loaded' : 'is-loading'}`}>
+                                        {!sharedMediaLoaded && <div className="msg-media-skeleton" aria-hidden="true" />}
                                         <img
                                             src={imgSrc}
                                             alt="Shared Post"
-                                            loading="lazy"
+                                            className={`msg-media-asset ${sharedMediaLoaded ? 'is-loaded' : ''}`}
+                                            loading={eagerLoad ? 'eager' : 'lazy'}
+                                            fetchPriority={eagerLoad ? 'high' : 'auto'}
                                             decoding="async"
+                                            onLoad={() => setSharedMediaLoaded(true)}
+                                            onError={(e) => {
+                                                const orig = getImageUrl(fallbackImgUrl);
+                                                if (orig && e.currentTarget.src !== orig) {
+                                                    e.currentTarget.src = orig;
+                                                } else {
+                                                    setSharedMediaLoaded(true);
+                                                }
+                                            }}
                                         />
                                         {isGifPost && <span className="shared-post-media-badge left">GIF</span>}
                                         {totalVisualCount > 1 && (

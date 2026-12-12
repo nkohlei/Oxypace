@@ -470,9 +470,18 @@
     flex-direction: column;
     gap: 0;
     scroll-behavior: auto;
+    overflow-anchor: none;
     background-color: transparent;
     height: 100%;
     /* Fill available space */
+}
+
+.messages-content-wrapper {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 100%;
+    flex-shrink: 0;
 }
 
 @media (max-width: 768px) {

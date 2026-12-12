@@ -28,6 +28,14 @@ const messageSchema = new mongoose.Schema({
     mediaThumbnail: {
         type: String,
     },
+    mediaWidth: {
+        type: Number,
+        default: 0,
+    },
+    mediaHeight: {
+        type: Number,
+        default: 0,
+    },
     mediaType: {
         type: String,
     },
