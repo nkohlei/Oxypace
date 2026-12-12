@@ -645,6 +645,20 @@
     color: #f472b6;
 }
 
+.mvh-ota-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    color: #7dd3fc;
+}
+
 .mvh-version-title {
     margin: 0;
     font-size: 16px;
@@ -852,6 +866,80 @@
     background: rgba(249, 115, 22, 0.15);
     color: #fb923c;
     border: 1px solid rgba(249, 115, 22, 0.3);
+}
+
+.mvh-change-type-badge.security {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.mvh-change-type-badge.custom {
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+/* Live OTA Updates List inside Expanded Card */
+.mvh-ota-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.mvh-ota-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mvh-ota-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.04);
+    border: 1px solid rgba(56, 189, 248, 0.14);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.mvh-ota-version-tag {
+    font-family: monospace;
+    font-size: 11px;
+    font-weight: 800;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    padding: 1px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.mvh-ota-commit {
+    font-family: monospace;
+    font-size: 10.5px;
+    color: #94a3b8;
+    background: rgba(255, 255, 255, 0.05);
+    padding: 1px 5px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.mvh-ota-summary {
+    color: #cbd5e1;
+    flex: 1;
+    min-width: 180px;
+}
+
+.mvh-ota-date {
+    font-size: 10.5px;
+    color: #64748b;
+    flex-shrink: 0;
 }
 
 .mvh-change-text {

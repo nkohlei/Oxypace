@@ -38,7 +38,7 @@ export const MOBILE_VERSIONS_DATA = [
         status: 'active',
         title: 'Yeni Krom Marka & Siyah Kapak İkonu, 10 Kategorili Android Bildirim Kanalları, Cihaz Geri Tuşu Çıkışı, Düşük Model Cihaz Optimizasyonu & Kusursuz Akış/Sohbet Dönüşü',
         summary: 'Oxypace Android istemcisinin en kararlı ve kapsamlı sürümü yayınlandı. Yeni metalik krom Oxypace amblemi, yazı logosu, çerçevesiz EVENT HORIZON butonu ve saf siyah arka planlı Android kapak/açılış ikonları eklendi. Android Cihaz Ayarları → Bildirimler alanına 5 grup altında 10 bildirim kategorisi ve 2 aktif servis kanalı tanımlandı (Admin Toplu Sistem Bildirimleri kapatılamaz istisna olarak korundu). Donanım geri tuşuyla çift basışta uygulamadan çıkış, düşük model cihazlarda soğuk açılış donması ve arayüz bozulması giderimi, konferans canlı oda onarımı, anlık sabit sohbet medyaları, derin kaydırmada tam gönderi/sohbet konumuna dönüş, kayıtlı hesap silme onayı ve avatar ayna çevirme özelliği tek bir 19.7 MB optimize APK altında toplandı.',
-        category: 'major',
+        category: 'feature',
         apkSize: '19.7 MB',
         targetSdk: 'Android 14+ (API 34-36)',
         architecture: 'arm64-v8a / universal',
@@ -49,10 +49,29 @@ export const MOBILE_VERSIONS_DATA = [
             'Konferans Canlı Oda, Sabit Sohbet Medyası, Tam Konum Geri Dönüşü, Hesap Kaldırma Onayı & Avatar Ayna Modu: Konferans odası TDZ onarımı, Frame-0 sohbet medya rezervasyonu, ResizeObserver post kilidi ve statik/GIF ayna çevirme'
         ],
         changes: [
-            { type: 'Krom Marka & Android İkonlar', detail: 'Navbar.jsx/.css, MobileWelcomeFlow.jsx/.css, Home.jsx, ic_launcher_background.xml, 24 mipmap ikonu ve 26 splash ekranı saf siyah zemin + krom amblemle yenilendi.' },
-            { type: 'Android Bildirim Kanalları', detail: 'OxypaceMessagingService.java, MainActivity.java, notificationPreferences.js, Notification.js, pushService.js, admin.js ve Settings.jsx ile 5 grup / 10 kanal + çift yönlü cihaz tercih senkronizasyonu eklendi.' },
-            { type: 'Geri Tuşu & Düşük Model Cihaz', detail: 'nativeBackHandler.js, voiceConnectionState.js, displayScale.js, App.jsx ve index.css ile donanım geri tuşu çıkışı ve düşük donanım kararlılığı sağlandı.' },
-            { type: 'Canlı Oda, Sohbet, Akış & Avatar', detail: 'ConferenceChannel.jsx, chatReturnContext.js, feedReturnContext.js, Inbox.jsx, Portal.jsx, ImageCropper.jsx ve routes/media.js güncellendi.' }
+            { type: 'ui', text: 'Krom Marka & Android İkonlar: Navbar.jsx/.css, MobileWelcomeFlow.jsx/.css, Home.jsx, ic_launcher_background.xml, 24 saf siyah zeminli mipmap ikonu ve 26 açılış ekranı metalik krom amblemle yenilendi.' },
+            { type: 'feat', text: '10 Kategorili Android Cihaz Bildirim Kanalları: OxypaceMessagingService.java, MainActivity.java, notificationPreferences.js, Notification.js, pushService.js, admin.js ve Settings.jsx ile 5 grup / 10 kanal + çift yönlü cihaz tercih senkronizasyonu eklendi.' },
+            { type: 'perf', text: 'Merkezi Geri Tuşu Çıkışı & Düşük Model Cihaz Optimizasyonu: nativeBackHandler.js, voiceConnectionState.js, displayScale.js, App.jsx ve index.css ile çift basışta çıkış, LiveKit chunk ayrımı ve düşük donanım kararlılığı sağlandı.' },
+            { type: 'fix', text: 'Konferans Canlı Oda, Sabit Sohbet Medyası, Derin Kaydırma Dönüşü, Hesap Onayı & Avatar Ayna: ConferenceChannel.jsx, chatReturnContext.js, feedReturnContext.js, Inbox.jsx, Portal.jsx, ImageCropper.jsx ve routes/media.js güncellendi.' }
+        ],
+        otaUpdates: [
+            { version: '2.6.9-ota.1', date: '13 Aralık 2026', commit: '6166a46', summary: 'v2.6.9 (versionCode 270) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
+        ],
+        affectedFiles: [
+            'android/app/build.gradle',
+            'android/app/src/main/java/com/globalmessage/app/MainActivity.java',
+            'android/app/src/main/java/com/globalmessage/app/OxypaceMessagingService.java',
+            'client/src/components/Navbar.jsx',
+            'client/src/components/MobileWelcomeFlow.jsx',
+            'client/src/utils/nativeBackHandler.js',
+            'client/src/utils/notificationUtils.js',
+            'client/src/utils/chatReturnContext.js',
+            'client/src/utils/feedReturnContext.js',
+            'client/src/pages/Inbox.jsx',
+            'client/src/pages/Portal.jsx',
+            'client/src/components/ConferenceChannel.jsx',
+            'client/src/components/ImageCropper.jsx',
+            'utils/notificationPreferences.js'
         ],
         filesModified: 54
     },
@@ -62,8 +81,8 @@ export const MOBILE_VERSIONS_DATA = [
         releaseDate: '12 Aralık 2026',
         commitHash: '062eccd',
         status: 'stable',
-        title: 'YouTube Tarzı Video Oynatıcı, Hızlı Medya Önizleme & Frame-0 Çerçeveleme, Kompakt Profil Menüsü & 13 UX/İndirme Düzeltmesi',
-        summary: 'Mobil dosya indirmelerinde anlık iptal, video oynatıcıda alt sınır süre çizgisi, çift dokunuşla ileri/geri sarma, otomatik yatay tam ekran ve 120fps sürükleme tepkisi devreye alındı. Ses ve video oynatıcıların çakışması giderildi; R2 immutable önbellek ve WebP önizlemeleriyle medya yükleme hızı katlandı. Profil menüsü kompaktlaştırılıp tema anahtarı çıkış butonunun yanına taşındı; portal duyuru kanalı yetkileri, rozet bilgi etiketleri ve sıkıştırılmış özel ikonlar iyileştirildi.',
+        title: 'YouTube Tarzı Video Oynatıcı, Hızlı Medya Önizleme & Frame-0 Çerçeveleme, Kompakt Profil Menüsü & 24 Canlı OTA İyileştirmesi',
+        summary: 'Mobil dosya indirmelerinde anlık iptal, video oynatıcıda alt sınır süre çizgisi, çift dokunuşla ileri/geri sarma, otomatik yatay tam ekran ve 120fps sürükleme tepkisi devreye alındı. Ses ve video oynatıcıların çakışması giderildi; R2 immutable önbellek ve WebP önizlemeleriyle medya yükleme hızı katlandı. Profil menüsü kompaktlaştırılıp tema anahtarı çıkış butonunun yanına taşındı; portal duyuru kanalı yetkileri, rozet bilgi etiketleri ve v2.6.9 öncesi tüm 24 canlı OTA güncellemesi bu taban üzerinde doğrulandı.',
         category: 'feature',
         apkSize: '20.1 MB',
         targetSdk: 'Android 14+ (API 34-36)',
@@ -72,12 +91,41 @@ export const MOBILE_VERSIONS_DATA = [
             'Yenilenen Mobil & Masaüstü Video Oynatıcı: Alt çizgi zaman barı, çift dokunuşla sarma, akıcı otomatik yatay tam ekran, 120fps sürükleme ve ses/video çakışma engeli',
             'Hızlı Medya Yükleme & Akıllı Çerçeveleme: WebP önizleme üretimi, Frame-0 boyut rezervasyonu, R2 immutable CDN önbellekleme ve dikey/yatay orantılı medya çerçevesi',
             'Anlık İndirme İptali & Kompakt Header Menüsü: Native DownloaderPlugin anlık iptal, çıkış onay penceresi, simetrik aydınlık/karanlık tema anahtarı ve üst üste kayıtlı hesap avatarları',
-            'Portal & Rozet İyileştirmeleri: Duyuru kanallarında yalnızca portal yöneticisi/portal botu paylaşımı, portal avatar/banner kaldırma ve sıkıştırılmış özel ikon rozetleri'
+            '24 Aşamalı Canlı OTA Döngüsü: ota.2–ota.24 boyunca canlı oda, sohbet medyası, derin kaydırma, düşük model cihaz performansı, geri tuşu çıkışı ve krom marka geçişleri'
         ],
         changes: [
-            { type: 'Video & Ses Oynatıcı', detail: 'VideoPlayer.jsx/.css ve audioPlaybackManager.js üzerinde YouTube tarzı mobil kontroller, masaüstü hover uyumu ve karşılıklı ses/video kilidi eklendi.' },
-            { type: 'Medya Hızı & İndirme İptali', detail: 'DownloaderPlugin.java, downloadHelper.js, routes/media.js, PostAttachments.jsx ve PostCard.jsx güncellendi.' },
-            { type: 'Header Menüsü & Portal Akışı', detail: 'Navbar.jsx/.css ve Portal.jsx/.css üzerinde dış çerçeve sadeleştirme, kompakt profil menüsü ve tema switch tasarımı uygulandı.' }
+            { type: 'ui', text: 'Video & Ses Oynatıcı: VideoPlayer.jsx/.css ve audioPlaybackManager.js üzerinde YouTube tarzı mobil kontroller, masaüstü hover uyumu, 120fps sürükleme ve karşılıklı ses/video kilidi eklendi.' },
+            { type: 'perf', text: 'Medya Hızı & İndirme İptali: DownloaderPlugin.java, downloadHelper.js, routes/media.js, PostAttachments.jsx ve PostCard.jsx ile WebP önizleme, Frame-0 ölçülendirme ve anlık indirme iptali sağlandı.' },
+            { type: 'ui', text: 'Header Menüsü & Portal Akışı: Navbar.jsx/.css ve Portal.jsx/.css üzerinde dış çerçeve sadeleştirme, kompakt profil menüsü, simetrik tema anahtarı ve kayıtlı hesap avatarları uygulandı.' },
+            { type: 'fix', text: 'v2.6.9 Hazırlık OTA Serisi (ota.13–ota.24): Konferans canlı oda TDZ onarımı, sohbet medya hızı/geri dönüşü, derin akış dönüşü, düşük model cihaz optimizasyonu, hesap silme onayı, avatar ayna çevirme ve krom logolar canlı yayınlandı.' }
+        ],
+        otaUpdates: [
+            { version: '2.6.8-ota.24', date: '13 Aralık 2026', commit: 'eb3c3b7', summary: 'merge-mobile.js üzerinde blog/out eski logo ezmesinin engellenmesi ve krom yazı logosu senkronu.' },
+            { version: '2.6.8-ota.23', date: '13 Aralık 2026', commit: '2b32569', summary: 'Yeni metalik krom Oxypace logoları, çerçevesiz EVENT HORIZON butonu ve Home karşılama güncellemesi.' },
+            { version: '2.6.8-ota.22', date: '13 Aralık 2026', commit: 'f9923f0', summary: '10 kategorili Android bildirim tercih altyapısı ve kapatılamaz Admin Toplu Bildirim istisnası.' },
+            { version: '2.6.8-ota.21', date: '13 Aralık 2026', commit: '19b8027', summary: 'Portal.jsx geri tuşu dinleyicisinde TDZ hatası acil düzeltmesi.' },
+            { version: '2.6.8-ota.20', date: '13 Aralık 2026', commit: '8bfbd4d', summary: 'Merkezi donanım geri tuşu yöneticisi ve çift basışta uygulamadan çıkış desteği.' },
+            { version: '2.6.8-ota.19', date: '13 Aralık 2026', commit: 'd7da7a2', summary: 'Avatar kırpıcıya statik ve hareketli GIF destekli yatay ayna çevirme butonu eklendi.' },
+            { version: '2.6.8-ota.18', date: '13 Aralık 2026', commit: '6af0dbe', summary: 'Kayıtlı hesap kaldırma işleminden önce onay penceresi zorunluluğu getirildi.' },
+            { version: '2.6.8-ota.17', date: '13 Aralık 2026', commit: 'dc47035', summary: 'Düşük model cihazlarda soğuk açılış donması ve WebView düzen bozulması optimizasyonu.' },
+            { version: '2.6.8-ota.16', date: '13 Aralık 2026', commit: '7326338', summary: 'Post akışı derin kaydırmada ResizeObserver ankraj kilidi ile tam gönderiye kusursuz dönüş.' },
+            { version: '2.6.8-ota.15', date: '13 Aralık 2026', commit: '6b6788f', summary: 'Uygulama içi/dışı bağlantılardan çıkış sonrası yarım kalan sohbete tam konumla geri dönüş.' },
+            { version: '2.6.8-ota.14', date: '13 Aralık 2026', commit: '2fe1453', summary: 'Sohbet medyalarında WebP önizleme, Frame-0 yer rezervasyonu ve en alta yapışık kaydırma.' },
+            { version: '2.6.8-ota.13', date: '13 Aralık 2026', commit: '42300e7', summary: 'Konferans Canlı Oda açılışındaki TDZ çökmesinin ve yetki argümanlarının onarımı.' },
+            { version: '2.6.8-ota.10–12', date: '12 Aralık 2026', commit: '050d7c3', summary: 'Kompakt profil menüsü, simetrik tema switch, üst üste kayıtlı hesap avatarları ve ortalı Çıkış butonu.' },
+            { version: '2.6.8-ota.5–9', date: '12 Aralık 2026', commit: '9de2474', summary: 'YouTube tarzı video kontrolleri, 120fps süre sürükleme, tam ekran yazar/3-nokta menü ve ses-video kilidi.' },
+            { version: '2.6.8-ota.2–4', date: '12 Aralık 2026', commit: 'f7fb841', summary: 'Orantılı mobil medya çerçevesi, WebP/R2 önbellek hızı, dış akış çerçevesi sadeleştirme ve Inbox + menüsü.' }
+        ],
+        affectedFiles: [
+            'android/app/src/main/java/com/globalmessage/app/DownloaderPlugin.java',
+            'client/src/components/VideoPlayer.jsx',
+            'client/src/components/VideoPlayer.css',
+            'client/src/utils/audioPlaybackManager.js',
+            'client/src/components/Navbar.jsx',
+            'client/src/components/Navbar.css',
+            'client/src/pages/Portal.jsx',
+            'client/src/components/PostAttachments.jsx',
+            'routes/media.js'
         ],
         filesModified: 36
     },
@@ -100,9 +148,23 @@ export const MOBILE_VERSIONS_DATA = [
             'Canlı RAM Önbellek & Bot Yönetimi: Eski veri parlamasının kaldırılması, kanonik CDN avatar önizlemeleri ve kullanıcı kartı tarzında Bot Yönetimi modülü'
         ],
         changes: [
-            { type: 'Native Gizlilik & Tam Ekran', detail: 'MainActivity.java, OxypaceMessagingService.java ve SystemBarManager üzerinde VISIBILITY_PRIVATE ve immersive fullscreen eklendi.' },
-            { type: 'Profil, Rozet & Yazı Ölçeği', detail: 'Profile.jsx/.css, displayScale.js, Settings.jsx, Badge.jsx ve AdminDashboard.jsx yenilendi.' },
-            { type: 'Canlı Önbellek & Bot Modülü', detail: 'memoryCache.js, AuthContext.jsx, routes/admin.js ve routes/users.js güncellendi.' }
+            { type: 'infra', text: 'Native Gizlilik & Tam Ekran: MainActivity.java, OxypaceMessagingService.java ve SystemBarManager üzerinde VISIBILITY_PRIVATE ve immersive fullscreen eklendi.' },
+            { type: 'ui', text: 'Profil, Rozet & Yazı Ölçeği: Profile.jsx/.css, displayScale.js, Settings.jsx, Badge.jsx ve AdminDashboard.jsx yenilendi.' },
+            { type: 'perf', text: 'Canlı RAM Önbellek & Bot Modülü: memoryCache.js, AuthContext.jsx, routes/admin.js ve routes/users.js ile sıfır-şelale önbellek ve Bot Yönetimi kart görünümü eklendi.' }
+        ],
+        otaUpdates: [
+            { version: '2.6.7-ota.26', date: '11 Aralık 2026', commit: '98fced1', summary: 'Canlı senkronize RAM önbellek, sıfır-şelale açılış ön-yüklemesi ve kanonik CDN avatar önizlemeleri.' },
+            { version: '2.6.7-ota.25', date: '11 Aralık 2026', commit: '02c2d19', summary: 'Gümüş taçlı kurucu kartları, kaldırılabilir avatar/banner, varsayılan avatarlar, konum seçici ve kompakt bağlantı önizlemesi.' },
+            { version: '2.6.7-ota.24', date: '10 Aralık 2026', commit: 'a065b56', summary: '2 sütunlu mobil arkadaşlar, 3 noktalı banner menüsü, görünür geri butonu, istatistikler ve web sitesi alanı.' }
+        ],
+        affectedFiles: [
+            'android/app/src/main/java/com/globalmessage/app/MainActivity.java',
+            'android/app/src/main/java/com/globalmessage/app/OxypaceMessagingService.java',
+            'client/src/pages/Profile.jsx',
+            'client/src/utils/memoryCache.js',
+            'client/src/utils/displayScale.js',
+            'client/src/pages/AdminDashboard.jsx',
+            'routes/admin.js'
         ],
         filesModified: 41
     },
@@ -124,8 +186,15 @@ export const MOBILE_VERSIONS_DATA = [
             'Taslak Önizleme & Canlı Çevrimiçi Üye Sayacı: Medya göndermeden önce taslak düzenleme ve Redis tabanlı anlık çevrimiçi üye görünümü'
         ],
         changes: [
-            { type: 'Ekran Yönü & Fotoğraf Düzenleyici', detail: 'AndroidManifest.xml, ScreenOrientationManager ve kamera/fotoğraf düzenleyici bileşenleri eklendi.' },
-            { type: 'Canlı Üye Durumu', detail: 'routes/portals.js ve PortalSidebar.jsx üzerinde gerçek zamanlı çevrimiçi üye takibi uygulandı.' }
+            { type: 'feat', text: 'Ekran Yönü & Fotoğraf Düzenleyici: AndroidManifest.xml, ScreenOrientationManager ve kamera/fotoğraf düzenleyici bileşenleri eklendi.' },
+            { type: 'feat', text: 'Canlı Üye Durumu: routes/portals.js ve PortalSidebar.jsx üzerinde gerçek zamanlı çevrimiçi üye takibi uygulandı.' }
+        ],
+        affectedFiles: [
+            'android/app/src/main/AndroidManifest.xml',
+            'android/app/src/main/java/com/globalmessage/app/MainActivity.java',
+            'client/src/components/CameraCaptureModal.jsx',
+            'client/src/components/PortalSidebar.jsx',
+            'routes/portals.js'
         ],
         filesModified: 19
     },
@@ -137,7 +206,7 @@ export const MOBILE_VERSIONS_DATA = [
         status: 'stable',
         title: 'Tam Yığın Akıcılık Yenilemesi, Cloudflare Edge CDN Medya Akışı & Tek-RTT Video Başlatma',
         summary: 'WebView yüzey performansı, GPU bulanıklık optimizasyonu, sıfır yeniden çizimli video oynatıcı, paralel portal yükleme ve veritabanı sorgu hızlandırmalarıyla 4 aşamalı mimari yenileme tamamlandı. Tüm R2 medya ve videoları doğrudan Cloudflare Edge (cdn.oxypace.com.tr) üzerinden tek-RTT Range akışı ve faststart remux ile sunulmaya başlandı; Capgo v8 için temiz POSIX OTA zip paketleyici eklendi.',
-        category: 'performance',
+        category: 'perf',
         apkSize: '21.0 MB',
         targetSdk: 'Android 14+ (API 34-36)',
         architecture: 'arm64-v8a / universal',
@@ -147,8 +216,16 @@ export const MOBILE_VERSIONS_DATA = [
             'Temiz POSIX OTA Paketleme: Capgo v8 açma uyumluluğu için scripts/create-bundle.js iyileştirmesi'
         ],
         changes: [
-            { type: 'CDN & Video Akışı', detail: 'utils/mediaConfig.js, routes/media.js, VideoPlayer.jsx ve videoTranscoder.js güncellendi.' },
-            { type: 'Mimari & OTA Paketleme', detail: 'scripts/create-bundle.js, Portal.jsx, index.css ve sunucu sorgu indeksleri optimize edildi.' }
+            { type: 'perf', text: 'CDN & Video Akışı: utils/mediaConfig.js, routes/media.js, VideoPlayer.jsx ve videoTranscoder.js üzerinden doğrudan Cloudflare Edge tek-RTT video akışı sağlandı.' },
+            { type: 'build', text: 'Mimari & OTA Paketleme: scripts/create-bundle.js, Portal.jsx, index.css ve sunucu sorgu indeksleri optimize edildi.' }
+        ],
+        affectedFiles: [
+            'utils/mediaConfig.js',
+            'routes/media.js',
+            'utils/videoTranscoder.js',
+            'scripts/create-bundle.js',
+            'client/src/components/VideoPlayer.jsx',
+            'client/src/pages/Portal.jsx'
         ],
         filesModified: 28
     },
@@ -1490,11 +1567,95 @@ export const MOBILE_VERSIONS_DATA = [
     }
 ];
 
+const normalizeCategory = (category) => {
+    switch (category) {
+        case 'major':
+        case 'feat':
+        case 'feature':
+            return 'feature';
+        case 'bugfix':
+        case 'fix':
+            return 'fix';
+        case 'performance':
+        case 'perf':
+            return 'perf';
+        case 'security':
+        case 'infrastructure':
+            return 'infrastructure';
+        case 'ui':
+            return 'ui';
+        default:
+            return 'feature';
+    }
+};
+
+const getCategoryMeta = (category) => {
+    switch (category) {
+        case 'major':
+            return { className: 'feature', label: 'BÜYÜK SÜRÜM' };
+        case 'feature':
+        case 'feat':
+            return { className: 'feature', label: 'YENİ ÖZELLİK' };
+        case 'fix':
+        case 'bugfix':
+            return { className: 'fix', label: 'HATA ONARIMI' };
+        case 'perf':
+        case 'performance':
+            return { className: 'perf', label: 'PERFORMANS' };
+        case 'security':
+            return { className: 'infrastructure', label: 'GÜVENLİK' };
+        case 'infrastructure':
+            return { className: 'infrastructure', label: 'ALTYAPI & FGS' };
+        case 'ui':
+            return { className: 'ui', label: 'TASARIM & UI' };
+        default:
+            return { className: 'feature', label: String(category || 'GÜNCELLEME').toUpperCase() };
+    }
+};
+
+const getChangeBadgeMeta = (type) => {
+    const raw = String(type || 'feat').trim();
+    const lower = raw.toLowerCase();
+    switch (lower) {
+        case 'feat':
+        case 'feature':
+            return { className: 'feat', label: 'ÖZELLİK' };
+        case 'fix':
+        case 'bugfix':
+            return { className: 'fix', label: 'ONARIM' };
+        case 'ui':
+            return { className: 'ui', label: 'ARAYÜZ' };
+        case 'perf':
+        case 'performance':
+            return { className: 'perf', label: 'HIZ' };
+        case 'build':
+            return { className: 'build', label: 'DERLEME' };
+        case 'infra':
+        case 'infrastructure':
+        case 'native':
+            return { className: 'infra', label: 'ALTYAPI' };
+        case 'security':
+        case 'sec':
+            return { className: 'security', label: 'GÜVENLİK' };
+        case 'audio':
+            return { className: 'perf', label: 'SES' };
+        case 'admin':
+            return { className: 'build', label: 'YÖNETİM' };
+        default:
+            return { className: 'custom', label: raw.toUpperCase() };
+    }
+};
+
+const getChangeText = (change) => {
+    if (!change) return '';
+    return change.text || change.detail || '';
+};
+
 const MobileVersionHistory = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [viewMode, setViewMode] = useState('timeline'); // 'timeline' | 'cards'
-    const [expandedVersions, setExpandedVersions] = useState({ 'v2.5.0': true });
+    const [expandedVersions, setExpandedVersions] = useState({});
     const [copiedVersion, setCopiedVersion] = useState(null);
     const [showExportModal, setShowExportModal] = useState(false);
     const [exportFormat, setExportFormat] = useState('markdown'); // 'markdown' | 'json'
@@ -1533,19 +1694,21 @@ const MobileVersionHistory = () => {
         return MOBILE_VERSIONS_DATA.filter((v) => {
             const matchesCategory =
                 selectedCategory === 'all' ||
-                v.category === selectedCategory ||
+                normalizeCategory(v.category) === selectedCategory ||
                 (selectedCategory === 'active' && v.status === 'active');
 
             const query = searchQuery.trim().toLowerCase();
             if (!query) return matchesCategory;
 
             const matchesText =
-                v.version.toLowerCase().includes(query) ||
-                v.title.toLowerCase().includes(query) ||
-                v.summary.toLowerCase().includes(query) ||
-                v.commitHash.toLowerCase().includes(query) ||
-                v.changes.some((c) => c.text.toLowerCase().includes(query)) ||
-                v.highlights.some((h) => h.toLowerCase().includes(query));
+                String(v.version || '').toLowerCase().includes(query) ||
+                String(v.title || '').toLowerCase().includes(query) ||
+                String(v.summary || '').toLowerCase().includes(query) ||
+                String(v.commitHash || '').toLowerCase().includes(query) ||
+                (v.changes || []).some((c) => `${c?.type || ''} ${getChangeText(c)}`.toLowerCase().includes(query)) ||
+                (v.highlights || []).some((h) => String(h || '').toLowerCase().includes(query)) ||
+                (v.otaUpdates || []).some((o) => `${o?.version || ''} ${o?.summary || ''} ${o?.commit || ''}`.toLowerCase().includes(query)) ||
+                (v.affectedFiles || []).some((f) => String(f || '').toLowerCase().includes(query));
 
             return matchesCategory && matchesText;
         });
@@ -1559,6 +1722,10 @@ const MobileVersionHistory = () => {
 
         // Markdown format
         return MOBILE_VERSIONS_DATA.map((v) => {
+            const otaBlock = Array.isArray(v.otaUpdates) && v.otaUpdates.length > 0
+                ? `\n### Canlı OTA Güncellemeleri:\n${v.otaUpdates.map((o) => `- **${o.version}** (${o.date || ''} · #${o.commit || ''}): ${o.summary || ''}`).join('\n')}\n`
+                : '';
+
             return `## [${v.version}] - ${v.releaseDate} (${v.commitHash})
 **${v.title}**
 *${v.summary}*
@@ -1568,11 +1735,11 @@ const MobileVersionHistory = () => {
 - **Mimari:** ${v.architecture}
 
 ### Öne Çıkanlar:
-${v.highlights.map((h) => `- ${h}`).join('\n')}
+${(v.highlights || []).map((h) => `- ${h}`).join('\n')}
 
 ### Değişiklik Günlüğü:
-${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
-`;
+${(v.changes || []).map((c) => `- [${String(c?.type || 'INFO').toUpperCase()}] ${getChangeText(c)}`).join('\n')}
+${otaBlock}`;
         }).join('\n---\n\n');
     }, [exportFormat]);
 
@@ -1658,7 +1825,7 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                             <div className="mvh-metric-val-row">
                                 <span className="mvh-metric-value">{MOBILE_VERSIONS_DATA.length} Derleme</span>
                             </div>
-                            <span className="mvh-metric-desc">v2.0.0 → v2.4.8 Gelişim Süreci</span>
+                            <span className="mvh-metric-desc">v2.0.0 → {latestActive.version} Gelişim Süreci</span>
                         </div>
                     </div>
 
@@ -1669,10 +1836,10 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                         <div className="mvh-metric-info">
                             <span className="mvh-metric-label">APK Mimarisi & Boyut</span>
                             <div className="mvh-metric-val-row">
-                                <span className="mvh-metric-value">49.8 MB</span>
-                                <span className="mvh-metric-sub-tag save">-42% Opt.</span>
+                                <span className="mvh-metric-value">{latestActive.apkSize}</span>
+                                <span className="mvh-metric-sub-tag save">-60% Opt.</span>
                             </div>
-                            <span className="mvh-metric-desc">ARM64-v8a Standart Paket</span>
+                            <span className="mvh-metric-desc">ARM64-v8a / Universal Paket</span>
                         </div>
                     </div>
 
@@ -1683,9 +1850,9 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                         <div className="mvh-metric-info">
                             <span className="mvh-metric-label">Platform Desteği</span>
                             <div className="mvh-metric-val-row">
-                                <span className="mvh-metric-value">Android 10 - 15</span>
+                                <span className="mvh-metric-value">Android 10 - 16</span>
                             </div>
-                            <span className="mvh-metric-desc">API 29 - 35 (FGS & Insets Uyumlu)</span>
+                            <span className="mvh-metric-desc">API 29 - 36 (FGS, Bildirim Kanalları & Insets)</span>
                         </div>
                     </div>
                 </div>
@@ -1821,6 +1988,11 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                     {filteredVersions.map((item, index) => {
                         const isExpanded = !!expandedVersions[item.version];
                         const isLatest = index === 0;
+                        const categoryMeta = getCategoryMeta(item.category);
+                        const safeHighlights = Array.isArray(item.highlights) ? item.highlights : [];
+                        const safeChanges = Array.isArray(item.changes) ? item.changes : [];
+                        const safeAffectedFiles = Array.isArray(item.affectedFiles) ? item.affectedFiles : [];
+                        const safeOtaUpdates = Array.isArray(item.otaUpdates) ? item.otaUpdates : [];
 
                         return (
                             <div
@@ -1851,13 +2023,15 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                                                         <span>AKTİF SÜRÜM</span>
                                                     </span>
                                                 )}
-                                                <span className={`mvh-category-tag ${item.category}`}>
-                                                    {item.category === 'feature' && 'YENİ ÖZELLİK'}
-                                                    {item.category === 'fix' && 'HATA ONARIMI'}
-                                                    {item.category === 'perf' && 'PERFORMANS'}
-                                                    {item.category === 'infrastructure' && 'ALTYAPI & FGS'}
-                                                    {item.category === 'ui' && 'TASARIM & UI'}
+                                                <span className={`mvh-category-tag ${categoryMeta.className}`}>
+                                                    {categoryMeta.label}
                                                 </span>
+                                                {safeOtaUpdates.length > 0 && (
+                                                    <span className="mvh-ota-count-pill">
+                                                        <Zap size={10} />
+                                                        <span>{safeOtaUpdates.length} OTA</span>
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <h3 className="mvh-version-title">{item.title}</h3>
@@ -1904,14 +2078,16 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                                     <p className="mvh-version-summary">{item.summary}</p>
 
                                     {/* Highlights Row */}
-                                    <div className="mvh-version-highlights-chips">
-                                        {item.highlights.map((h, hIdx) => (
-                                            <span key={hIdx} className="mvh-highlight-chip">
-                                                <CheckCircle2 size={11} className="mvh-chip-check" />
-                                                <span>{h}</span>
-                                            </span>
-                                        ))}
-                                    </div>
+                                    {safeHighlights.length > 0 && (
+                                        <div className="mvh-version-highlights-chips">
+                                            {safeHighlights.map((h, hIdx) => (
+                                                <span key={hIdx} className="mvh-highlight-chip">
+                                                    <CheckCircle2 size={11} className="mvh-chip-check" />
+                                                    <span>{h}</span>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
 
                                     {/* Expanded Step-by-Step Details */}
                                     {isExpanded && (
@@ -1920,24 +2096,42 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                                             <div className="changes-section">
                                                 <h4 className="mvh-changes-section-title">
                                                     <Zap size={14} />
-                                                    <span>Adım Adım Yapılan Değişiklikler ({item.changes.length})</span>
+                                                    <span>Adım Adım Yapılan Değişiklikler ({safeChanges.length})</span>
                                                 </h4>
                                                 <ul className="mvh-changes-list">
-                                                    {item.changes.map((c, cIdx) => (
-                                                        <li key={cIdx} className={`mvh-change-item type-${c.type}`}>
-                                                            <span className={`mvh-change-type-badge ${c.type}`}>
-                                                                {c.type === 'feat' && 'ÖZELLİK'}
-                                                                {c.type === 'fix' && 'ONARIM'}
-                                                                {c.type === 'ui' && 'ARAYÜZ'}
-                                                                {c.type === 'perf' && 'HIZ'}
-                                                                {c.type === 'build' && 'DERLEME'}
-                                                                {c.type === 'infra' && 'ALTYAPI'}
-                                                            </span>
-                                                            <span className="mvh-change-text">{c.text}</span>
-                                                        </li>
-                                                    ))}
+                                                    {safeChanges.map((c, cIdx) => {
+                                                        const badgeMeta = getChangeBadgeMeta(c?.type);
+                                                        return (
+                                                            <li key={cIdx} className={`mvh-change-item type-${badgeMeta.className}`}>
+                                                                <span className={`mvh-change-type-badge ${badgeMeta.className}`}>
+                                                                    {badgeMeta.label}
+                                                                </span>
+                                                                <span className="mvh-change-text">{getChangeText(c)}</span>
+                                                            </li>
+                                                        );
+                                                    })}
                                                 </ul>
                                             </div>
+
+                                            {/* Live OTA Sub-Updates (if present) */}
+                                            {safeOtaUpdates.length > 0 && (
+                                                <div className="mvh-ota-section">
+                                                    <h4 className="mvh-changes-section-title">
+                                                        <Sparkles size={14} />
+                                                        <span>Canlı OTA Güncellemeleri ({safeOtaUpdates.length})</span>
+                                                    </h4>
+                                                    <ul className="mvh-ota-list">
+                                                        {safeOtaUpdates.map((ota, oIdx) => (
+                                                            <li key={oIdx} className="mvh-ota-item">
+                                                                <span className="mvh-ota-version-tag">{ota.version}</span>
+                                                                {ota.commit && <code className="mvh-ota-commit">#{ota.commit}</code>}
+                                                                <span className="mvh-ota-summary">{ota.summary}</span>
+                                                                {ota.date && <span className="mvh-ota-date">{ota.date}</span>}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
 
                                             {/* Technical Specs Footer Strip */}
                                             <div className="mvh-tech-specs-strip">
@@ -1956,12 +2150,19 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                                                 <div className="mvh-spec-item affected-files">
                                                     <span className="mvh-spec-label">Kritik Dosyalar:</span>
                                                     <div className="mvh-files-pill-row">
-                                                        {item.affectedFiles.map((f, fIdx) => (
-                                                            <span key={fIdx} className="mvh-file-pill" title={f}>
+                                                        {safeAffectedFiles.length > 0 ? (
+                                                            safeAffectedFiles.map((f, fIdx) => (
+                                                                <span key={fIdx} className="mvh-file-pill" title={f}>
+                                                                    <FileCode size={11} />
+                                                                    <span>{String(f).split('/').pop()}</span>
+                                                                </span>
+                                                            ))
+                                                        ) : (
+                                                            <span className="mvh-file-pill">
                                                                 <FileCode size={11} />
-                                                                <span>{f.split('/').pop()}</span>
+                                                                <span>{item.filesModified ? `${item.filesModified} dosya güncellendi` : 'Çekirdek paket'}</span>
                                                             </span>
-                                                        ))}
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
