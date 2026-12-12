@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import { getVoiceRoomData, getVoiceRoomParticipantsFromRedis } from '../sockets/voiceHandler.js';
 import Notification from '../models/Notification.js';
 import { sendPushNotification } from '../utils/firebase.js';
+import { isInAppNotificationEnabledForUser } from '../utils/notificationPreferences.js';
 
 const router = express.Router();
 
@@ -321,8 +322,15 @@ router.post('/invite', protect, async (req, res) => {
         const notifications = [];
         const io = req.app.get('io');
 
+        const targetUsers = await User.find({ _id: { $in: targetUserIds } }).select('_id settings').lean();
+        const targetUserMap = new Map(targetUsers.map((u) => [String(u._id), u]));
+
         for (const targetId of targetUserIds) {
             if (targetId.toString() === req.user._id.toString()) continue;
+            const targetUserDoc = targetUserMap.get(String(targetId));
+            if (targetUserDoc && !isInAppNotificationEnabledForUser(targetUserDoc, 'voice_invite')) {
+                continue;
+            }
 
             const notification = await Notification.create({
                 recipient: targetId,

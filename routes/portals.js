@@ -16,6 +16,7 @@ import { invalidatePortalRuleCache } from '../sockets/voiceHandler.js';
 import logActivity from '../utils/auditLogger.js';
 import ActivityLog from '../models/ActivityLog.js';
 import { sendPushNotification } from '../services/pushService.js';
+import { isPushEnabledForUser, isInAppNotificationEnabledForUser, collectUserFcmTokens } from '../utils/notificationPreferences.js';
 import { pubClient } from '../sockets/redisAdapter.js';
 import { generateBotPassword } from '../utils/botPassword.js';
 
@@ -1003,27 +1004,26 @@ router.post('/:id/join', protect, mongoIdValidation('id'), async (req, res) => {
 
                     const pushTokens = [];
                     for (const adm of admins) {
-                        const createdNotif = await Notification.create({
-                            recipient: adm._id,
-                            sender: req.user._id,
-                            type: 'system',
-                            content: notifBody,
-                            link: `/portal/${portal._id}`,
-                        });
-                        if (io) {
-                            io.to(String(adm._id)).emit('new_notification', createdNotif);
+                        if (isInAppNotificationEnabledForUser(adm, 'portal_join_request')) {
+                            const createdNotif = await Notification.create({
+                                recipient: adm._id,
+                                sender: req.user._id,
+                                type: 'system',
+                                content: notifBody,
+                                link: `/portal/${portal._id}`,
+                                skipPush: true, // Prevent duplicate push; rich push sent below
+                            });
+                            if (io) {
+                                io.to(String(adm._id)).emit('new_notification', createdNotif);
+                            }
                         }
 
-                        const pushEnabled = adm.settings?.notifications?.push !== false;
+                        const pushEnabled = isPushEnabledForUser(adm, 'portal_join_request');
                         const portalPref = (adm.portalNotificationSettings || []).find(
                             (s) => s.portal && String(s.portal) === String(portal._id)
                         );
                         if (pushEnabled && !portalPref?.isAllMuted) {
-                            if (Array.isArray(adm.fcmTokens) && adm.fcmTokens.length > 0) {
-                                adm.fcmTokens.forEach((t) => t && pushTokens.push(t));
-                            } else if (adm.fcmToken) {
-                                pushTokens.push(adm.fcmToken);
-                            }
+                            pushTokens.push(...collectUserFcmTokens(adm));
                         }
                     }
 

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { isPushEnabledForUser, collectUserFcmTokens } from '../utils/notificationPreferences.js';
 
 const notificationSchema = new mongoose.Schema(
     {
@@ -24,11 +25,15 @@ const notificationSchema = new mongoose.Schema(
                 'security_silent',
                 'system',
                 'portal_invite',
+                'portal_join_request',
                 'message',
                 'friend_connected',
                 'portal_post',
                 'quote',
                 'voice_invite',
+                'account_update',
+                'app_update',
+                'admin_broadcast',
             ],
             required: true,
         },
@@ -85,16 +90,11 @@ notificationSchema.post('save', async function (doc) {
         const User = mongoose.model('User');
         const recipient = await User.findById(doc.recipient).select('fcmTokens fcmToken settings username profile.displayName');
         
-        const tokens = (
-            Array.isArray(recipient?.fcmTokens) && recipient.fcmTokens.length > 0
-                ? recipient.fcmTokens
-                : (recipient?.fcmToken ? [recipient.fcmToken] : [])
-        ).filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim());
+        const tokens = collectUserFcmTokens(recipient);
 
-        // Skip if user doesn't exist, has no tokens, disabled push notifications, or if it's a silent security event
+        // Skip if user doesn't exist, has no tokens, disabled this notification category, or if it's a silent security event
         if (!recipient || tokens.length === 0) return;
-        if (recipient.settings?.notifications?.push === false) return;
-        if (doc.type === 'security_silent') return;
+        if (!isPushEnabledForUser(recipient, doc.type)) return;
 
         let senderName = 'Oxypace';
         let senderAvatar = '';
@@ -114,22 +114,71 @@ notificationSchema.post('save', async function (doc) {
 
         // Map notification types to localized push messages
         switch(doc.type) {
-            case 'like': body = `${senderName} gönderini beğendi.`; break;
-            case 'comment': body = `${senderName} gönderine yorum yaptı.`; break;
-            case 'reply': body = `${senderName} yorumuna yanıt verdi.`; break;
+            case 'like':
+                title = 'Yeni Beğeni';
+                body = `${senderName} gönderini beğendi.`;
+                break;
+            case 'comment':
+                title = 'Yeni Yorum';
+                body = `${senderName} gönderine yorum yaptı.`;
+                break;
+            case 'reply':
+                title = 'Yeni Yanıt';
+                body = `${senderName} yorumuna yanıt verdi.`;
+                break;
+            case 'follow':
+                title = 'Yeni Takipçi';
+                body = `${senderName} seni takip etmeye başladı.`;
+                break;
             case 'follow_request':
-            case 'friend_request': body = `${senderName} seninle tanışmak istiyor.`; break;
-            case 'friend_connected': body = `${senderName} ile artık arkadaşsınız!`; break;
-            case 'portal_post': body = `Portalında yeni bir paylaşım var.`; break;
+            case 'friend_request':
+                title = 'Arkadaşlık İsteği';
+                body = `${senderName} seninle tanışmak istiyor.`;
+                break;
+            case 'friend_connected':
+                title = 'Yeni Arkadaş';
+                body = `${senderName} ile artık arkadaşsınız!`;
+                break;
+            case 'portal_post':
+                body = doc.content || `Portalında yeni bir paylaşım var.`;
+                break;
             case 'message': 
                 title = 'Oxypace';
                 body = doc.content || 'Sana bir mesaj gönderdi.';
                 targetRoute = `/inbox/${doc.sender}`;
                 break;
-            case 'portal_invite': body = `${senderName} seni bir portala davet etti.`; break;
-            case 'quote': body = `${senderName} gönderini alıntıladı.`; break;
-            case 'security': body = `Hesabınıza farklı bir cihaz/IP üzerinden giriş yapıldı.`; break;
-            case 'security_silent': body = doc.content || `Hesabınıza giriş yapıldı.`; break;
+            case 'portal_invite':
+                title = 'Portal Daveti';
+                body = doc.content || `${senderName} seni bir portala davet etti.`;
+                break;
+            case 'portal_join_request':
+                title = 'Portal Üyelik İsteği';
+                body = doc.content || `${senderName} portalına üyelik isteği gönderdi.`;
+                break;
+            case 'quote':
+                title = 'Gönderin Alıntılandı';
+                body = `${senderName} gönderini alıntıladı.`;
+                break;
+            case 'security':
+                title = 'Hesap Güvenliği';
+                body = doc.content || `Hesabınıza farklı bir cihaz/IP üzerinden giriş yapıldı.`;
+                break;
+            case 'security_silent':
+                body = doc.content || `Hesabınıza giriş yapıldı.`;
+                break;
+            case 'account_update':
+                title = 'Hesap Bildirimi';
+                body = doc.content || 'Hesabınızda yeni bir güncelleme var.';
+                break;
+            case 'app_update':
+                title = 'Oxypace Güncellemesi';
+                body = doc.content || 'Yeni bir Oxypace güncellemesi mevcut.';
+                break;
+            case 'admin_broadcast':
+            case 'system':
+                title = 'Oxypace';
+                body = doc.content || 'Oxypace\'ten yeni bir bildiriminiz var.';
+                break;
             case 'voice_invite':
                 title = '📞 Görüntülü Sohbet Daveti';
                 body = `${senderName} seni görüntülü sohbet odasına davet ediyor!`;

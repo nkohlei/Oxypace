@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import APP_VERSION_CONFIG from '../config/appVersion.js';
 import { sendPushNotification } from './pushService.js';
+import { isPushEnabledForUser, isInAppNotificationEnabledForUser, collectUserFcmTokens } from '../utils/notificationPreferences.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -85,11 +86,11 @@ export async function broadcastOtaUpdateIfNeeded({
 
     try {
         const activeUsers = await User.find({ isDeleted: { $ne: true } })
-            .select('_id fcmTokens fcmToken')
+            .select('_id fcmTokens fcmToken settings')
             .lean();
 
         const existing = await Notification.find({
-            type: 'system',
+            type: { $in: ['system', 'app_update'] },
             link: notifLink,
             content: notifContent,
         })
@@ -102,20 +103,19 @@ export async function broadcastOtaUpdateIfNeeded({
 
         for (const u of activeUsers) {
             if (!alreadyNotified.has(String(u._id))) {
-                docs.push({
-                    recipient: u._id,
-                    type: 'system',
-                    content: notifContent,
-                    link: notifLink,
-                    read: false,
-                });
-                if (Array.isArray(u.fcmTokens)) {
-                    for (const t of u.fcmTokens) {
-                        if (t && typeof t === 'string' && t.trim()) tokenSet.add(t.trim());
-                    }
+                if (isInAppNotificationEnabledForUser(u, 'app_update')) {
+                    docs.push({
+                        recipient: u._id,
+                        type: 'system',
+                        content: notifContent,
+                        link: notifLink,
+                        read: false,
+                    });
                 }
-                if (u.fcmToken && typeof u.fcmToken === 'string' && u.fcmToken.trim()) {
-                    tokenSet.add(u.fcmToken.trim());
+                if (isPushEnabledForUser(u, 'app_update')) {
+                    for (const t of collectUserFcmTokens(u)) {
+                        tokenSet.add(t);
+                    }
                 }
             }
         }

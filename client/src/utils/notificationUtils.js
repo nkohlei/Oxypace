@@ -124,3 +124,129 @@ export const dismissPortalChannelNotifications = async (portalId, channelId = nu
         console.warn('Failed to clear portal channel notification on native layer:', err);
     }
 };
+
+export const ANDROID_CHANNEL_IDS = {
+    messages: 'oxypace_messages_v3',
+    voiceInvites: 'oxypace_voice_invite_v2',
+    portalPosts: 'oxypace_portal_posts_v1',
+    portalEvents: 'oxypace_portal_events_v1',
+    friendRequests: 'oxypace_friends_v1',
+    comments: 'oxypace_interactions_v1',
+    likes: 'oxypace_likes_v1',
+    security: 'oxypace_security_v1',
+    accountUpdates: 'oxypace_account_v1',
+    appUpdates: 'oxypace_updates_v1',
+};
+
+const OS_CHANNEL_SNAPSHOT_KEY = 'oxypace_android_notif_channels_v1';
+
+/**
+ * Syncs user notification preferences into native Android SharedPreferences (`OxypaceNotifPrefs`)
+ * so OxypaceMessagingService enforces saved preferences locally even when the app is killed.
+ */
+export const syncNativeNotificationPreferences = async (prefs) => {
+    if (!Capacitor.isNativePlatform() || !prefs || typeof prefs !== 'object') return;
+    try {
+        const cleanPrefs = {};
+        const keys = [
+            'push',
+            'messages',
+            'portalPosts',
+            'voiceInvites',
+            'portalEvents',
+            'friendRequests',
+            'comments',
+            'likes',
+            'security',
+            'accountUpdates',
+            'appUpdates',
+        ];
+        for (const k of keys) {
+            if (typeof prefs[k] === 'boolean') {
+                cleanPrefs[k] = prefs[k];
+            }
+        }
+        await ChatNotificationManager.syncNotificationPreferences({ prefs: cleanPrefs });
+    } catch {
+        // Older native APK without syncNotificationPreferences method — fail silently
+    }
+};
+
+/**
+ * Reads live Android OS notification permission & per-channel enabled states.
+ */
+export const getNativeNotificationChannelStates = async () => {
+    if (!Capacitor.isNativePlatform()) return null;
+    try {
+        const res = await ChatNotificationManager.getNotificationChannelStates();
+        if (res && typeof res === 'object' && res.channels) {
+            return res;
+        }
+    } catch {
+        // Older native APK without getNotificationChannelStates method
+    }
+    return null;
+};
+
+/**
+ * Opens Android Device Settings -> Apps -> Oxypace -> Notifications (or a specific channel).
+ */
+export const openNativeNotificationSettings = async (channelId = null) => {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+        await ChatNotificationManager.openDeviceNotificationSettings(
+            channelId ? { channelId: String(channelId) } : {}
+        );
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Detects channels toggled inside Android Device Settings since the last check and returns
+ * only the changed preference keys (`delta`) so we can persist them to backend without
+ * clobbering saved cross-device preferences on initial login.
+ */
+export const detectNativeNotificationChannelDelta = async () => {
+    const state = await getNativeNotificationChannelStates();
+    if (!state || !state.channels) return { state: null, delta: null };
+
+    let prevSnapshot = null;
+    try {
+        const raw = localStorage.getItem(OS_CHANNEL_SNAPSHOT_KEY);
+        if (raw) prevSnapshot = JSON.parse(raw);
+    } catch {
+        prevSnapshot = null;
+    }
+
+    const currentSnapshot = {
+        notificationsEnabled: Boolean(state.notificationsEnabled),
+        channels: { ...state.channels },
+    };
+
+    try {
+        localStorage.setItem(OS_CHANNEL_SNAPSHOT_KEY, JSON.stringify(currentSnapshot));
+    } catch {
+        // Ignore storage quota errors
+    }
+
+    if (!prevSnapshot || !prevSnapshot.channels) {
+        return { state, delta: null };
+    }
+
+    const delta = {};
+    if (prevSnapshot.notificationsEnabled !== currentSnapshot.notificationsEnabled) {
+        delta.push = currentSnapshot.notificationsEnabled;
+    }
+    for (const [key, enabled] of Object.entries(currentSnapshot.channels)) {
+        if (typeof prevSnapshot.channels[key] === 'boolean' && prevSnapshot.channels[key] !== enabled) {
+            delta[key] = Boolean(enabled);
+        }
+    }
+
+    return {
+        state,
+        delta: Object.keys(delta).length > 0 ? delta : null,
+    };
+};

@@ -3,6 +3,7 @@ package com.oxypace.app;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
+import android.app.NotificationChannelGroup;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -27,8 +28,369 @@ import java.io.FileOutputStream;
  */
 public class OxypaceMessagingService extends FirebaseMessagingService {
 
+    // Notification Channel Groups (shown cleanly in Android Device Settings -> Oxypace -> Notifications)
+    public static final String GROUP_MESSAGING  = "oxypace_group_messaging";
+    public static final String GROUP_PORTALS    = "oxypace_group_portals";
+    public static final String GROUP_SOCIAL     = "oxypace_group_social";
+    public static final String GROUP_ACCOUNT    = "oxypace_group_account";
+    public static final String GROUP_BACKGROUND = "oxypace_group_background";
+
+    // Granular User-Configurable Notification Channels
+    // NOTE: Admin bulk system announcements ("admin_broadcast") are intentionally EXCLUDED from
+    // this list so they can NEVER be toggled off in Android Device Settings.
+    public static final String CHANNEL_MESSAGES       = "oxypace_messages_v3";
     public static final String VOICE_INVITE_CHANNEL_ID = "oxypace_voice_invite_v2";
+    public static final String CHANNEL_PORTAL_POSTS   = "oxypace_portal_posts_v1";
+    public static final String CHANNEL_PORTAL_EVENTS  = "oxypace_portal_events_v1";
+    public static final String CHANNEL_FRIENDS        = "oxypace_friends_v1";
+    public static final String CHANNEL_INTERACTIONS   = "oxypace_interactions_v1";
+    public static final String CHANNEL_LIKES          = "oxypace_likes_v1";
+    public static final String CHANNEL_SECURITY       = "oxypace_security_v1";
+    public static final String CHANNEL_ACCOUNT        = "oxypace_account_v1";
+    public static final String CHANNEL_UPDATES        = "oxypace_updates_v1";
+
+    public static final String NOTIF_USER_PREFS = "OxypaceNotifPrefs";
     public static final int VOICE_INVITE_NOTIF_ID = 9001;
+
+    private static volatile boolean sChannelsInitialized = false;
+
+    /**
+     * Registers all Oxypace notification channel groups and granular channels upfront so every
+     * notification category is immediately visible and configurable in Android Device Settings.
+     * Admin bulk system broadcasts are intentionally omitted as a mandatory exception.
+     */
+    public static void ensureAllNotificationChannels(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+
+        try {
+            // Remove obsolete / ambiguous legacy channels
+            String[] legacyChannels = {
+                "oxypace_messages_v2",
+                "oxypace_general_notifications",
+                "oxypace_general_v2",
+                "oxypace_active_call_v4",
+                "fcm_fallback_notification_channel"
+            };
+            for (String oldId : legacyChannels) {
+                try { nm.deleteNotificationChannel(oldId); } catch (Exception ignored) {}
+            }
+
+            // Register logical groups for clean organization in Android Settings
+            nm.createNotificationChannelGroup(new NotificationChannelGroup(GROUP_MESSAGING, "Mesajlar ve Görüşmeler"));
+            nm.createNotificationChannelGroup(new NotificationChannelGroup(GROUP_PORTALS, "Portallar"));
+            nm.createNotificationChannelGroup(new NotificationChannelGroup(GROUP_SOCIAL, "Sosyal ve Etkileşimler"));
+            nm.createNotificationChannelGroup(new NotificationChannelGroup(GROUP_ACCOUNT, "Hesap ve Uygulama"));
+            nm.createNotificationChannelGroup(new NotificationChannelGroup(GROUP_BACKGROUND, "Aktif Servisler"));
+
+            Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            AudioAttributes defaultAudio = new AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .build();
+            AudioAttributes msgAudio = new AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+                .build();
+            Uri ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            AudioAttributes ringAudio = new AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .build();
+
+            // 1. Doğrudan Mesajlar
+            NotificationChannel msgCh = new NotificationChannel(
+                CHANNEL_MESSAGES, "Doğrudan Mesajlar", NotificationManager.IMPORTANCE_HIGH
+            );
+            msgCh.setGroup(GROUP_MESSAGING);
+            msgCh.setDescription("Özel sohbet mesajları ve destek yanıtları");
+            msgCh.enableLights(true);
+            msgCh.enableVibration(true);
+            msgCh.setVibrationPattern(new long[]{0, 250, 200, 250});
+            msgCh.setShowBadge(true);
+            msgCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            msgCh.setSound(defaultSoundUri, msgAudio);
+            nm.createNotificationChannel(msgCh);
+
+            // 2. Canlı Oda Davetleri
+            NotificationChannel callCh = new NotificationChannel(
+                VOICE_INVITE_CHANNEL_ID, "Canlı Oda Davetleri", NotificationManager.IMPORTANCE_HIGH
+            );
+            callCh.setGroup(GROUP_MESSAGING);
+            callCh.setDescription("Sesli ve görüntülü konuşma odası davetleri");
+            callCh.enableLights(true);
+            callCh.enableVibration(true);
+            callCh.setVibrationPattern(new long[]{0, 1000, 500, 1000});
+            callCh.setShowBadge(true);
+            callCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            callCh.setBypassDnd(true);
+            callCh.setSound(ringtoneUri, ringAudio);
+            nm.createNotificationChannel(callCh);
+
+            // 3. Portal Paylaşımları
+            NotificationChannel portalPostsCh = new NotificationChannel(
+                CHANNEL_PORTAL_POSTS, "Portal Paylaşımları", NotificationManager.IMPORTANCE_HIGH
+            );
+            portalPostsCh.setGroup(GROUP_PORTALS);
+            portalPostsCh.setDescription("Üyesi olduğunuz portallardaki yeni gönderiler");
+            portalPostsCh.enableLights(true);
+            portalPostsCh.enableVibration(true);
+            portalPostsCh.setVibrationPattern(new long[]{0, 200, 150, 200});
+            portalPostsCh.setShowBadge(true);
+            portalPostsCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            portalPostsCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(portalPostsCh);
+
+            // 4. Portal İstekleri ve Davetleri
+            NotificationChannel portalEventsCh = new NotificationChannel(
+                CHANNEL_PORTAL_EVENTS, "Portal İstekleri ve Davetleri", NotificationManager.IMPORTANCE_HIGH
+            );
+            portalEventsCh.setGroup(GROUP_PORTALS);
+            portalEventsCh.setDescription("Portal üyelik istekleri, davetler ve portal yönetim bildirimleri");
+            portalEventsCh.enableLights(true);
+            portalEventsCh.enableVibration(true);
+            portalEventsCh.setShowBadge(true);
+            portalEventsCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            portalEventsCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(portalEventsCh);
+
+            // 5. Arkadaşlık ve Bağlantılar
+            NotificationChannel friendsCh = new NotificationChannel(
+                CHANNEL_FRIENDS, "Arkadaşlık ve Bağlantılar", NotificationManager.IMPORTANCE_HIGH
+            );
+            friendsCh.setGroup(GROUP_SOCIAL);
+            friendsCh.setDescription("Arkadaşlık istekleri, kabul edilen bağlantılar ve takipçiler");
+            friendsCh.enableLights(true);
+            friendsCh.enableVibration(true);
+            friendsCh.setShowBadge(true);
+            friendsCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            friendsCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(friendsCh);
+
+            // 6. Yorumlar, Yanıtlar ve Alıntılar
+            NotificationChannel interactionsCh = new NotificationChannel(
+                CHANNEL_INTERACTIONS, "Yorumlar, Yanıtlar ve Alıntılar", NotificationManager.IMPORTANCE_HIGH
+            );
+            interactionsCh.setGroup(GROUP_SOCIAL);
+            interactionsCh.setDescription("Gönderilerinize yapılan yorumlar, yanıtlar ve alıntılar");
+            interactionsCh.enableLights(true);
+            interactionsCh.enableVibration(true);
+            interactionsCh.setShowBadge(true);
+            interactionsCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            interactionsCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(interactionsCh);
+
+            // 7. Beğeniler
+            NotificationChannel likesCh = new NotificationChannel(
+                CHANNEL_LIKES, "Beğeniler", NotificationManager.IMPORTANCE_DEFAULT
+            );
+            likesCh.setGroup(GROUP_SOCIAL);
+            likesCh.setDescription("Gönderi ve yorum beğenileri");
+            likesCh.enableLights(false);
+            likesCh.enableVibration(false);
+            likesCh.setShowBadge(true);
+            likesCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            likesCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(likesCh);
+
+            // 8. Hesap Güvenliği
+            NotificationChannel securityCh = new NotificationChannel(
+                CHANNEL_SECURITY, "Hesap Güvenliği", NotificationManager.IMPORTANCE_HIGH
+            );
+            securityCh.setGroup(GROUP_ACCOUNT);
+            securityCh.setDescription("Yeni cihaz veya konumdan giriş güvenlik uyarıları");
+            securityCh.enableLights(true);
+            securityCh.enableVibration(true);
+            securityCh.setShowBadge(true);
+            securityCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            securityCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(securityCh);
+
+            // 9. Hesap ve Rozet Bildirimleri
+            NotificationChannel accountCh = new NotificationChannel(
+                CHANNEL_ACCOUNT, "Hesap ve Rozet Bildirimleri", NotificationManager.IMPORTANCE_DEFAULT
+            );
+            accountCh.setGroup(GROUP_ACCOUNT);
+            accountCh.setDescription("Doğrulama sonuçları, özel rozetler ve yetki değişiklikleri");
+            accountCh.enableLights(true);
+            accountCh.enableVibration(false);
+            accountCh.setShowBadge(true);
+            accountCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            accountCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(accountCh);
+
+            // 10. Uygulama Güncellemeleri
+            NotificationChannel updatesCh = new NotificationChannel(
+                CHANNEL_UPDATES, "Uygulama Güncellemeleri", NotificationManager.IMPORTANCE_DEFAULT
+            );
+            updatesCh.setGroup(GROUP_ACCOUNT);
+            updatesCh.setDescription("Yeni Oxypace sürüm ve güncelleme bildirimleri");
+            updatesCh.enableLights(false);
+            updatesCh.enableVibration(false);
+            updatesCh.setShowBadge(true);
+            updatesCh.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            updatesCh.setSound(defaultSoundUri, defaultAudio);
+            nm.createNotificationChannel(updatesCh);
+
+            // 11. Aktif Canlı Görüşme Çubuğu (Ongoing foreground service)
+            NotificationChannel activeCallCh = new NotificationChannel(
+                ActiveCallService.CHANNEL_ID, "Aktif Canlı Görüşme Çubuğu", NotificationManager.IMPORTANCE_LOW
+            );
+            activeCallCh.setGroup(GROUP_BACKGROUND);
+            activeCallCh.setDescription("Devam eden canlı görüşme ve oda süresi bildirim panelinde sabit çubuk olarak gösterilir");
+            activeCallCh.setSound(null, null);
+            activeCallCh.enableVibration(false);
+            activeCallCh.setShowBadge(false);
+            activeCallCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(activeCallCh);
+
+            // 12. Ses Oynatıcı (Ongoing media playback service)
+            NotificationChannel mediaCh = new NotificationChannel(
+                MediaPlaybackService.CHANNEL_ID, "Ses Oynatıcı", NotificationManager.IMPORTANCE_LOW
+            );
+            mediaCh.setGroup(GROUP_BACKGROUND);
+            mediaCh.setDescription("Arka planda ses dosyası ve müzik oynatma kontrolleri");
+            mediaCh.setSound(null, null);
+            mediaCh.enableVibration(false);
+            mediaCh.setShowBadge(false);
+            mediaCh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            nm.createNotificationChannel(mediaCh);
+
+            sChannelsInitialized = true;
+        } catch (Exception e) {
+            android.util.Log.w("OxypaceMessaging", "ensureAllNotificationChannels warning: " + e.getMessage());
+        }
+    }
+
+    public static void saveUserNotificationPreferences(Context context, org.json.JSONObject prefsObj) {
+        if (context == null || prefsObj == null) return;
+        try {
+            android.content.SharedPreferences.Editor ed =
+                context.getSharedPreferences(NOTIF_USER_PREFS, Context.MODE_PRIVATE).edit();
+            String[] keys = {
+                "push", "messages", "portalPosts", "voiceInvites", "portalEvents",
+                "friendRequests", "comments", "likes", "security", "accountUpdates", "appUpdates"
+            };
+            for (String k : keys) {
+                if (prefsObj.has(k) && !prefsObj.isNull(k)) {
+                    ed.putBoolean(k, prefsObj.optBoolean(k, true));
+                }
+            }
+            ed.apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean isNotificationTypeAllowedByLocalPrefs(Context context, String type) {
+        // Admin bulk system announcements are strictly mandatory and can NEVER be disabled
+        if ("admin_broadcast".equals(type)) return true;
+        if ("security_silent".equals(type)) return false;
+        if (context == null) return true;
+
+        try {
+            android.content.SharedPreferences sp =
+                context.getSharedPreferences(NOTIF_USER_PREFS, Context.MODE_PRIVATE);
+            if (!sp.getBoolean("push", true)) return false;
+
+            if (type == null || type.isEmpty()) return true;
+            switch (type) {
+                case "message":
+                    return sp.getBoolean("messages", true);
+                case "portal_post":
+                    return sp.getBoolean("portalPosts", true);
+                case "voice_invite":
+                    return sp.getBoolean("voiceInvites", true);
+                case "portal_invite":
+                case "portal_join_request":
+                    return sp.getBoolean("portalEvents", true);
+                case "follow":
+                case "follow_request":
+                case "friend_request":
+                case "friend_connected":
+                    return sp.getBoolean("friendRequests", true);
+                case "comment":
+                case "reply":
+                case "quote":
+                    return sp.getBoolean("comments", true);
+                case "like":
+                    return sp.getBoolean("likes", true);
+                case "security":
+                    return sp.getBoolean("security", true);
+                case "app_update":
+                    return sp.getBoolean("appUpdates", true);
+                case "account_update":
+                case "system":
+                default:
+                    return sp.getBoolean("accountUpdates", true);
+            }
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    /**
+     * Resolves the exact Android NotificationChannel ID for a given notification type.
+     * For mandatory Admin bulk broadcasts ("admin_broadcast"), dynamically picks the first
+     * active (non-blocked) channel so broadcasts ALWAYS deliver without exposing a disableable
+     * "Toplu Sistem Bildirimleri" toggle in Android Device Settings.
+     */
+    private static String resolveChannelIdForType(NotificationManager nm, String type) {
+        if ("admin_broadcast".equals(type)) {
+            if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                String[] preferredOrder = {
+                    CHANNEL_MESSAGES,
+                    CHANNEL_PORTAL_POSTS,
+                    CHANNEL_INTERACTIONS,
+                    CHANNEL_FRIENDS,
+                    CHANNEL_SECURITY,
+                    CHANNEL_PORTAL_EVENTS,
+                    CHANNEL_ACCOUNT,
+                    CHANNEL_UPDATES,
+                    CHANNEL_LIKES,
+                    VOICE_INVITE_CHANNEL_ID
+                };
+                for (String candidate : preferredOrder) {
+                    NotificationChannel ch = nm.getNotificationChannel(candidate);
+                    if (ch != null && ch.getImportance() != NotificationManager.IMPORTANCE_NONE) {
+                        return candidate;
+                    }
+                }
+            }
+            return CHANNEL_ACCOUNT;
+        }
+
+        if (type == null || type.isEmpty()) return CHANNEL_ACCOUNT;
+        switch (type) {
+            case "message":
+                return CHANNEL_MESSAGES;
+            case "portal_post":
+                return CHANNEL_PORTAL_POSTS;
+            case "voice_invite":
+                return VOICE_INVITE_CHANNEL_ID;
+            case "portal_invite":
+            case "portal_join_request":
+                return CHANNEL_PORTAL_EVENTS;
+            case "follow":
+            case "follow_request":
+            case "friend_request":
+            case "friend_connected":
+                return CHANNEL_FRIENDS;
+            case "comment":
+            case "reply":
+            case "quote":
+                return CHANNEL_INTERACTIONS;
+            case "like":
+                return CHANNEL_LIKES;
+            case "security":
+                return CHANNEL_SECURITY;
+            case "app_update":
+                return CHANNEL_UPDATES;
+            case "account_update":
+            case "system":
+            default:
+                return CHANNEL_ACCOUNT;
+        }
+    }
 
     @Override
     public void onMessageReceived(RemoteMessage remoteMessage) {
@@ -82,23 +444,39 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             }
         }
 
+        if (!sChannelsInitialized) {
+            ensureAllNotificationChannels(this);
+        }
+
         String type = remoteMessage.getData().get("type");
+        if ("security_silent".equals(type)) {
+            return;
+        }
+
+        // Enforce locally synced user notification preferences (admin_broadcast ALWAYS bypasses)
+        if (!isNotificationTypeAllowedByLocalPrefs(this, type)) {
+            android.util.Log.d("OxypaceMessaging", "Suppressed notification due to saved user preference for type=" + type);
+            return;
+        }
+
+        boolean isLegacyUntypedDm = (type == null || type.trim().isEmpty())
+            && (remoteMessage.getData().containsKey("senderId") || remoteMessage.getData().containsKey("senderAvatar"));
+
         if ("voice_invite".equals(type)) {
             showIncomingCallNotification(remoteMessage.getData());
-        } else if ("message".equals(type)) {
+        } else if ("message".equals(type) || isLegacyUntypedDm) {
             showMessageNotification(remoteMessage.getData(), remoteMessage.getNotification());
         } else if ("portal_post".equals(type)) {
             showPortalPostNotification(remoteMessage.getData(), remoteMessage.getNotification());
-        } else if (remoteMessage.getData().containsKey("senderId") || remoteMessage.getData().containsKey("senderAvatar")) {
-            showMessageNotification(remoteMessage.getData(), remoteMessage.getNotification());
         } else {
             String title = remoteMessage.getData().get("title");
             String body  = remoteMessage.getData().get("body");
             String imageUrl = remoteMessage.getData().get("image");
             if (imageUrl == null) imageUrl = remoteMessage.getData().get("picture");
             if (imageUrl == null) imageUrl = remoteMessage.getData().get("bigPicture");
-            String avatarUrl = remoteMessage.getData().get("portalAvatar");
-            if (avatarUrl == null) avatarUrl = remoteMessage.getData().get("avatar");
+            String avatarUrl = remoteMessage.getData().get("senderAvatar");
+            if (avatarUrl == null || avatarUrl.trim().isEmpty()) avatarUrl = remoteMessage.getData().get("portalAvatar");
+            if (avatarUrl == null || avatarUrl.trim().isEmpty()) avatarUrl = remoteMessage.getData().get("avatar");
 
             if (title == null && remoteMessage.getNotification() != null) {
                 title = remoteMessage.getNotification().getTitle();
@@ -111,7 +489,11 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             }
 
             if (title != null || body != null) {
-                showStandardSystemNotification(title, body, remoteMessage.getData().get("route"), imageUrl, avatarUrl);
+                String route = remoteMessage.getData().get("route");
+                if (route == null || route.trim().isEmpty()) {
+                    route = remoteMessage.getData().get("url");
+                }
+                showCategorizedNotification(type, title, body, route, imageUrl, avatarUrl);
             }
         }
     }
@@ -526,28 +908,8 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             }
         }
 
-        String channelId = "oxypace_messages_v3";
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try { nm.deleteNotificationChannel("oxypace_messages_v2"); } catch (Exception ignored) {}
-            NotificationChannel channel = new NotificationChannel(
-                channelId, "Mesaj Bildirimleri", NotificationManager.IMPORTANCE_HIGH
-            );
-            channel.setDescription("Kişisel ve grup mesaj bildirimleri");
-            channel.enableLights(true);
-            channel.enableVibration(true);
-            channel.setVibrationPattern(new long[]{0, 250, 200, 250});
-            channel.setShowBadge(true);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-
-            Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
-                .build();
-            channel.setSound(defaultSoundUri, audioAttributes);
-
-            nm.createNotificationChannel(channel);
-        }
+        ensureAllNotificationChannels(this);
+        String channelId = CHANNEL_MESSAGES;
 
         String senderName = getOrDefault(data, "senderName", getOrDefault(data, "title", notif != null ? notif.getTitle() : "Oxypace"));
         String senderUsername = getOrDefault(data, "senderUsername", "");
@@ -1091,35 +1453,20 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
         }
         return bmp;
     }
-    private void showStandardSystemNotification(String title, String body, String route, String imageUrl, String avatarUrl) {
-        String channelId = "oxypace_general_v2";
+    private void showCategorizedNotification(String type, String title, String body, String route, String imageUrl, String avatarUrl) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try { nm.deleteNotificationChannel("oxypace_general_notifications"); } catch (Exception ignored) {}
-            NotificationChannel channel = new NotificationChannel(
-                channelId, "Genel Bildirimler", NotificationManager.IMPORTANCE_HIGH
-            );
-            channel.enableLights(true);
-            channel.enableVibration(true);
-            channel.setShowBadge(true);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-            Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                .build();
-            channel.setSound(defaultSoundUri, audioAttributes);
-            nm.createNotificationChannel(channel);
-        }
+        ensureAllNotificationChannels(this);
+        String channelId = resolveChannelIdForType(nm, type);
 
         Intent intent = new Intent(this, MainActivity.class);
         intent.setAction("OPEN_ROUTE");
-        if (route != null) intent.putExtra("route", route);
+        if (route != null && !route.trim().isEmpty()) intent.putExtra("route", route);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int notifId = (int) (System.currentTimeMillis() & 0x7FFFFFFF);
         PendingIntent pi = PendingIntent.getActivity(
-            this, (int) System.currentTimeMillis(), intent,
+            this, notifId, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
@@ -1131,14 +1478,32 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             avatarBitmap = android.graphics.BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
         }
 
+        String category = NotificationCompat.CATEGORY_STATUS;
+        int priority = NotificationCompat.PRIORITY_HIGH;
+        if ("like".equals(type) || "comment".equals(type) || "reply".equals(type) || "quote".equals(type)
+                || "follow".equals(type) || "follow_request".equals(type) || "friend_request".equals(type)
+                || "friend_connected".equals(type) || "portal_invite".equals(type) || "portal_join_request".equals(type)) {
+            category = NotificationCompat.CATEGORY_SOCIAL;
+            if ("like".equals(type)) priority = NotificationCompat.PRIORITY_DEFAULT;
+        } else if ("security".equals(type)) {
+            category = NotificationCompat.CATEGORY_ALARM;
+        } else if ("admin_broadcast".equals(type)) {
+            category = NotificationCompat.CATEGORY_EVENT;
+            priority = NotificationCompat.PRIORITY_MAX;
+        } else if ("app_update".equals(type) || "account_update".equals(type)) {
+            priority = NotificationCompat.PRIORITY_DEFAULT;
+        }
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channelId)
             .setSmallIcon(getSafeSmallIcon())
             .setLargeIcon(avatarBitmap)
+            .setSubText("Oxypace")
             .setContentTitle(title != null ? title : "Oxypace")
             .setContentText(body != null ? body : "")
             .setAutoCancel(true)
             .setContentIntent(pi)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(category)
+            .setPriority(priority)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
                 new NotificationCompat.Builder(this, channelId)
@@ -1148,6 +1513,10 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
                     .build()
             )
             .setDefaults(NotificationCompat.DEFAULT_ALL);
+
+        if (body != null && body.length() > 60 && (imageUrl == null || imageUrl.isEmpty())) {
+            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(body));
+        }
 
         // If an image URL is present, download bitmap and apply BigPictureStyle
         if (imageUrl != null && !imageUrl.isEmpty()) {
@@ -1178,14 +1547,18 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
         }
 
         try {
-            nm.notify((int) System.currentTimeMillis(), builder.build());
+            nm.notify(notifId, builder.build());
         } catch (Exception e) {
-            android.util.Log.e("OxypaceMessaging", "Failed to notify standard system notification: " + e.getMessage());
+            android.util.Log.e("OxypaceMessaging", "Failed to notify categorized notification: " + e.getMessage());
         }
     }
 
+    private void showStandardSystemNotification(String title, String body, String route, String imageUrl, String avatarUrl) {
+        showCategorizedNotification("account_update", title, body, route, imageUrl, avatarUrl);
+    }
+
     private void showStandardSystemNotification(String title, String body, String route, String imageUrl) {
-        showStandardSystemNotification(title, body, route, imageUrl, null);
+        showCategorizedNotification("account_update", title, body, route, imageUrl, null);
     }
 
     private void showPortalPostNotification(java.util.Map<String, String> data, RemoteMessage.Notification notif) {
@@ -1196,7 +1569,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
         String portalName = getOrDefault(data, "portalName", "Oxypace").trim();
         String channelName = getOrDefault(data, "channelName", "genel").trim();
         String rawChannelId = getOrDefault(data, "channelId", "").trim();
-        if (rawChannelId.isEmpty() || "oxypace_messages_v2".equalsIgnoreCase(rawChannelId) || "oxypace_messages_v3".equalsIgnoreCase(rawChannelId) || "oxypace_voice_invite_v2".equalsIgnoreCase(rawChannelId)) {
+        if (rawChannelId.isEmpty() || rawChannelId.toLowerCase().startsWith("oxypace_")) {
             rawChannelId = channelName.isEmpty() ? "general" : channelName;
         }
         String channelKey = portalId + "_" + rawChannelId;
@@ -1207,30 +1580,8 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             return;
         }
 
-        String notifChannelId = "oxypace_messages_v3";
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try { nm.deleteNotificationChannel("oxypace_messages_v2"); } catch (Exception ignored) {}
-            NotificationChannel channel = nm.getNotificationChannel(notifChannelId);
-            if (channel == null) {
-                channel = new NotificationChannel(
-                    notifChannelId, "Mesaj ve Portal Bildirimleri", NotificationManager.IMPORTANCE_HIGH
-                );
-                channel.setDescription("Doğrudan mesajlar ve portal gönderi bildirimleri");
-                channel.enableLights(true);
-                channel.enableVibration(true);
-                channel.setVibrationPattern(new long[]{0, 250, 200, 250});
-                channel.setShowBadge(true);
-                channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-
-                Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .build();
-                channel.setSound(defaultSoundUri, audioAttributes);
-                nm.createNotificationChannel(channel);
-            }
-        }
+        ensureAllNotificationChannels(this);
+        String notifChannelId = CHANNEL_PORTAL_POSTS;
 
         String route = getOrDefault(data, "route", "/portal/" + portalId + "?channel=" + rawChannelId);
         String portalAvatar = getOrDefault(data, "portalAvatar", getOrDefault(data, "avatar", "")).trim();
@@ -2370,36 +2721,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
     }
 
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm == null) return;
-
-            NotificationChannel existing = nm.getNotificationChannel(VOICE_INVITE_CHANNEL_ID);
-            if (existing == null) {
-                NotificationChannel channel = new NotificationChannel(
-                    VOICE_INVITE_CHANNEL_ID,
-                    "Görüntülü Sohbet Davetleri",
-                    NotificationManager.IMPORTANCE_MAX
-                );
-                channel.setDescription("Görüntülü sohbet odası davetleri - WhatsApp tarzı arama bildirimi");
-                channel.enableLights(true);
-                channel.enableVibration(true);
-                channel.setVibrationPattern(new long[]{0, 1000, 500, 1000});
-                channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-                channel.setBypassDnd(true);
-
-                android.net.Uri ringtoneUri = android.media.RingtoneManager.getDefaultUri(
-                    android.media.RingtoneManager.TYPE_RINGTONE
-                );
-                android.media.AudioAttributes audioAttributes = new android.media.AudioAttributes.Builder()
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .build();
-                channel.setSound(ringtoneUri, audioAttributes);
-
-                nm.createNotificationChannel(channel);
-            }
-        }
+        ensureAllNotificationChannels(this);
     }
 
 

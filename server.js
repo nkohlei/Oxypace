@@ -832,22 +832,26 @@ const cleanupExpiredTouristAdmins = async () => {
                 await user.save();
 
                 try {
-                    const systemEnabled = user.settings?.notifications?.system !== false;
-                    if (systemEnabled) {
+                    const { isInAppNotificationEnabledForUser, isPushEnabledForUser, collectUserFcmTokens } = await import('./utils/notificationPreferences.js');
+                    if (isInAppNotificationEnabledForUser(user, 'account_update')) {
                         await Notification.create({
                             recipient: user._id,
                             type: 'system',
                             content: 'Turist Admin yetkilerinizin süresi doldu. Standart yetkilere geri döndünüz.',
+                            skipPush: true,
                         });
                     }
 
-                    if (user.fcmTokens && user.fcmTokens.length > 0 && user.settings?.notifications?.push !== false) {
+                    const userTokens = collectUserFcmTokens(user);
+                    if (userTokens.length > 0 && isPushEnabledForUser(user, 'account_update')) {
                         const { sendPushNotification } = await import('./services/pushService.js');
-                        await sendPushNotification(user.fcmTokens, {
+                        await sendPushNotification(userTokens, {
                             title: 'Yetki Süresi Doldu',
                             body: 'Turist Admin yetkilerinizin süresi doldu.',
                             data: {
+                                type: 'account_update',
                                 url: '/',
+                                route: '/',
                                 targetUserId: user._id.toString(),
                                 recipientUserId: user._id.toString()
                             }

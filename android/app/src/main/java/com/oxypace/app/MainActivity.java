@@ -735,6 +735,100 @@ public class MainActivity extends BridgeActivity {
             }
             call.resolve();
         }
+
+        @PluginMethod
+        public void syncNotificationPreferences(PluginCall call) {
+            try {
+                JSObject prefs = call.getObject("prefs");
+                if (prefs != null) {
+                    OxypaceMessagingService.saveUserNotificationPreferences(getContext(), prefs);
+                }
+            } catch (Exception ignored) {
+            }
+            JSObject ret = new JSObject();
+            ret.put("synced", true);
+            call.resolve(ret);
+        }
+
+        @PluginMethod
+        public void getNotificationChannelStates(PluginCall call) {
+            JSObject ret = new JSObject();
+            JSObject channels = new JSObject();
+            JSObject channelIds = new JSObject();
+            boolean notificationsEnabled = true;
+
+            try {
+                Context ctx = getContext();
+                OxypaceMessagingService.ensureAllNotificationChannels(ctx);
+                notificationsEnabled = androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+
+                android.app.NotificationManager nm = (android.app.NotificationManager) ctx
+                        .getSystemService(Context.NOTIFICATION_SERVICE);
+
+                String[][] mapping = {
+                    { "messages", OxypaceMessagingService.CHANNEL_MESSAGES },
+                    { "voiceInvites", OxypaceMessagingService.VOICE_INVITE_CHANNEL_ID },
+                    { "portalPosts", OxypaceMessagingService.CHANNEL_PORTAL_POSTS },
+                    { "portalEvents", OxypaceMessagingService.CHANNEL_PORTAL_EVENTS },
+                    { "friendRequests", OxypaceMessagingService.CHANNEL_FRIENDS },
+                    { "comments", OxypaceMessagingService.CHANNEL_INTERACTIONS },
+                    { "likes", OxypaceMessagingService.CHANNEL_LIKES },
+                    { "security", OxypaceMessagingService.CHANNEL_SECURITY },
+                    { "accountUpdates", OxypaceMessagingService.CHANNEL_ACCOUNT },
+                    { "appUpdates", OxypaceMessagingService.CHANNEL_UPDATES }
+                };
+
+                for (String[] pair : mapping) {
+                    String prefKey = pair[0];
+                    String chId = pair[1];
+                    channelIds.put(prefKey, chId);
+                    boolean enabled = notificationsEnabled;
+                    if (enabled && nm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        android.app.NotificationChannel ch = nm.getNotificationChannel(chId);
+                        if (ch != null) {
+                            enabled = ch.getImportance() != android.app.NotificationManager.IMPORTANCE_NONE;
+                        }
+                    }
+                    channels.put(prefKey, enabled);
+                }
+            } catch (Exception e) {
+                android.util.Log.w("ChatNotificationManager", "getNotificationChannelStates error: " + e.getMessage());
+            }
+
+            ret.put("notificationsEnabled", notificationsEnabled);
+            ret.put("channels", channels);
+            ret.put("channelIds", channelIds);
+            call.resolve(ret);
+        }
+
+        @PluginMethod
+        public void openDeviceNotificationSettings(PluginCall call) {
+            String channelId = call.getString("channelId", null);
+            try {
+                Context ctx = getContext();
+                OxypaceMessagingService.ensureAllNotificationChannels(ctx);
+                android.content.Intent intent;
+                if (channelId != null && !channelId.trim().isEmpty()
+                        && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    intent = new android.content.Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+                    intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+                    intent.putExtra(Settings.EXTRA_CHANNEL_ID, channelId.trim());
+                } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    intent = new android.content.Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+                } else {
+                    intent = new android.content.Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(Uri.fromParts("package", ctx.getPackageName(), null));
+                }
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                JSObject ret = new JSObject();
+                ret.put("opened", true);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Bildirim ayarları açılamadı: " + e.getMessage());
+            }
+        }
     }
 
     @CapacitorPlugin(name = "ShareTargetManager")
@@ -2572,84 +2666,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void initNotificationChannels() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(
-                    Context.NOTIFICATION_SERVICE);
-            if (nm == null)
-                return;
-
-            // Clean up legacy PUBLIC lockscreen channels so Android respects user lockscreen privacy settings
-            try { nm.deleteNotificationChannel("oxypace_messages_v2"); } catch (Exception ignored) {}
-            try { nm.deleteNotificationChannel("oxypace_general_notifications"); } catch (Exception ignored) {}
-
-            // 1. Voice & Video Call Invites Channel
-            if (nm.getNotificationChannel(OxypaceMessagingService.VOICE_INVITE_CHANNEL_ID) == null) {
-                android.app.NotificationChannel callChannel = new android.app.NotificationChannel(
-                        OxypaceMessagingService.VOICE_INVITE_CHANNEL_ID,
-                        "Görüntülü Sohbet Davetleri",
-                        android.app.NotificationManager.IMPORTANCE_MAX);
-                callChannel.setDescription("Görüntülü ve sesli sohbet odası davetleri");
-                callChannel.enableLights(true);
-                callChannel.enableVibration(true);
-                callChannel.setVibrationPattern(new long[] { 0, 1000, 500, 1000 });
-                callChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
-                callChannel.setBypassDnd(true);
-
-                android.net.Uri ringtoneUri = android.media.RingtoneManager
-                        .getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE);
-                android.media.AudioAttributes audioAttributes = new android.media.AudioAttributes.Builder()
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                        .build();
-                callChannel.setSound(ringtoneUri, audioAttributes);
-                nm.createNotificationChannel(callChannel);
-            }
-
-            // 2. Direct Messages & Portal Channel (VISIBILITY_PRIVATE respects OS lockscreen redaction)
-            if (nm.getNotificationChannel("oxypace_messages_v3") == null) {
-                android.app.NotificationChannel msgChannel = new android.app.NotificationChannel(
-                        "oxypace_messages_v3",
-                        "Mesaj Bildirimleri",
-                        android.app.NotificationManager.IMPORTANCE_HIGH);
-                msgChannel.setDescription("Kişisel ve grup mesaj bildirimleri");
-                msgChannel.enableLights(true);
-                msgChannel.enableVibration(true);
-                msgChannel.setVibrationPattern(new long[] { 0, 250, 200, 250 });
-                msgChannel.setShowBadge(true);
-                msgChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
-
-                android.net.Uri defaultSoundUri = android.media.RingtoneManager
-                        .getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION);
-                android.media.AudioAttributes audioAttributes = new android.media.AudioAttributes.Builder()
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
-                        .build();
-                msgChannel.setSound(defaultSoundUri, audioAttributes);
-                nm.createNotificationChannel(msgChannel);
-            }
-
-            // 3. General App Notifications Channel (VISIBILITY_PRIVATE)
-            if (nm.getNotificationChannel("oxypace_general_v2") == null) {
-                android.app.NotificationChannel generalChannel = new android.app.NotificationChannel(
-                        "oxypace_general_v2",
-                        "Genel Bildirimler",
-                        android.app.NotificationManager.IMPORTANCE_HIGH);
-                generalChannel.setDescription("Portal paylaşımları, alıntılar ve genel sistem bildirimleri");
-                generalChannel.enableLights(true);
-                generalChannel.enableVibration(true);
-                generalChannel.setShowBadge(true);
-                generalChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
-
-                android.net.Uri defaultSoundUri = android.media.RingtoneManager
-                        .getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION);
-                android.media.AudioAttributes audioAttributes = new android.media.AudioAttributes.Builder()
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                        .build();
-                generalChannel.setSound(defaultSoundUri, audioAttributes);
-                nm.createNotificationChannel(generalChannel);
-            }
-        }
+        OxypaceMessagingService.ensureAllNotificationChannels(this);
     }
 
     private void setupAudioDeviceMonitoring() {

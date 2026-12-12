@@ -22,6 +22,11 @@ import logActivity from '../utils/auditLogger.js';
 import { APP_VERSION_CONFIG } from '../config/appVersion.js';
 import { generateBotPassword } from '../utils/botPassword.js';
 import { optimizeCustomBadgeAsset } from '../utils/optimizeCustomBadge.js';
+import {
+    isInAppNotificationEnabledForUser,
+    isPushEnabledForUser,
+    collectUserFcmTokens,
+} from '../utils/notificationPreferences.js';
 
 const router = express.Router();
 
@@ -93,11 +98,10 @@ router.post('/verify-user/:id', protect, requirePermission('canManageRequests'),
         await user.save();
 
         // Create Notification
-        const systemEnabled = user.settings?.notifications?.system !== false;
-        if (systemEnabled) {
+        if (isInAppNotificationEnabledForUser(user, 'account_update')) {
             await Notification.create({
                 recipient: user._id,
-                type: 'system', // We might need to add 'system' to Notification enum if not exists, or verify logic
+                type: 'system',
                 content: `Tebrikler! Hesabınız doğrulandı ve ${badgeType.toUpperCase()} rozetiniz tanımlandı.`,
             });
         }
@@ -126,8 +130,7 @@ router.post('/reject-verification/:id', protect, requirePermission('canManageReq
         await user.save();
 
         // Create Notification
-        const systemEnabled = user.settings?.notifications?.system !== false;
-        if (systemEnabled) {
+        if (isInAppNotificationEnabledForUser(user, 'account_update')) {
             await Notification.create({
                 recipient: user._id,
                 type: 'system',
@@ -1093,7 +1096,7 @@ router.post('/portals/:id/custom-badge', protect, requirePermission('canManagePo
             try {
                 const User = await import('../models/User.js').then(m => m.default);
                 const owner = await User.findById(portal.owner);
-                if (owner && owner.settings?.notifications?.system !== false) {
+                if (owner && isInAppNotificationEnabledForUser(owner, 'portal_invite')) {
                     await Notification.create({
                         recipient: owner._id,
                         type: 'system',
@@ -1154,8 +1157,7 @@ router.post('/portals/:id/transfer-ownership', protect, requirePermission('canMa
 
         // Send notifications
         try {
-            const systemEnabledNew = targetUser.settings?.notifications?.system !== false;
-            if (systemEnabledNew) {
+            if (isInAppNotificationEnabledForUser(targetUser, 'portal_invite')) {
                 await Notification.create({
                     recipient: targetUser._id,
                     type: 'system',
@@ -1166,8 +1168,7 @@ router.post('/portals/:id/transfer-ownership', protect, requirePermission('canMa
 
             const oldOwner = await User.findById(oldOwnerId);
             if (oldOwner) {
-                const systemEnabledOld = oldOwner.settings?.notifications?.system !== false;
-                if (systemEnabledOld) {
+                if (isInAppNotificationEnabledForUser(oldOwner, 'portal_invite')) {
                     await Notification.create({
                         recipient: oldOwner._id,
                         type: 'system',
@@ -1215,8 +1216,7 @@ router.post('/portals/:id/warning', protect, requirePermission('canManagePortals
 
         // Notify Portal Owner
         const owner = await User.findById(portal.owner);
-        const systemEnabled = owner?.settings?.notifications?.system !== false;
-        if (systemEnabled) {
+        if (isInAppNotificationEnabledForUser(owner, 'portal_invite')) {
             await Notification.create({
                 recipient: portal.owner,
                 type: 'system',
@@ -1272,8 +1272,7 @@ router.post('/portals/:id/alert', protect, requirePermission('canManagePortals')
 
         // Notify Portal Owner
         const owner = await User.findById(portal.owner);
-        const systemEnabled = owner?.settings?.notifications?.system !== false;
-        if (systemEnabled) {
+        if (isInAppNotificationEnabledForUser(owner, 'portal_invite')) {
             await Notification.create({
                 recipient: portal.owner,
                 type: 'system',
@@ -2010,8 +2009,7 @@ router.post('/users/:id/custom-badge', protect, requirePermission('canManageBadg
         // Create notification for user
         if (url && name) {
             try {
-                const systemEnabled = user.settings?.notifications?.system !== false;
-                if (systemEnabled) {
+                if (isInAppNotificationEnabledForUser(user, 'account_update')) {
                     await Notification.create({
                         recipient: user._id,
                         type: 'system',
@@ -2119,8 +2117,7 @@ router.post('/users/:id/tourist-admin', protect, admin, async (req, res) => {
             });
 
             try {
-                const systemEnabled = user.settings?.notifications?.system !== false;
-                if (systemEnabled) {
+                if (isInAppNotificationEnabledForUser(user, 'account_update')) {
                     await Notification.create({
                         recipient: user._id,
                         type: 'system',
@@ -2198,22 +2195,25 @@ router.post('/users/:id/tourist-admin', protect, admin, async (req, res) => {
         const messageText = 'Tebrikler! Sınırlı süreliğine Turist Admin olarak atandınız. Yetkileriniz başladı!';
         
         try {
-            const systemEnabled = user.settings?.notifications?.system !== false;
-            if (systemEnabled) {
+            if (isInAppNotificationEnabledForUser(user, 'account_update')) {
                 await Notification.create({
                     recipient: user._id,
                     type: 'system',
                     content: messageText,
+                    skipPush: true, // Prevent duplicate push; rich push dispatched below
                 });
             }
 
-            if (user.fcmTokens && user.fcmTokens.length > 0 && user.settings?.notifications?.push !== false) {
+            const userTokens = collectUserFcmTokens(user);
+            if (userTokens.length > 0 && isPushEnabledForUser(user, 'account_update')) {
                 const { sendPushNotification } = await import('../services/pushService.js');
-                await sendPushNotification(user.fcmTokens, {
+                await sendPushNotification(userTokens, {
                     title: 'Turist Admin Ataması',
                     body: messageText,
                     data: {
+                        type: 'account_update',
                         url: '/admin',
+                        route: '/admin',
                         targetUserId: user._id.toString(),
                         recipientUserId: user._id.toString()
                     }
@@ -2652,15 +2652,15 @@ router.post('/mass-notification', protect, requirePermission('canSendNotificatio
         }
 
         if (push) {
-            // Get all FCM tokens of active users who have push notifications enabled
-            const tokens = [];
+            // Admin bulk system notifications are MANDATORY and NEVER disableable by user preferences
+            const tokenSet = new Set();
             for (const user of activeUsers) {
-                if (user.fcmTokens && user.fcmTokens.length > 0 && user.settings?.notifications?.push !== false) {
-                    tokens.push(...user.fcmTokens);
+                for (const t of collectUserFcmTokens(user)) {
+                    tokenSet.add(t);
                 }
             }
 
-            const uniqueTokens = [...new Set(tokens)];
+            const uniqueTokens = Array.from(tokenSet);
 
             if (uniqueTokens.length > 0) {
                 const { sendPushNotification } = await import('../services/pushService.js');
@@ -2672,7 +2672,10 @@ router.post('/mass-notification', protect, requirePermission('canSendNotificatio
                         body: message,
                         image: imageUrl,
                         data: {
-                            url: '/notifications'
+                            type: 'admin_broadcast',
+                            targetUserId: 'all',
+                            url: '/notifications',
+                            route: '/notifications'
                         }
                     });
                 }
@@ -3211,7 +3214,7 @@ router.post('/broadcast-announcement', protect, requirePermission('canSendNotifi
         const notifBody = body.trim();
 
         // 1. Fetch all active non-deleted users
-        const users = await User.find({ isDeleted: { $ne: true } }).select('_id fcmTokens settings');
+        const users = await User.find({ isDeleted: { $ne: true } }).select('_id fcmTokens fcmToken settings');
         if (!users || users.length === 0) {
             return res.json({ message: 'Gönderilecek kullanıcı bulunamadı.', count: 0 });
         }
@@ -3247,17 +3250,14 @@ router.post('/broadcast-announcement', protect, requirePermission('canSendNotifi
             });
         }
 
-        // 4. Collect all valid FCM tokens for mobile push
-        const allTokens = [];
+        // 4. Collect all valid FCM tokens for mobile push (Admin bulk announcements are MANDATORY & un-disableable)
+        const tokenSet = new Set();
         for (const u of users) {
-            if (u.settings?.notifications?.push !== false && Array.isArray(u.fcmTokens)) {
-                for (const t of u.fcmTokens) {
-                    if (t && typeof t === 'string' && !allTokens.includes(t)) {
-                        allTokens.push(t);
-                    }
-                }
+            for (const t of collectUserFcmTokens(u)) {
+                tokenSet.add(t);
             }
         }
+        const allTokens = Array.from(tokenSet);
 
         // 5. Send FCM push notification
         if (allTokens.length > 0) {
@@ -3272,7 +3272,8 @@ router.post('/broadcast-announcement', protect, requirePermission('canSendNotifi
                     data: {
                         url: targetRoute,
                         route: targetRoute,
-                        type: 'system',
+                        type: 'admin_broadcast',
+                        targetUserId: 'all',
                         title: notifTitle,
                         body: notifBody,
                         imageUrl: imageUrl || ''
@@ -3303,7 +3304,7 @@ router.post('/users/send-update-prompt', protect, requirePermission('canManageUs
 
         let targetUsers = [];
         if (userId) {
-            targetUsers = await User.find({ _id: userId, isDeleted: { $ne: true } }).select('_id username fcmTokens settings');
+            targetUsers = await User.find({ _id: userId, isDeleted: { $ne: true } }).select('_id username fcmTokens fcmToken settings');
         } else {
             // Find all users who are on android and have versionCode < minVersionCode
             targetUsers = await User.find({
@@ -3314,7 +3315,7 @@ router.post('/users/send-update-prompt', protect, requirePermission('canManageUs
                     { versionCode: null },
                     { versionCode: 0 }
                 ]
-            }).select('_id username fcmTokens settings');
+            }).select('_id username fcmTokens fcmToken settings');
         }
 
         if (targetUsers.length === 0) {
@@ -3352,17 +3353,14 @@ router.post('/users/send-update-prompt', protect, requirePermission('canManageUs
             });
         }
 
-        // 3. FCM push notifications
-        const allTokens = [];
+        // 3. FCM push notifications (Admin-initiated mandatory system update prompt — never disableable)
+        const promptTokenSet = new Set();
         for (const u of targetUsers) {
-            if (u.settings?.notifications?.push !== false && Array.isArray(u.fcmTokens)) {
-                for (const t of u.fcmTokens) {
-                    if (t && typeof t === 'string' && !allTokens.includes(t)) {
-                        allTokens.push(t);
-                    }
-                }
+            for (const t of collectUserFcmTokens(u)) {
+                promptTokenSet.add(t);
             }
         }
+        const allTokens = Array.from(promptTokenSet);
 
         if (allTokens.length > 0) {
             try {
@@ -3372,8 +3370,12 @@ router.post('/users/send-update-prompt', protect, requirePermission('canManageUs
                     await sendPushNotification(batch, {
                         title: '📢 Oxypace Güncellemesi Mevcut!',
                         body: defaultMsg,
-                        url: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
-                        notificationType: 'system'
+                        data: {
+                            type: 'admin_broadcast',
+                            targetUserId: 'all',
+                            url: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
+                            route: '/settings?section=version',
+                        }
                     });
                 }
             } catch (pushErr) {
@@ -3487,19 +3489,18 @@ router.post('/ota/broadcast', protect, requirePermission('canManageUsers'), asyn
 
         const activeUsers = await User.find({
             isDeleted: { $ne: true },
-        }).select('_id fcmTokens fcmToken').lean();
+        }).select('_id fcmTokens fcmToken settings').lean();
 
         const tokenSet = new Set();
         const userIds = [];
         for (const u of activeUsers) {
-            userIds.push(u._id);
-            if (Array.isArray(u.fcmTokens)) {
-                for (const t of u.fcmTokens) {
-                    if (t && typeof t === 'string' && t.trim()) tokenSet.add(t.trim());
-                }
+            if (isInAppNotificationEnabledForUser(u, 'app_update')) {
+                userIds.push(u._id);
             }
-            if (u.fcmToken && typeof u.fcmToken === 'string' && u.fcmToken.trim()) {
-                tokenSet.add(u.fcmToken.trim());
+            if (isPushEnabledForUser(u, 'app_update')) {
+                for (const t of collectUserFcmTokens(u)) {
+                    tokenSet.add(t);
+                }
             }
         }
 

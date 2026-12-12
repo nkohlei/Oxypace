@@ -27,6 +27,10 @@ import {
     showExitToast,
     hideExitToast,
 } from './utils/nativeBackHandler';
+import {
+    syncNativeNotificationPreferences,
+    detectNativeNotificationChannelDelta,
+} from './utils/notificationUtils';
 import { ChevronLeft } from 'lucide-react';
 
 
@@ -1283,12 +1287,51 @@ const MaintenanceGate = ({ children }) => {
 
 // Separate wrapper to access AuthContext
 const AppContent = () => {
-    const { loading, token } = useAuth();
+    const { loading, token, user, updateUser } = useAuth();
+    const userRef = useRef(user);
+    userRef.current = user;
+
+    // Keep native Android SharedPreferences (`OxypaceNotifPrefs`) synchronized with saved user preferences
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return;
+        const notifPrefs = user?.settings?.notifications;
+        if (notifPrefs && typeof notifPrefs === 'object') {
+            syncNativeNotificationPreferences(notifPrefs);
+        }
+    }, [user?.settings?.notifications]);
 
     // Send FCM Token to Backend whenever token is available and in native platform
+    // Also delta-reconcile any notification channel toggles changed in Android Device Settings
     useEffect(() => {
         if (!Capacitor.isNativePlatform()) return;
         let lastSyncAt = 0;
+
+        const reconcileDeviceNotifChannels = async () => {
+            if (!token) return;
+            try {
+                const { delta } = await detectNativeNotificationChannelDelta();
+                if (!delta) return;
+                const resp = await axios.put('/api/users/settings', { notifications: delta }, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                const merged = resp?.data?.settings?.notifications || {
+                    ...(userRef.current?.settings?.notifications || {}),
+                    ...delta,
+                };
+                syncNativeNotificationPreferences(merged);
+                if (userRef.current && updateUser) {
+                    updateUser({
+                        ...userRef.current,
+                        settings: {
+                            ...(userRef.current.settings || {}),
+                            notifications: merged,
+                        },
+                    });
+                }
+            } catch (err) {
+                console.warn('⚠️ Device notification channel sync warning:', err?.message || err);
+            }
+        };
 
         const syncFcmToken = (fcmToken, force = false) => {
             const now = Date.now();
@@ -1308,6 +1351,7 @@ const AppContent = () => {
         };
 
         syncFcmToken(null, true);
+        reconcileDeviceNotifChannels();
 
         const handleFcmRegistered = (e) => {
             syncFcmToken(e.detail, true);
@@ -1319,7 +1363,10 @@ const AppContent = () => {
         };
         let appStateHandle = null;
         CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-            if (isActive) syncFcmToken(null, false);
+            if (isActive) {
+                syncFcmToken(null, false);
+                reconcileDeviceNotifChannels();
+            }
         }).then((h) => { appStateHandle = h; }).catch(() => {});
 
         window.addEventListener('oxypace:fcm_registered', handleFcmRegistered);

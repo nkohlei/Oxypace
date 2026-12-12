@@ -3227,3 +3227,129 @@ input:checked+.slider::before {
     color: var(--text-primary) !important;
     background: var(--bg-hover) !important;
 }
+
+/* ── Native Android Notification Channels Banner & Per-Row OS Status Pill ── */
+.notif-device-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    flex-wrap: wrap;
+}
+
+.notif-device-banner.is-blocked {
+    background: rgba(239, 68, 68, 0.09);
+    border-color: rgba(239, 68, 68, 0.28);
+}
+
+.notif-device-banner-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.notif-device-banner-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary, #f1f5f9);
+}
+
+.notif-device-banner.is-blocked .notif-device-banner-icon {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+}
+
+.notif-device-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.notif-device-banner-title {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text-primary, #f1f5f9);
+    line-height: 1.3;
+}
+
+.notif-device-banner-desc {
+    font-size: 12.5px;
+    color: var(--text-secondary, #94a3b8);
+    line-height: 1.4;
+}
+
+.notif-device-settings-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary, #f1f5f9);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.notif-device-settings-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.notif-os-channel-pill {
+    margin-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fbbf24;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+:root[data-theme='light'] .notif-device-banner,
+[data-theme='light'] .notif-device-banner {
+    background: #f8f9fa;
+    border-color: rgba(15, 23, 42, 0.1);
+}
+
+:root[data-theme='light'] .notif-device-banner-icon,
+[data-theme='light'] .notif-device-banner-icon {
+    background: rgba(15, 23, 42, 0.07);
+    color: #0f172a;
+}
+
+:root[data-theme='light'] .notif-device-settings-btn,
+[data-theme='light'] .notif-device-settings-btn {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #0f172a;
+}
+
+:root[data-theme='light'] .notif-os-channel-pill,
+[data-theme='light'] .notif-os-channel-pill {
+    background: rgba(217, 119, 6, 0.1);
+    border-color: rgba(217, 119, 6, 0.32);
+    color: #b45309;
+}

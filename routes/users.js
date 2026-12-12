@@ -19,6 +19,7 @@ import { validateProfileFields } from '../utils/profanityFilter.js';
 import logActivity from '../utils/auditLogger.js';
 import { computeDmAccess } from '../utils/dmPrivacy.js';
 import { isValidProfileLocation } from '../utils/locations.js';
+import { ALLOWED_NOTIFICATION_PREF_KEYS } from '../utils/notificationPreferences.js';
 
 const router = express.Router();
 
@@ -1680,7 +1681,7 @@ router.put('/settings', protect, async (req, res) => {
 
         if (notifications && typeof notifications === 'object') {
             for (const [k, v] of Object.entries(notifications)) {
-                if (typeof v === 'boolean') {
+                if (typeof v === 'boolean' && ALLOWED_NOTIFICATION_PREF_KEYS.has(k)) {
                     setPayload[`settings.notifications.${k}`] = v;
                 }
             }

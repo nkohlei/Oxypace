@@ -210,10 +210,17 @@ const userSchema = new mongoose.Schema(
             notifications: {
                 email: { type: Boolean, default: true },
                 push: { type: Boolean, default: true },
+                messages: { type: Boolean, default: true },
+                portalPosts: { type: Boolean, default: true },
+                voiceInvites: { type: Boolean, default: true },
+                portalEvents: { type: Boolean, default: true },
                 mentions: { type: Boolean, default: true },
-                likes: { type: Boolean, default: false },
+                likes: { type: Boolean, default: true },
                 comments: { type: Boolean, default: true },
                 friendRequests: { type: Boolean, default: true },
+                security: { type: Boolean, default: true },
+                accountUpdates: { type: Boolean, default: true },
+                appUpdates: { type: Boolean, default: true },
                 system: { type: Boolean, default: true },
             },
             privacy: {

@@ -396,22 +396,7 @@ public class MediaPlaybackService extends Service {
     }
 
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notificationManager != null) {
-            NotificationChannel existing = notificationManager.getNotificationChannel(CHANNEL_ID);
-            if (existing == null) {
-                NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID,
-                    "Ses Oynatıcı",
-                    NotificationManager.IMPORTANCE_LOW
-                );
-                ch.setDescription("Arka planda ses dosyası ve müzik kontrolü");
-                ch.setShowBadge(false);
-                ch.setSound(null, null);
-                ch.enableVibration(false);
-                ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                notificationManager.createNotificationChannel(ch);
-            }
-        }
+        OxypaceMessagingService.ensureAllNotificationChannels(this);
     }
 
     private void dispatchActionToWebView(String action, double positionSec) {

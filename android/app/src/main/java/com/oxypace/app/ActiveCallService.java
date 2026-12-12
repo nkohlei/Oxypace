@@ -377,26 +377,6 @@ public class ActiveCallService extends Service {
     }
 
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm == null) return;
-
-            try {
-                nm.deleteNotificationChannel("oxypace_active_call_v4");
-            } catch (Exception ignored) {}
-
-            NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                "Aktif Canlı Görüşme Çubuğu",
-                NotificationManager.IMPORTANCE_LOW
-            );
-            channel.setDescription("Devam eden canlı görüşme ve oda süresi bildirim panelinde sabit çubuk olarak gösterilir.");
-            channel.setSound(null, null);
-            channel.enableVibration(false);
-            channel.setShowBadge(false);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-
-            nm.createNotificationChannel(channel);
-        }
+        OxypaceMessagingService.ensureAllNotificationChannels(this);
     }
 }

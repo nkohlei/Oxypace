@@ -1,5 +1,6 @@
 import admin from 'firebase-admin';
 import { R2_DOMAIN, PROXY_BASE } from '../utils/mediaConfig.js';
+import { getChannelIdForNotificationType } from '../utils/notificationPreferences.js';
 
 /**
  * Constructs the safe image URL for Android push notifications.
@@ -147,24 +148,19 @@ export const sendPushNotification = async (tokens, payload) => {
         const notificationTitle = String(payload.title || 'Oxypace');
         const notificationBody = String(payload.body || '');
 
-        // Determine appropriate notification channel based on type
-        const notifType = sanitizedData.type || 'message';
-        let channelId = 'oxypace_messages_v2';
-        if (notifType === 'voice_invite') {
-            channelId = 'oxypace_voice_invite_v2';
-        } else {
-            channelId = 'oxypace_messages_v3';
+        // Determine appropriate Android notification channel based on notification type
+        const notifType = sanitizedData.type || payload.notificationType || 'account_update';
+        const androidChannelId = getChannelIdForNotificationType(notifType);
+        if (!sanitizedData.type) {
+            sanitizedData.type = notifType;
         }
 
         // Custom-rendered notifications use OxypaceMessagingService.onMessageReceived()
-        // so that single-active-session isolation (activeUserId verification) and custom circular avatars
-        // are always enforced on the device before any notification is shown.
+        // so that single-active-session isolation (activeUserId verification), category routing,
+        // saved preference enforcement, and custom circular avatars are always enforced on the device.
         const isCustomHandled = true;
 
         const message = {
-            // For custom-rendered notifications (messages and voice invites), omit the top-level
-            // notification object so Android OS does not intercept with generic system tray notification.
-            // For all other types, include the notification block so Android OS displays it even when app is killed.
             ...(!isCustomHandled && {
                 notification: {
                     title: notificationTitle,
@@ -175,7 +171,8 @@ export const sendPushNotification = async (tokens, payload) => {
             data: {
                 title: notificationTitle,
                 body: notificationBody,
-                channelId: channelId,
+                androidChannelId: androidChannelId,
+                channelId: androidChannelId,
                 ...sanitizedData,
                 ...(absoluteImageUrl && { 
                     image: absoluteImageUrl, 
@@ -190,7 +187,7 @@ export const sendPushNotification = async (tokens, payload) => {
                 ttl: 24 * 60 * 60 * 1000, // 24 hours TTL
                 ...(!isCustomHandled && {
                     notification: {
-                        channelId: channelId,
+                        channelId: androidChannelId,
                         priority: 'max',
                         visibility: 'private',
                         sound: 'default',

@@ -2,6 +2,7 @@ import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import Portal from '../models/Portal.js';
 import { sendPushNotification, constructNotifImageUrl } from './pushService.js';
+import { isPushEnabledForUser, collectUserFcmTokens } from '../utils/notificationPreferences.js';
 
 /**
  * Helper to format audio duration in MM:SS
@@ -402,8 +403,8 @@ export async function sendPortalPostNotifications({ post, portal, channelId, aut
         const userTokensMap = new Map(); // recipientUserId -> Set<token>
 
         for (const user of candidateUsers) {
-            // Check global notification push preference
-            if (user.settings?.notifications?.push === false) {
+            // Check global push + portalPosts notification preferences
+            if (!isPushEnabledForUser(user, 'portal_post')) {
                 continue;
             }
 
@@ -432,18 +433,7 @@ export async function sendPortalPostNotifications({ post, portal, channelId, aut
             }
 
             const uId = user._id.toString();
-            const tokenList = new Set();
-
-            // User has notifications ENABLED for this channel!
-            if (Array.isArray(user.fcmTokens) && user.fcmTokens.length > 0) {
-                for (const t of user.fcmTokens) {
-                    if (t && typeof t === 'string' && t.trim()) {
-                        tokenList.add(t.trim());
-                    }
-                }
-            } else if (user.fcmToken && typeof user.fcmToken === 'string' && user.fcmToken.trim()) {
-                tokenList.add(user.fcmToken.trim());
-            }
+            const tokenList = new Set(collectUserFcmTokens(user));
 
             if (tokenList.size > 0) {
                 userTokensMap.set(uId, tokenList);

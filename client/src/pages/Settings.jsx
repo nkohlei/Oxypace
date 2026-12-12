@@ -4,7 +4,8 @@ import axios from 'axios';
 import {
     Eye, EyeOff, ShieldCheck, KeyRound, Lock, CheckCircle2, AlertTriangle,
     Hourglass, ChevronDown, Sliders, Type, MoveVertical, RotateCcw,
-    Sparkles, Film, Grid, Check, RefreshCw, Tv, Volume2, Shield, Zap, Info, Download, Video
+    Sparkles, Film, Grid, Check, RefreshCw, Tv, Volume2, Shield, Zap, Info, Download, Video,
+    Bell, ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
@@ -23,6 +24,13 @@ import {
     applyDisplayScale,
     resetDisplayScale,
 } from '../utils/displayScale';
+import {
+    ANDROID_CHANNEL_IDS,
+    syncNativeNotificationPreferences,
+    getNativeNotificationChannelStates,
+    openNativeNotificationSettings,
+    detectNativeNotificationChannelDelta,
+} from '../utils/notificationUtils';
 import '../components/InfoPage.css';
 import './Settings.css';
 
@@ -86,12 +94,19 @@ const Settings = () => {
     const [notifications, setNotifications] = useState({
         email: true,
         push: true,
+        messages: true,
+        portalPosts: true,
+        voiceInvites: true,
+        portalEvents: true,
         mentions: true,
-        likes: false,
+        likes: true,
         comments: true,
         friendRequests: true,
-        system: true,
+        security: true,
+        accountUpdates: true,
+        appUpdates: true,
     });
+    const [nativeNotifStatus, setNativeNotifStatus] = useState(null);
     const [privacy, setPrivacy] = useState({
         isPrivate: false,
         portalVisibility: 'public',
@@ -710,7 +725,12 @@ const Settings = () => {
                 }
             }
             if (response.data.settings) {
-                setNotifications((prev) => ({ ...prev, ...response.data.settings.notifications }));
+                const remoteNotifs = response.data.settings.notifications || {};
+                setNotifications((prev) => {
+                    const merged = { ...prev, ...remoteNotifs };
+                    syncNativeNotificationPreferences(merged);
+                    return merged;
+                });
                 setPrivacy((prev) => ({ ...prev, ...response.data.settings.privacy }));
                 const noConcurrentVideoEdit =
                     videoMutationSeqRef.current === startSeq &&
@@ -800,12 +820,59 @@ const Settings = () => {
         }
     };
 
+    // Sync live Android OS notification channel states when viewing Bildirimler on mobile
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform() || activeMenu !== 'notifications') return;
+        let cancelled = false;
+
+        const refreshNativeChannels = async (applyDelta = false) => {
+            try {
+                if (applyDelta) {
+                    const { state, delta } = await detectNativeNotificationChannelDelta();
+                    if (!cancelled && state) setNativeNotifStatus(state);
+                    if (!cancelled && delta) {
+                        setNotifications((prev) => {
+                            const next = { ...prev, ...delta };
+                            syncNativeNotificationPreferences(next);
+                            return next;
+                        });
+                        await axios.put('/api/users/settings', { notifications: delta }).catch(() => {});
+                    }
+                } else {
+                    const state = await getNativeNotificationChannelStates();
+                    if (!cancelled && state) setNativeNotifStatus(state);
+                }
+            } catch {
+                // Ignore on older APKs without native channel status bridge
+            }
+        };
+
+        refreshNativeChannels(false);
+
+        let appStateHandle = null;
+        CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+            if (isActive) {
+                refreshNativeChannels(true);
+            }
+        }).then((h) => { appStateHandle = h; }).catch(() => {});
+
+        return () => {
+            cancelled = true;
+            try { appStateHandle?.remove(); } catch (_) {}
+        };
+    }, [activeMenu]);
+
     const handleToggle = async (setting, type = 'notifications') => {
-        const newValue = type === 'notifications' ? !notifications[setting] : !privacy[setting];
+        const currentVal = type === 'notifications' ? notifications[setting] !== false : Boolean(privacy[setting]);
+        const newValue = !currentVal;
 
         // Optimistic update
         if (type === 'notifications') {
-            setNotifications((prev) => ({ ...prev, [setting]: newValue }));
+            setNotifications((prev) => {
+                const next = { ...prev, [setting]: newValue };
+                syncNativeNotificationPreferences(next);
+                return next;
+            });
         } else {
             setPrivacy((prev) => ({ ...prev, [setting]: newValue }));
         }
@@ -838,7 +905,11 @@ const Settings = () => {
             console.error('Failed to update settings:', error);
             // Revert on error
             if (type === 'notifications') {
-                setNotifications((prev) => ({ ...prev, [setting]: !newValue }));
+                setNotifications((prev) => {
+                    const reverted = { ...prev, [setting]: !newValue };
+                    syncNativeNotificationPreferences(reverted);
+                    return reverted;
+                });
             } else {
                 setPrivacy((prev) => ({ ...prev, [setting]: !newValue }));
             }
@@ -1920,94 +1991,190 @@ const Settings = () => {
         );
     };
 
-    const renderNotificationsMenu = () => (
-        <div className="submenu-content animation-slide-in">
-            <div className="settings-group-container">
-                <h3 className="settings-group-title">Bildirim Kanalları</h3>
-                <div className="settings-card-stack">
-                    <div className="settings-item-row settings-toggle-row">
-                        <div className="settings-item-info">
-                            <span className="settings-item-title">E-posta Bildirimleri</span>
-                            <span className="settings-item-desc">Sistem duyuruları ve önemli etkileşim özetleri e-posta adresinize gönderilir.</span>
-                        </div>
-                        <label className="switch">
-                            <input
-                                type="checkbox"
-                                checked={notifications.email}
-                                onChange={() => handleToggle('email')}
-                            />
-                            <span className="slider"></span>
-                        </label>
-                    </div>
+    const renderNotificationToggleRow = (prefKey, title, desc) => {
+        const isNative = Capacitor.isNativePlatform();
+        const osChannelDisabled =
+            isNative &&
+            nativeNotifStatus &&
+            nativeNotifStatus.notificationsEnabled !== false &&
+            nativeNotifStatus.channels &&
+            nativeNotifStatus.channels[prefKey] === false;
 
-                    <div className="settings-item-row settings-toggle-row">
-                        <div className="settings-item-info">
-                            <span className="settings-item-title">Anlık (Push) Bildirimler</span>
-                            <span className="settings-item-desc">Tarayıcı veya mobil cihazınıza anlık etkileşim bildirimleri gönderilir.</span>
+        return (
+            <div className="settings-item-row settings-toggle-row" key={prefKey}>
+                <div className="settings-item-info">
+                    <span className="settings-item-title">{title}</span>
+                    <span className="settings-item-desc">{desc}</span>
+                    {osChannelDisabled && (
+                        <button
+                            type="button"
+                            className="notif-os-channel-pill"
+                            onClick={() => openNativeNotificationSettings(ANDROID_CHANNEL_IDS[prefKey])}
+                        >
+                            <span>Cihaz ayarlarında kapalı · Aç</span>
+                            <ExternalLink size={12} />
+                        </button>
+                    )}
+                </div>
+                <label className="switch">
+                    <input
+                        type="checkbox"
+                        checked={notifications[prefKey] !== false}
+                        onChange={() => handleToggle(prefKey)}
+                    />
+                    <span className="slider"></span>
+                </label>
+            </div>
+        );
+    };
+
+    const renderNotificationsMenu = () => {
+        const isNative = Capacitor.isNativePlatform();
+        const osMasterDisabled = isNative && nativeNotifStatus && nativeNotifStatus.notificationsEnabled === false;
+
+        return (
+            <div className="submenu-content animation-slide-in">
+                {isNative && (
+                    <div className="settings-group-container" style={{ marginBottom: '20px' }}>
+                        <div className={`notif-device-banner ${osMasterDisabled ? 'is-blocked' : ''}`}>
+                            <div className="notif-device-banner-main">
+                                <div className="notif-device-banner-icon">
+                                    <Bell size={18} />
+                                </div>
+                                <div className="notif-device-banner-text">
+                                    <span className="notif-device-banner-title">
+                                        {osMasterDisabled ? 'Cihaz Bildirimleri Kapalı' : 'Cihaz Bildirim Kategorileri'}
+                                    </span>
+                                    <span className="notif-device-banner-desc">
+                                        {osMasterDisabled
+                                            ? 'Oxypace bildirimleri Android cihaz ayarlarından kapatılmış. Bildirim almak için açın.'
+                                            : 'Her bildirim türünün ses, titreşim ve kilit ekranı tercihini doğrudan Android uygulama ayarlarından da yönetebilirsiniz.'}
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="notif-device-settings-btn"
+                                onClick={() => openNativeNotificationSettings()}
+                            >
+                                <span>Cihaz Ayarları</span>
+                                <ExternalLink size={14} />
+                            </button>
                         </div>
-                        <label className="switch">
-                            <input
-                                type="checkbox"
-                                checked={notifications.push}
-                                onChange={() => handleToggle('push')}
-                            />
-                            <span className="slider"></span>
-                        </label>
+                    </div>
+                )}
+
+                <div className="settings-group-container">
+                    <h3 className="settings-group-title">Genel Kanallar</h3>
+                    <div className="settings-card-stack">
+                        <div className="settings-item-row settings-toggle-row">
+                            <div className="settings-item-info">
+                                <span className="settings-item-title">E-posta Bildirimleri</span>
+                                <span className="settings-item-desc">Önemli etkileşim özetleri ve hesap bildirimleri e-posta adresinize gönderilir.</span>
+                            </div>
+                            <label className="switch">
+                                <input
+                                    type="checkbox"
+                                    checked={notifications.email !== false}
+                                    onChange={() => handleToggle('email')}
+                                />
+                                <span className="slider"></span>
+                            </label>
+                        </div>
+
+                        <div className="settings-item-row settings-toggle-row">
+                            <div className="settings-item-info">
+                                <span className="settings-item-title">Anlık (Push) Bildirimler</span>
+                                <span className="settings-item-desc">Tarayıcı veya mobil cihazınıza anlık bildirim gönderilmesini kontrol eder.</span>
+                            </div>
+                            <label className="switch">
+                                <input
+                                    type="checkbox"
+                                    checked={notifications.push !== false}
+                                    onChange={() => handleToggle('push')}
+                                />
+                                <span className="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="settings-group-container" style={{ marginTop: '24px' }}>
+                    <h3 className="settings-group-title">Mesajlar ve Görüşmeler</h3>
+                    <div className="settings-card-stack">
+                        {renderNotificationToggleRow(
+                            'messages',
+                            'Doğrudan Mesajlar',
+                            'Özel sohbet mesajları ve destek yanıtları geldiğinde bildirim alın.'
+                        )}
+                        {renderNotificationToggleRow(
+                            'voiceInvites',
+                            'Canlı Oda Davetleri',
+                            'Sesli veya görüntülü sohbet odalarına davet edildiğinizde haber verilsin.'
+                        )}
+                    </div>
+                </div>
+
+                <div className="settings-group-container" style={{ marginTop: '24px' }}>
+                    <h3 className="settings-group-title">Portallar</h3>
+                    <div className="settings-card-stack">
+                        {renderNotificationToggleRow(
+                            'portalPosts',
+                            'Portal Paylaşımları',
+                            'Üyesi olduğunuz portallardaki yeni gönderilerden anında haberdar olun.'
+                        )}
+                        {renderNotificationToggleRow(
+                            'portalEvents',
+                            'Portal İstekleri ve Davetleri',
+                            'Portal üyelik istekleri, davetler ve portal yönetim olayları için bildirim alın.'
+                        )}
+                    </div>
+                </div>
+
+                <div className="settings-group-container" style={{ marginTop: '24px' }}>
+                    <h3 className="settings-group-title">Sosyal ve Etkileşimler</h3>
+                    <div className="settings-card-stack">
+                        {renderNotificationToggleRow(
+                            'friendRequests',
+                            'Arkadaşlık ve Bağlantılar',
+                            'Yeni arkadaşlık istekleri, kabul edilen bağlantılar ve takipçiler için bildirim alın.'
+                        )}
+                        {renderNotificationToggleRow(
+                            'comments',
+                            'Yorumlar, Yanıtlar ve Alıntılar',
+                            'Gönderilerinize yorum yapıldığında, yanıtlandığında veya alıntılandığında bildirim alın.'
+                        )}
+                        {renderNotificationToggleRow(
+                            'likes',
+                            'Beğeniler',
+                            'Gönderileriniz veya yorumlarınız beğenildiğinde bildirim alın.'
+                        )}
+                    </div>
+                </div>
+
+                <div className="settings-group-container" style={{ marginTop: '24px' }}>
+                    <h3 className="settings-group-title">Hesap ve Uygulama</h3>
+                    <div className="settings-card-stack">
+                        {renderNotificationToggleRow(
+                            'security',
+                            'Hesap Güvenliği',
+                            'Hesabınıza farklı bir cihaz veya konumdan giriş yapıldığında uyarı alın.'
+                        )}
+                        {renderNotificationToggleRow(
+                            'accountUpdates',
+                            'Hesap ve Rozet Bildirimleri',
+                            'Doğrulama sonuçları, özel rozet atamaları ve yetki değişiklikleri.'
+                        )}
+                        {renderNotificationToggleRow(
+                            'appUpdates',
+                            'Uygulama Güncellemeleri',
+                            'Yeni Oxypace sürümü veya canlı güncelleme yayınlandığında bildirim alın.'
+                        )}
                     </div>
                 </div>
             </div>
-
-            <div className="settings-group-container" style={{ marginTop: '24px' }}>
-                <h3 className="settings-group-title">Etkileşim & Hareketler</h3>
-                <div className="settings-card-stack">
-                    <div className="settings-item-row settings-toggle-row">
-                        <div className="settings-item-info">
-                            <span className="settings-item-title">Alıntılar ve Yanıtlar</span>
-                            <span className="settings-item-desc">Gönderileriniz alıntılandığında veya yanıtlandığında bildirim alın.</span>
-                        </div>
-                        <label className="switch">
-                            <input
-                                type="checkbox"
-                                checked={notifications.comments !== false}
-                                onChange={() => handleToggle('comments')}
-                            />
-                            <span className="slider"></span>
-                        </label>
-                    </div>
-
-                    <div className="settings-item-row settings-toggle-row">
-                        <div className="settings-item-info">
-                            <span className="settings-item-title">Arkadaşlık İstekleri</span>
-                            <span className="settings-item-desc">Yeni bir arkadaşlık isteği aldığınızda haber verilsin.</span>
-                        </div>
-                        <label className="switch">
-                            <input
-                                type="checkbox"
-                                checked={notifications.friendRequests !== false}
-                                onChange={() => handleToggle('friendRequests')}
-                            />
-                            <span className="slider"></span>
-                        </label>
-                    </div>
-
-                    <div className="settings-item-row settings-toggle-row">
-                        <div className="settings-item-info">
-                            <span className="settings-item-title">Sistem Duyuruları</span>
-                            <span className="settings-item-desc">Oxypace yönetimi tarafından yayınlanan genel güncellemeler ve duyurular.</span>
-                        </div>
-                        <label className="switch">
-                            <input
-                                type="checkbox"
-                                checked={notifications.system !== false}
-                                onChange={() => handleToggle('system')}
-                            />
-                            <span className="slider"></span>
-                        </label>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
+        );
+    };
 
     const renderVideoMenu = () => (
         <div className="submenu-content animation-slide-in">
