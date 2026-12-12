@@ -148,21 +148,22 @@
 .brand-logo-divider {
     display: inline-block;
     width: 1px;
-    height: 18px;
+    height: 23px;
     border-radius: 1px;
-    background: rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.26);
     flex-shrink: 0;
     align-self: center;
 }
 
 :root[data-theme='light'] .brand-logo-divider,
 [data-theme='light'] .brand-logo-divider {
-    background: rgba(15, 23, 42, 0.2);
+    background: rgba(15, 23, 42, 0.22);
 }
 
 .logo-text {
     height: 23px;
     width: auto;
+    margin-top: 3px;
     object-fit: contain;
     filter: none;
     transition: opacity 0.2s ease;
@@ -286,17 +287,21 @@ body.dark-mode .logo-text {
     margin-left: 8px;
 }
 
-/* EVENT HORIZON Nav Button — frameless at rest; subtly softened rectangular border appears ONLY when clicked/pressed */
-.event-horizon-nav-btn {
+/* EVENT HORIZON Nav Button — frameless & crisp at rest; subtly softened rectangular border appears ONLY when clicked/pressed.
+   Explicit !important overrides neutralize index.css global button { border: none !important; border-radius: 9999px !important; backdrop-filter: blur(20px); }. */
+button.event-horizon-nav-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     text-decoration: none;
-    padding: 5px 8px;
-    border-radius: 6px;
-    border: 1.5px solid transparent;
-    background: transparent;
-    box-shadow: none;
+    padding: 5px 9px !important;
+    border-radius: 7px !important;
+    border: 1.5px solid transparent !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    transform: none !important;
     cursor: pointer;
     outline: none;
     transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
@@ -310,37 +315,49 @@ body.dark-mode .logo-text {
     height: 29px;
     width: auto;
     object-fit: contain;
+    image-rendering: -webkit-optimize-contrast;
     pointer-events: none;
     user-select: none;
 }
 
-.event-horizon-nav-btn:hover {
-    background: transparent;
-    border-color: transparent;
+button.event-horizon-nav-btn:hover {
+    background: transparent !important;
+    border: 1.5px solid transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    transform: none !important;
 }
 
-.event-horizon-nav-btn:active,
-.event-horizon-nav-btn.is-pressed,
-.event-horizon-nav-btn:focus-visible {
-    border-color: rgba(255, 255, 255, 0.52);
-    background: rgba(255, 255, 255, 0.08);
-    transform: scale(0.97);
+button.event-horizon-nav-btn:active,
+button.event-horizon-nav-btn.is-pressed,
+button.event-horizon-nav-btn:focus-visible {
+    border-radius: 7px !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.56) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    transform: scale(0.97) !important;
 }
 
-:root[data-theme='light'] .event-horizon-nav-btn:hover,
-[data-theme='light'] .event-horizon-nav-btn:hover {
-    background: transparent;
-    border-color: transparent;
+:root[data-theme='light'] button.event-horizon-nav-btn:hover,
+[data-theme='light'] button.event-horizon-nav-btn:hover {
+    background: transparent !important;
+    border: 1.5px solid transparent !important;
+    transform: none !important;
 }
 
-:root[data-theme='light'] .event-horizon-nav-btn:active,
-:root[data-theme='light'] .event-horizon-nav-btn.is-pressed,
-:root[data-theme='light'] .event-horizon-nav-btn:focus-visible,
-[data-theme='light'] .event-horizon-nav-btn:active,
-[data-theme='light'] .event-horizon-nav-btn.is-pressed,
-[data-theme='light'] .event-horizon-nav-btn:focus-visible {
-    border-color: rgba(15, 23, 42, 0.42);
-    background: rgba(15, 23, 42, 0.06);
+:root[data-theme='light'] button.event-horizon-nav-btn:active,
+:root[data-theme='light'] button.event-horizon-nav-btn.is-pressed,
+:root[data-theme='light'] button.event-horizon-nav-btn:focus-visible,
+[data-theme='light'] button.event-horizon-nav-btn:active,
+[data-theme='light'] button.event-horizon-nav-btn.is-pressed,
+[data-theme='light'] button.event-horizon-nav-btn:focus-visible {
+    border-radius: 7px !important;
+    border: 1.5px solid rgba(15, 23, 42, 0.44) !important;
+    background: rgba(15, 23, 42, 0.06) !important;
+    transform: scale(0.97) !important;
 }
 
 /* Oxypace Portal Nav Button (White pill button replacing Login when user is logged in on Blog page) */
@@ -1332,8 +1349,9 @@ body.dark-mode .dropdown-item.admin-link:hover {
         flex-shrink: 0;
     }
 
-    .event-horizon-nav-btn {
-        padding: 4px 6px;
+    button.event-horizon-nav-btn {
+        padding: 4px 7px !important;
+        border-radius: 7px !important;
         margin-right: 0;
     }
 

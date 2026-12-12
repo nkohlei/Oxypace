@@ -393,7 +393,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                 }}
                             >
                                 <img
-                                    src="/event-horizon-logo-hd.png"
+                                    src="/event-horizon-logo-hd.png?v=2"
                                     alt="EVENT HORIZON"
                                     className="event-horizon-logo-img"
                                     width="74"
