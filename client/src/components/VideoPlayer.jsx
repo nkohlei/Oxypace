@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { adsConfig } from '../config/ads';
 import { isPerfLiteActive } from '../utils/performanceMode';
 import { lockPortrait, lockWatchPartyLandscape, setNativeImmersiveFullscreen } from '../utils/orientationManager';
+import audioPlaybackManager from '../utils/audioPlaybackManager';
 import UserBadges from './UserBadges';
 import TimelineScrubPreview from './TimelineScrubPreview';
 import './VideoPlayer.css';
@@ -235,6 +236,19 @@ const checkCenterVideo = () => {
     }
   });
 
+  // If an audio file / voice message is actively playing, never start or keep feed videos playing simultaneously
+  if (audioPlaybackManager.isPlaying()) {
+    mountedVideos.forEach(video => {
+      if (isLiveStreamVideo(video)) return;
+      if (!video.paused) {
+        try {
+          video.pause();
+        } catch (_) {}
+      }
+    });
+    return;
+  }
+
   // If any video is actively playing and STILL visible on screen (>= 25%), KEEP it playing
   if (currentlyPlaying) {
     pauseAllOtherVideos(currentlyPlaying);
@@ -399,6 +413,21 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   const fsLandscapeLockPendingRef = useRef(false);
   const isScrubbingRef = useRef(false);
   const [isPostMenuOpen, setIsPostMenuOpen] = useState(false);
+
+  // Keep video Play/Pause state in sync when an audio file starts playing externally
+  useEffect(() => {
+    const handleExternalAudioStart = () => {
+      const el = getActiveEl();
+      if (el && !el.srcObject) {
+        if (!el.paused) {
+          try { el.pause(); } catch (_) {}
+        }
+        setIsPaused(true);
+      }
+    };
+    window.addEventListener('oxypace:audio_started', handleExternalAudioStart);
+    return () => window.removeEventListener('oxypace:audio_started', handleExternalAudioStart);
+  }, [activeVideo]);
 
   // Synchronize fullscreen state across native, webkit, and modern browsers
   useEffect(() => {
@@ -1406,6 +1435,18 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   }, []);
 
   const handlePlaying = useCallback(() => {
+    const el = getActiveEl();
+    if (!watchParty && audioPlaybackManager.isPlaying()) {
+      // Guard against an in-flight autoplay video.play() resolving after an audio track started
+      if (el && !el.paused) {
+        try { el.pause(); } catch (_) {}
+      }
+      setIsPaused(true);
+      return;
+    }
+    if (watchParty) {
+      audioPlaybackManager.pauseAllAudio();
+    }
     if (waitingTimerRef.current) { 
       clearTimeout(waitingTimerRef.current); 
       waitingTimerRef.current = null; 
@@ -1417,7 +1458,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     setIsWaiting(false);
     setIsPaused(false);
     setHasStartedPlayback(true);
-  }, []);
+  }, [watchParty]);
 
   // ─── Manual quality selector ──────────────────────────────────────────
   const handleQualityChange = useCallback((mode) => {
@@ -1738,6 +1779,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     e.stopPropagation();
     const el = getActiveEl();
     if (!el) return;
+    audioPlaybackManager.pauseAllAudio();
     pauseAllOtherVideos(el);
     el.dataset.userPaused = 'false';
     el.play().catch(() => {});
@@ -1792,7 +1834,57 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     setShowControls(false);
   }, [activeVideo, applyImperativeProgress, startControlsTimeout]);
 
-  // ─── Video Area Click: Instant 0ms show/hide on single tap; double-tap left/right seeks -10s/+10s ───
+  // ─── Dedicated Play/Pause Button Click (Direct toggle) ─────────────────
+  const handlePlayPauseBtnClick = useCallback((e) => {
+    if (e?.stopPropagation) e.stopPropagation();
+    if (isSettingsOpen || isQualityMenuOpen || isPostMenuOpen) {
+      setIsSettingsOpen(false);
+      setIsQualityMenuOpen(false);
+      setIsPostMenuOpen(false);
+    }
+
+    const el = getActiveEl();
+    if (!el) return;
+
+    if (watchParty) {
+      if (el.paused) {
+        audioPlaybackManager.pauseAllAudio();
+        pauseAllOtherVideos(el);
+        el.play().catch(() => {});
+        setIsPaused(false);
+        setHasStartedPlayback(true);
+        if (onPlay) onPlay(el.currentTime);
+        startControlsTimeout(4000);
+      } else {
+        el.pause();
+        setIsPaused(true);
+        if (onPause) onPause(el.currentTime);
+        showControlsRef.current = true;
+        setShowControls(true);
+        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+      }
+      return;
+    }
+
+    if (el.paused) {
+      audioPlaybackManager.pauseAllAudio();
+      pauseAllOtherVideos(el);
+      el.dataset.userPaused = 'false';
+      el.play().catch(() => {});
+      setIsPaused(false);
+      setHasStartedPlayback(true);
+      startControlsTimeout(4000);
+    } else {
+      el.dataset.userPaused = 'true';
+      el.pause();
+      setIsPaused(true);
+      showControlsRef.current = true;
+      setShowControls(true);
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    }
+  }, [isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, activeVideo, startControlsTimeout, watchParty, onPlay, onPause]);
+
+  // ─── Video Area Click: Desktop toggles Play/Pause directly; Mobile toggles controls & double-tap seeks ───
   const handleVideoAreaClick = useCallback((e) => {
     e.stopPropagation();
     if (isSettingsOpen || isQualityMenuOpen || isPostMenuOpen) {
@@ -1808,7 +1900,13 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       return;
     }
 
-    // Double-tap left/right seek detection (instant single tap with zero artificial delay)
+    // Desktop (PC): hover/cursor controls visibility; clicking the video directly plays/pauses
+    if (!isMobileDevice) {
+      handlePlayPauseBtnClick(e);
+      return;
+    }
+
+    // Mobile: instant 0ms single-tap controls toggle + double-tap left/right -10s/+10s seek
     const rect = containerRef.current?.getBoundingClientRect();
     if (!isAdPlaying && rect && rect.width > 0 && typeof e.clientX === 'number') {
       const relX = (e.clientX - rect.left) / rect.width;
@@ -1850,66 +1948,29 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     }
 
     executeSingleVideoTap();
-  }, [showCenterPlayBtn, handleCenterPlayClick, isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, isAdPlaying, handleSeekOffset, executeSingleVideoTap, startControlsTimeout]);
-
-  // ─── Dedicated Play/Pause Button Click (Direct toggle) ─────────────────
-  const handlePlayPauseBtnClick = useCallback((e) => {
-    e.stopPropagation();
-    if (isSettingsOpen || isQualityMenuOpen) {
-      setIsSettingsOpen(false);
-      setIsQualityMenuOpen(false);
-    }
-
-    const el = getActiveEl();
-    if (!el) return;
-
-    if (watchParty) {
-      if (el.paused) {
-        pauseAllOtherVideos(el);
-        el.play().catch(() => {});
-        setIsPaused(false);
-        setHasStartedPlayback(true);
-        if (onPlay) onPlay(el.currentTime);
-        startControlsTimeout(4000);
-      } else {
-        el.pause();
-        setIsPaused(true);
-        if (onPause) onPause(el.currentTime);
-        setShowControls(true);
-        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-      }
-      return;
-    }
-
-    if (el.paused) {
-      pauseAllOtherVideos(el);
-      el.dataset.userPaused = 'false';
-      el.play().catch(() => {});
-      setIsPaused(false);
-      setHasStartedPlayback(true);
-      startControlsTimeout(4000);
-    } else {
-      el.dataset.userPaused = 'true';
-      el.pause();
-      setIsPaused(true);
-      setShowControls(true);
-      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    }
-  }, [isSettingsOpen, isQualityMenuOpen, activeVideo, startControlsTimeout, watchParty, onPlay, onPause]);
+  }, [showCenterPlayBtn, handleCenterPlayClick, isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, isMobileDevice, handlePlayPauseBtnClick, isAdPlaying, handleSeekOffset, executeSingleVideoTap, startControlsTimeout]);
 
   const handleVideoClick = handleVideoAreaClick;
 
   const toggleMute = useCallback((e) => {
     e.stopPropagation();
+    const nextMuted = !isMuted;
+    if (!nextMuted) {
+      // Unmuting video -> pause any playing audio file so audio and video never overlap
+      const el = getActiveEl();
+      if (el && !el.paused) {
+        audioPlaybackManager.pauseAllAudio();
+      }
+    }
     if (onMuteChange) {
-      onMuteChange(!isMuted);
+      onMuteChange(nextMuted);
     } else {
-      setIsMuted(!isMuted);
+      setIsMuted(nextMuted);
     }
     if (showControlsRef.current) {
       startControlsTimeout(4000);
     }
-  }, [isMuted, onMuteChange, setIsMuted, startControlsTimeout]);
+  }, [isMuted, onMuteChange, setIsMuted, startControlsTimeout, activeVideo]);
 
   const formatTime = (s) => {
     if (!s || isNaN(s)) return '0:00';
@@ -2163,6 +2224,17 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     startControlsTimeout(4000);
   }, [isMobileDevice, startControlsTimeout]);
 
+  const handlePointerLeave = useCallback((e) => {
+    // Desktop cursor-sensitive behavior: hide controls cleanly when mouse leaves while playing
+    if (isMobileDevice || (e && e.pointerType && e.pointerType !== 'mouse')) return;
+    if (isSettingsOpen || isQualityMenuOpen || isPostMenuOpen || isScrubbingRef.current) return;
+    const el = getActiveEl();
+    if (el && el.paused) return;
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    showControlsRef.current = false;
+    setShowControls(false);
+  }, [isMobileDevice, isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, activeVideo]);
+
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER
   // ─────────────────────────────────────────────────────────────────────────
@@ -2357,6 +2429,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       onClick={handleVideoAreaClick}
       onPointerMove={handlePointerMove}
       onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
     >
       {isProcessingOverlayVisible && (
         <div className="native-video-transcoding-overlay" onClick={(e) => e.stopPropagation()}>
@@ -2521,8 +2594,8 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         </button>
       )}
 
-      {/* Feed Center Play / Pause Button (hidden in fullscreen where Play/Pause lives cleanly in bottom-left dock) */}
-      {!showCenterPlayBtn && !isFullscreen && !isAdPlaying && !isWaiting && (
+      {/* Mobile Feed Center Play / Pause Button (Desktop uses bottom-left play/pause + direct click-to-toggle) */}
+      {isMobileDevice && !showCenterPlayBtn && !isFullscreen && !isAdPlaying && !isWaiting && (
         <button
           type="button"
           className={`native-center-toggle-btn ${!showControls ? 'controls-hidden' : ''}`}
@@ -2833,6 +2906,16 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
             <>
               <div className="native-bottom-row">
                 <div className="native-left-controls">
+                  {!isMobileDevice && (
+                    <button
+                      type="button"
+                      className="native-play-pause-btn"
+                      onClick={handlePlayPauseBtnClick}
+                      aria-label={isPaused ? 'Oynat' : 'Duraklat'}
+                    >
+                      {isPaused ? <Play size={18} fill="currentColor" /> : <Pause size={18} fill="currentColor" />}
+                    </button>
+                  )}
                   <div className="native-time-display">
                     <span>{formatTime(currentTime)}</span>
                     <span className="native-time-sep">/</span>

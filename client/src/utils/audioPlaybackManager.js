@@ -110,7 +110,72 @@ class AudioPlaybackManager {
         } catch (_) {}
     }
 
+    isPlaying() {
+        if (this.activeElement && !this.activeElement.paused && !this.activeElement.ended) {
+            return true;
+        }
+        try {
+            const allAudio = document.querySelectorAll('audio');
+            for (const el of allAudio) {
+                if (el && !el.srcObject && !el.paused && !el.ended) {
+                    return true;
+                }
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    pauseAllVideos() {
+        try {
+            const allVideos = document.querySelectorAll('video');
+            allVideos.forEach((v) => {
+                if (!v || v.srcObject || v.classList.contains('tsp-probe-video')) return;
+                if (!v.paused) {
+                    try {
+                        v.pause();
+                    } catch (_) {}
+                }
+            });
+        } catch (_) {}
+        try {
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('oxypace:audio_started'));
+            }
+        } catch (_) {}
+    }
+
+    pauseAllAudio() {
+        try {
+            const allAudio = document.querySelectorAll('audio');
+            allAudio.forEach((el) => {
+                if (el && !el.srcObject && !el.paused) {
+                    try {
+                        el.pause();
+                    } catch (_) {}
+                }
+            });
+        } catch (_) {}
+
+        if (this.activeElement) {
+            const wasPlaying = !this.activeElement.paused;
+            try {
+                if (wasPlaying) {
+                    this.activeElement.pause();
+                }
+            } catch (_) {}
+            if (typeof this.activeControls?.onExternalPause === 'function') {
+                try {
+                    this.activeControls.onExternalPause();
+                } catch (_) {}
+            }
+            this._setMediaPlaybackState('paused');
+            this._syncNativeControls(false, true);
+            this._notifyListeners();
+        }
+    }
+
     pauseAllExcept(targetEl = null) {
+        this.pauseAllVideos();
         try {
             const allAudio = document.querySelectorAll('audio');
             allAudio.forEach((el) => {
