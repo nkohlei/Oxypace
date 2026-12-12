@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Volume2, VolumeX, Check, Maximize, Minimize, Play, Pause, RotateCcw, RotateCw, Film } from 'lucide-react';
+import { Volume2, VolumeX, Check, Maximize, Minimize, Play, Pause, RotateCcw, RotateCw, Film, ArrowLeft } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { useGlobalStore } from '../store/useGlobalStore';
@@ -488,7 +488,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   useEffect(() => {
     if (!isQualityMenuOpen && !isSettingsOpen) return;
     const handleOutsideClick = (e) => {
-      if (e.target.closest && (e.target.closest('.native-quality-menu') || e.target.closest('.native-speed-menu') || e.target.closest('.native-quality-btn') || e.target.closest('.native-speed-text-btn'))) {
+      if (e.target.closest && (e.target.closest('.native-quality-menu') || e.target.closest('.native-speed-menu') || e.target.closest('.native-quality-btn') || e.target.closest('.native-speed-text-btn') || e.target.closest('.native-fs-pill-btn'))) {
         return;
       }
       setIsQualityMenuOpen(false);
@@ -1544,16 +1544,22 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     if (autoDowngradeTimerRef.current) clearTimeout(autoDowngradeTimerRef.current);
   }, []);
 
-  // ─── Controls auto-hide (Equal 2s timeout for both playing and paused states) ───────────────────
-  const startControlsTimeout = useCallback((ms = 2000) => {
+  // ─── Controls auto-hide (YouTube standard 4s timeout while playing; stays visible while paused) ───
+  const startControlsTimeout = useCallback((ms = 4000) => {
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
     if (isSettingsOpen || isQualityMenuOpen) return;
+    const el = getActiveEl();
+    if (el && el.paused) return;
     controlsTimeoutRef.current = setTimeout(() => setShowControls(false), ms);
   }, [isSettingsOpen, isQualityMenuOpen]);
 
   useEffect(() => {
     setShowControls(true);
-    startControlsTimeout(2000);
+    if (isPaused) {
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    } else {
+      startControlsTimeout(4000);
+    }
   }, [isPaused, startControlsTimeout]);
 
   // ─── Ad control functions ─────────────────────────────────────────────
@@ -1696,7 +1702,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     setIsPaused(false);
     setHasStartedPlayback(true);
     setShowControls(true);
-    startControlsTimeout(2000);
+    startControlsTimeout(4000);
     if (onPlay) onPlay(el.currentTime);
   }, [activeVideo, onPlay, startControlsTimeout]);
 
@@ -1733,7 +1739,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       }
       setShowControls(true);
       if (el && !el.paused) {
-        startControlsTimeout(2800);
+        startControlsTimeout(4000);
       } else if (controlsTimeoutRef.current) {
         clearTimeout(controlsTimeoutRef.current);
       }
@@ -1825,13 +1831,13 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         setIsPaused(false);
         setHasStartedPlayback(true);
         if (onPlay) onPlay(el.currentTime);
-        startControlsTimeout(2000);
+        startControlsTimeout(4000);
       } else {
         el.pause();
         setIsPaused(true);
         if (onPause) onPause(el.currentTime);
         setShowControls(true);
-        startControlsTimeout(2000);
+        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
       }
       return;
     }
@@ -1842,7 +1848,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       el.play().catch(() => {});
       setIsPaused(false);
       setHasStartedPlayback(true);
-      startControlsTimeout(2000);
+      startControlsTimeout(4000);
     } else {
       el.dataset.userPaused = 'true';
       el.pause();
@@ -1889,41 +1895,58 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     }
   }, []);
 
-  // Auto-rotate to landscape on fullscreen entry, allow physical device rotation to portrait/landscape
-  // while in fullscreen, and strictly restore portrait + system bars when exiting fullscreen.
+  // Track live viewport orientation while in fullscreen (Portrait vs Landscape X-style layout)
+  const [isFullscreenLandscape, setIsFullscreenLandscape] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
+  );
+
+  useEffect(() => {
+    if (!isFullscreen || typeof window === 'undefined') return undefined;
+    const syncOrient = () => {
+      setIsFullscreenLandscape(window.innerWidth > window.innerHeight);
+    };
+    syncOrient();
+    window.addEventListener('resize', syncOrient);
+    window.addEventListener('orientationchange', syncOrient);
+    return () => {
+      window.removeEventListener('resize', syncOrient);
+      window.removeEventListener('orientationchange', syncOrient);
+    };
+  }, [isFullscreen]);
+
+  // Auto-rotate to landscape on fullscreen entry without bouncing back to portrait.
+  // Only allow physical sensor switch back to portrait AFTER the phone has actually been
+  // held sideways in landscape (a deliberate physical twist from landscape -> portrait).
   const fsOrientationStateRef = useRef('landscape');
+  const wasFullscreenRef = useRef(false);
 
   useEffect(() => {
     if (!isFullscreen) {
-      fsOrientationStateRef.current = 'portrait';
-      lockPortrait().catch(() => {});
-      setNativeImmersiveFullscreen(false).catch(() => {});
+      if (wasFullscreenRef.current) {
+        wasFullscreenRef.current = false;
+        fsOrientationStateRef.current = 'portrait';
+        lockPortrait().catch(() => {});
+        setNativeImmersiveFullscreen(false).catch(() => {});
+      }
       return undefined;
     }
 
+    wasFullscreenRef.current = true;
     if (!isMobileDevice) return undefined;
 
     let cancelled = false;
-    let webUnlockTimer = null;
     let sensorStartTimer = null;
     let tiltHoldTimer = null;
     let pendingTiltTarget = null;
+    let sawPhysicalLandscape = false;
 
     fsOrientationStateRef.current = 'landscape';
+    setIsFullscreenLandscape(true);
     lockWatchPartyLandscape().catch(() => {});
     if (Capacitor.isNativePlatform()) {
       setNativeImmersiveFullscreen(true).catch(() => {});
-    } else if (typeof window !== 'undefined' && window.screen?.orientation?.unlock) {
-      // On mobile browsers: rotate to landscape immediately, then unlock after settle so device auto-rotate can return to portrait freely
-      webUnlockTimer = setTimeout(() => {
-        if (!cancelled) {
-          try { window.screen.orientation.unlock(); } catch (_) {}
-        }
-      }, 650);
     }
 
-    // On native Capacitor (where Activity defaults to portrait), listen to physical tilt while in fullscreen
-    // so rotating the phone upright smoothly returns to portrait fullscreen, and sideways returns to landscape.
     const handleDeviceOrientation = (ev) => {
       if (cancelled || typeof ev.beta !== 'number' || typeof ev.gamma !== 'number') return;
       const absBeta = Math.abs(ev.beta);
@@ -1931,10 +1954,18 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       // Ignore flat-on-table readings
       if (absBeta < 18 && absGamma < 18) return;
 
+      const isPhysicallyLandscape = absGamma >= 45 && absBeta <= 35;
+      const isPhysicallyPortrait = absBeta >= 62 && absBeta <= 118 && absGamma <= 22;
+
+      if (isPhysicallyLandscape) {
+        sawPhysicalLandscape = true;
+      }
+
       let desired = null;
-      if (absBeta >= 62 && absBeta <= 118 && absGamma <= 26) {
+      if (isPhysicallyPortrait && sawPhysicalLandscape) {
+        // User physically rotated from landscape back to upright portrait -> honor portrait fullscreen
         desired = 'portrait';
-      } else if (absGamma >= 48 || (absBeta <= 30 && absGamma >= 20)) {
+      } else if (isPhysicallyLandscape) {
         desired = 'landscape';
       }
 
@@ -1957,24 +1988,25 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
           tiltHoldTimer = null;
           if (desired === 'portrait') {
             lockPortrait().catch(() => {});
+            setIsFullscreenLandscape(false);
           } else {
             lockWatchPartyLandscape().catch(() => {});
+            setIsFullscreenLandscape(true);
           }
-        }, 550);
+        }, 650);
       }
     };
 
-    if (Capacitor.isNativePlatform() && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
       sensorStartTimer = setTimeout(() => {
         if (!cancelled) {
           window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
         }
-      }, 1100);
+      }, 1000);
     }
 
     return () => {
       cancelled = true;
-      if (webUnlockTimer) clearTimeout(webUnlockTimer);
       if (sensorStartTimer) clearTimeout(sensorStartTimer);
       if (tiltHoldTimer) clearTimeout(tiltHoldTimer);
       if (typeof window !== 'undefined') {
@@ -1983,11 +2015,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     };
   }, [isFullscreen, isMobileDevice]);
 
-  // Clean up orientation lock on unmount
+  // Clean up orientation lock on unmount ONLY if this player was the one holding fullscreen
   useEffect(() => {
     return () => {
-      lockPortrait().catch(() => {});
-      setNativeImmersiveFullscreen(false).catch(() => {});
+      if (wasFullscreenRef.current) {
+        wasFullscreenRef.current = false;
+        lockPortrait().catch(() => {});
+        setNativeImmersiveFullscreen(false).catch(() => {});
+      }
     };
   }, []);
 
@@ -2008,14 +2043,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     if (!showControls) {
       setShowControls(true);
     }
-    startControlsTimeout(2000);
+    startControlsTimeout(4000);
   }, [isSettingsOpen, isQualityMenuOpen, showControls, startControlsTimeout]);
 
   const handleMouseEnter = useCallback(() => {
     if (!showControls) {
       setShowControls(true);
     }
-    startControlsTimeout(2000);
+    startControlsTimeout(4000);
   }, [showControls, startControlsTimeout]);
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -2303,14 +2338,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         </div>
       )}
 
-      {!showCenterPlayBtn && !watchParty && (
+      {!showCenterPlayBtn && !watchParty && !isFullscreen && (
         <button className={`native-mute-toggle ${!showControls ? 'controls-hidden' : ''}`} onClick={toggleMute} aria-label="Sesi Kapat / Aç">
-          {isMuted ? <VolumeX size={isFullscreen ? 20 : 17} /> : <Volume2 size={isFullscreen ? 20 : 17} />}
+          {isMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
         </button>
       )}
 
-      {/* YouTube-style Center Play / Pause Button (visible when controls are shown) */}
-      {!showCenterPlayBtn && !isAdPlaying && !isWaiting && (
+      {/* Feed Center Play / Pause Button (hidden in fullscreen where Play/Pause lives cleanly in bottom-left dock) */}
+      {!showCenterPlayBtn && !isFullscreen && !isAdPlaying && !isWaiting && (
         <button
           type="button"
           className={`native-center-toggle-btn ${!showControls ? 'controls-hidden' : ''}`}
@@ -2318,108 +2353,70 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
           aria-label={isPaused ? 'Oynat' : 'Duraklat'}
         >
           {isPaused ? (
-            <Play size={isFullscreen ? 30 : 22} fill="currentColor" style={{ marginLeft: '2px' }} />
+            <Play size={22} fill="currentColor" style={{ marginLeft: '2px' }} />
           ) : (
-            <Pause size={isFullscreen ? 30 : 22} fill="currentColor" />
+            <Pause size={22} fill="currentColor" />
           )}
         </button>
       )}
 
-      {!showCenterPlayBtn && (
-        <div
-          className={`native-controls-ui is-always-visible ${!showControls ? 'controls-hidden' : ''} ${(hasStartedPlayback || currentTime > 0) ? 'has-started' : ''}`}
-        >
-          <div className="native-controls-gradient" aria-hidden="true" />
+      {/* Fullscreen Top Bar — X-inspired clean Back button + Landscape Glass Control Pill */}
+      {isFullscreen && !showCenterPlayBtn && (
+        <div className={`native-fs-topbar ${!showControls ? 'controls-hidden' : ''}`}>
+          <button
+            type="button"
+            className="native-fs-back-btn"
+            onClick={toggleFullscreen}
+            aria-label="Tam Ekrandan Çık"
+            title="Tam Ekrandan Çık"
+          >
+            <ArrowLeft size={20} strokeWidth={2.2} />
+          </button>
 
-          <div className="native-bottom-row">
-            <div className="native-left-controls">
-              <div className="native-time-display">
-                <span>{formatTime(currentTime)}</span>
-                <span className="native-time-sep">/</span>
-                <span>{formatTime(duration)}</span>
-              </div>
-
-              {!isAdPlaying && !isMobileDevice && (
-                <>
-                  <button className="native-skip-btn" onClick={(e) => handleSeekOffset(-10, e)} title="10 Saniye Geri">
-                    <RotateCcw size={isFullscreen ? 19 : 16} />
-                  </button>
-                  <button className="native-skip-btn" onClick={(e) => handleSeekOffset(10, e)} title="10 Saniye İleri">
-                    <RotateCw size={isFullscreen ? 19 : 16} />
-                  </button>
-                </>
-              )}
-
-              {watchParty && (
-                <div className="native-volume-inline" onMouseLeave={() => setVolumeSliderOpen(false)}>
-                  <button 
-                    className="native-volume-inline-btn" 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!volumeSliderOpen) {
-                        setVolumeSliderOpen(true);
-                      } else {
-                        toggleMute(e);
-                      }
-                    }} 
-                    title={isMuted ? "Sesi Aç" : "Sesi Kapat"}
-                  >
-                    {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                  </button>
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={isMuted ? 0 : volume}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      if (onVolumeChange) onVolumeChange(val);
-                      if (val > 0) {
-                        if (onMuteChange) onMuteChange(false);
-                      } else {
-                        if (onMuteChange) onMuteChange(true);
-                      }
-                    }}
-                    className={`native-volume-inline-slider ${!volumeSliderOpen ? 'collapsed' : ''}`}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="native-right-controls">
+          {isFullscreenLandscape && (
+            <div className="native-fs-pill" onClick={(e) => e.stopPropagation()}>
               {!isAdPlaying && (
                 <>
                   <button
-                    className={`native-quality-btn ${isQualityMenuOpen ? 'active' : ''}`}
-                    onClick={e => { e.stopPropagation(); setIsQualityMenuOpen(v => !v); setIsSettingsOpen(false); }}
+                    type="button"
+                    className={`native-fs-pill-btn ${isQualityMenuOpen ? 'active' : ''}`}
+                    onClick={(e) => { e.stopPropagation(); setIsQualityMenuOpen((v) => !v); setIsSettingsOpen(false); }}
                     title="Video Kalitesi"
                   >
                     {qualityMode === 'auto' ? 'Oto' : (qualityMode === 'original' ? (effectiveOriginalHeight ? `${effectiveOriginalHeight}p` : 'Orijinal') : `${qualityMode}p`)}
                   </button>
-
                   <button
-                    className={`native-speed-text-btn ${isSettingsOpen ? 'active' : ''}`}
-                    onClick={e => { e.stopPropagation(); setIsSettingsOpen(v => !v); setIsQualityMenuOpen(false); }}
+                    type="button"
+                    className={`native-fs-pill-btn ${isSettingsOpen ? 'active' : ''}`}
+                    onClick={(e) => { e.stopPropagation(); setIsSettingsOpen((v) => !v); setIsQualityMenuOpen(false); }}
                     title="Oynatma Hızı"
                   >
                     {playbackRate === 1 ? '1x' : `${playbackRate}x`}
                   </button>
                 </>
               )}
-
               <button
-                className="native-fullscreen-btn"
-                onClick={toggleFullscreen}
-                title={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
-                aria-label={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
+                type="button"
+                className="native-fs-pill-btn icon-only"
+                onClick={toggleMute}
+                aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
               >
-                {isFullscreen ? <Minimize size={22} /> : <Maximize size={18} />}
+                {isMuted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+              </button>
+              <button
+                type="button"
+                className="native-fs-pill-btn icon-only"
+                onClick={toggleFullscreen}
+                aria-label="Tam Ekrandan Çık"
+                title="Tam Ekrandan Çık"
+              >
+                <Minimize size={19} />
               </button>
 
               {isQualityMenuOpen && (
-                <div className="native-quality-menu" onClick={e => e.stopPropagation()}>
-                  {availableQualities.map(item => (
+                <div className="native-quality-menu native-fs-dropdown-down" onClick={(e) => e.stopPropagation()}>
+                  {availableQualities.map((item) => (
                     <div key={item.value} className={`quality-item ${qualityMode === item.value ? 'active' : ''}`} onClick={() => handleQualityChange(item.value)}>
                       <span>{item.label}</span>
                       {qualityMode === item.value && <Check size={14} />}
@@ -2429,8 +2426,8 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
               )}
 
               {isSettingsOpen && (
-                <div className="native-speed-menu" onClick={e => e.stopPropagation()}>
-                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map(rate => (
+                <div className="native-speed-menu native-fs-dropdown-down" onClick={(e) => e.stopPropagation()}>
+                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
                     <div key={rate} className={`speed-item ${playbackRate === rate ? 'active' : ''}`} onClick={() => changePlaybackRate(rate)}>
                       <span>{rate === 1 ? 'Normal' : `${rate}x`}</span>
                       {playbackRate === rate && <Check size={14} />}
@@ -2439,29 +2436,300 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                 </div>
               )}
             </div>
-          </div>
+          )}
+        </div>
+      )}
 
-          <TimelineScrubPreview
-            currentTime={currentTime}
-            duration={duration}
-            previewSrc={src360 || src144 || srcOriginal || resolveVideoUrl(src)}
-            containerRef={containerRef}
-            fillRef={progressFillRef}
-            thumbRef={progressThumbRef}
-            disabled={isAdPlaying || (!showControls && !isFullscreen)}
-            formatTime={formatTime}
-            onScrubStart={() => {
-              if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-              setShowControls(true);
-            }}
-            onScrubMove={() => setShowControls(true)}
-            onScrubEnd={() => {
-              const el = getActiveEl();
-              if (el && !el.paused) startControlsTimeout(2800);
-            }}
-            onCommitSeek={handleCommitSeek}
-            className={`native-yt-timeline ${isAdPlaying ? 'ad-locked' : ''}`}
-          />
+      {!showCenterPlayBtn && (
+        <div
+          className={`native-controls-ui is-always-visible ${!showControls ? 'controls-hidden' : ''} ${(hasStartedPlayback || currentTime > 0) ? 'has-started' : ''} ${isFullscreen ? (isFullscreenLandscape ? 'fs-landscape-dock' : 'fs-portrait-dock') : ''}`}
+        >
+          <div className="native-controls-gradient" aria-hidden="true" />
+
+          {isFullscreen && isFullscreenLandscape ? (
+            /* Landscape Fullscreen Bottom Dock (X-style): [Play/Pause] [==== Flat Timeline ====] [Time] */
+            <div className="native-fs-landscape-bar">
+              <button
+                type="button"
+                className="native-fs-play-btn"
+                onClick={handlePlayPauseBtnClick}
+                aria-label={isPaused ? 'Oynat' : 'Duraklat'}
+              >
+                {isPaused ? <Play size={22} fill="currentColor" /> : <Pause size={22} fill="currentColor" />}
+              </button>
+
+              <div className="native-fs-landscape-timeline-slot">
+                <TimelineScrubPreview
+                  currentTime={currentTime}
+                  duration={duration}
+                  previewSrc={src360 || src144 || srcOriginal || resolveVideoUrl(src)}
+                  containerRef={containerRef}
+                  fillRef={progressFillRef}
+                  thumbRef={progressThumbRef}
+                  disabled={isAdPlaying}
+                  formatTime={formatTime}
+                  onScrubStart={() => {
+                    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+                    setShowControls(true);
+                  }}
+                  onScrubMove={() => setShowControls(true)}
+                  onScrubEnd={() => {
+                    const el = getActiveEl();
+                    if (el && !el.paused) startControlsTimeout(4000);
+                  }}
+                  onCommitSeek={handleCommitSeek}
+                  className={`native-yt-timeline fs-flat-timeline ${isAdPlaying ? 'ad-locked' : ''}`}
+                />
+              </div>
+
+              <div className="native-time-display native-fs-time">
+                <span>{formatTime(currentTime)}</span>
+                <span className="native-time-sep">/</span>
+                <span>{formatTime(duration)}</span>
+              </div>
+            </div>
+          ) : isFullscreen ? (
+            /* Portrait Fullscreen Bottom Dock (X-style): Flat Timeline on top, clean single control row below */
+            <div className="native-fs-portrait-dock-inner">
+              <TimelineScrubPreview
+                currentTime={currentTime}
+                duration={duration}
+                previewSrc={src360 || src144 || srcOriginal || resolveVideoUrl(src)}
+                containerRef={containerRef}
+                fillRef={progressFillRef}
+                thumbRef={progressThumbRef}
+                disabled={isAdPlaying}
+                formatTime={formatTime}
+                onScrubStart={() => {
+                  if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+                  setShowControls(true);
+                }}
+                onScrubMove={() => setShowControls(true)}
+                onScrubEnd={() => {
+                  const el = getActiveEl();
+                  if (el && !el.paused) startControlsTimeout(4000);
+                }}
+                onCommitSeek={handleCommitSeek}
+                className={`native-yt-timeline fs-flat-timeline ${isAdPlaying ? 'ad-locked' : ''}`}
+              />
+
+              <div className="native-bottom-row native-fs-portrait-row">
+                <div className="native-left-controls">
+                  <button
+                    type="button"
+                    className="native-fs-play-btn"
+                    onClick={handlePlayPauseBtnClick}
+                    aria-label={isPaused ? 'Oynat' : 'Duraklat'}
+                  >
+                    {isPaused ? <Play size={21} fill="currentColor" /> : <Pause size={21} fill="currentColor" />}
+                  </button>
+                  <div className="native-time-display native-fs-time">
+                    <span>{formatTime(currentTime)}</span>
+                    <span className="native-time-sep">/</span>
+                    <span>{formatTime(duration)}</span>
+                  </div>
+                </div>
+
+                <div className="native-right-controls">
+                  {!isAdPlaying && (
+                    <>
+                      <button
+                        type="button"
+                        className={`native-quality-btn ${isQualityMenuOpen ? 'active' : ''}`}
+                        onClick={(e) => { e.stopPropagation(); setIsQualityMenuOpen((v) => !v); setIsSettingsOpen(false); }}
+                        title="Video Kalitesi"
+                      >
+                        {qualityMode === 'auto' ? 'Oto' : (qualityMode === 'original' ? (effectiveOriginalHeight ? `${effectiveOriginalHeight}p` : 'Orijinal') : `${qualityMode}p`)}
+                      </button>
+                      <button
+                        type="button"
+                        className={`native-speed-text-btn ${isSettingsOpen ? 'active' : ''}`}
+                        onClick={(e) => { e.stopPropagation(); setIsSettingsOpen((v) => !v); setIsQualityMenuOpen(false); }}
+                        title="Oynatma Hızı"
+                      >
+                        {playbackRate === 1 ? '1x' : `${playbackRate}x`}
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="native-fullscreen-btn"
+                    onClick={toggleMute}
+                    aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                    title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                  >
+                    {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="native-fullscreen-btn"
+                    onClick={toggleFullscreen}
+                    title="Tam Ekrandan Çık"
+                    aria-label="Tam Ekrandan Çık"
+                  >
+                    <Minimize size={20} />
+                  </button>
+
+                  {isQualityMenuOpen && (
+                    <div className="native-quality-menu" onClick={(e) => e.stopPropagation()}>
+                      {availableQualities.map((item) => (
+                        <div key={item.value} className={`quality-item ${qualityMode === item.value ? 'active' : ''}`} onClick={() => handleQualityChange(item.value)}>
+                          <span>{item.label}</span>
+                          {qualityMode === item.value && <Check size={14} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {isSettingsOpen && (
+                    <div className="native-speed-menu" onClick={(e) => e.stopPropagation()}>
+                      {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                        <div key={rate} className={`speed-item ${playbackRate === rate ? 'active' : ''}`} onClick={() => changePlaybackRate(rate)}>
+                          <span>{rate === 1 ? 'Normal' : `${rate}x`}</span>
+                          {playbackRate === rate && <Check size={14} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Feed Mode: Tight bottom-row directly above flat bottom-edge timeline */
+            <>
+              <div className="native-bottom-row">
+                <div className="native-left-controls">
+                  <div className="native-time-display">
+                    <span>{formatTime(currentTime)}</span>
+                    <span className="native-time-sep">/</span>
+                    <span>{formatTime(duration)}</span>
+                  </div>
+
+                  {!isAdPlaying && !isMobileDevice && (
+                    <>
+                      <button className="native-skip-btn" onClick={(e) => handleSeekOffset(-10, e)} title="10 Saniye Geri">
+                        <RotateCcw size={16} />
+                      </button>
+                      <button className="native-skip-btn" onClick={(e) => handleSeekOffset(10, e)} title="10 Saniye İleri">
+                        <RotateCw size={16} />
+                      </button>
+                    </>
+                  )}
+
+                  {watchParty && (
+                    <div className="native-volume-inline" onMouseLeave={() => setVolumeSliderOpen(false)}>
+                      <button 
+                        className="native-volume-inline-btn" 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!volumeSliderOpen) {
+                            setVolumeSliderOpen(true);
+                          } else {
+                            toggleMute(e);
+                          }
+                        }} 
+                        title={isMuted ? "Sesi Aç" : "Sesi Kapat"}
+                      >
+                        {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                      </button>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={isMuted ? 0 : volume}
+                        onChange={(e) => {
+                          const val = parseFloat(e.target.value);
+                          if (onVolumeChange) onVolumeChange(val);
+                          if (val > 0) {
+                            if (onMuteChange) onMuteChange(false);
+                          } else {
+                            if (onMuteChange) onMuteChange(true);
+                          }
+                        }}
+                        className={`native-volume-inline-slider ${!volumeSliderOpen ? 'collapsed' : ''}`}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="native-right-controls">
+                  {!isAdPlaying && (
+                    <>
+                      <button
+                        className={`native-quality-btn ${isQualityMenuOpen ? 'active' : ''}`}
+                        onClick={e => { e.stopPropagation(); setIsQualityMenuOpen(v => !v); setIsSettingsOpen(false); }}
+                        title="Video Kalitesi"
+                      >
+                        {qualityMode === 'auto' ? 'Oto' : (qualityMode === 'original' ? (effectiveOriginalHeight ? `${effectiveOriginalHeight}p` : 'Orijinal') : `${qualityMode}p`)}
+                      </button>
+
+                      <button
+                        className={`native-speed-text-btn ${isSettingsOpen ? 'active' : ''}`}
+                        onClick={e => { e.stopPropagation(); setIsSettingsOpen(v => !v); setIsQualityMenuOpen(false); }}
+                        title="Oynatma Hızı"
+                      >
+                        {playbackRate === 1 ? '1x' : `${playbackRate}x`}
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    className="native-fullscreen-btn"
+                    onClick={toggleFullscreen}
+                    title="Tam Ekran"
+                    aria-label="Tam Ekran"
+                  >
+                    <Maximize size={18} />
+                  </button>
+
+                  {isQualityMenuOpen && (
+                    <div className="native-quality-menu" onClick={e => e.stopPropagation()}>
+                      {availableQualities.map(item => (
+                        <div key={item.value} className={`quality-item ${qualityMode === item.value ? 'active' : ''}`} onClick={() => handleQualityChange(item.value)}>
+                          <span>{item.label}</span>
+                          {qualityMode === item.value && <Check size={14} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {isSettingsOpen && (
+                    <div className="native-speed-menu" onClick={e => e.stopPropagation()}>
+                      {[0.5, 0.75, 1, 1.25, 1.5, 2].map(rate => (
+                        <div key={rate} className={`speed-item ${playbackRate === rate ? 'active' : ''}`} onClick={() => changePlaybackRate(rate)}>
+                          <span>{rate === 1 ? 'Normal' : `${rate}x`}</span>
+                          {playbackRate === rate && <Check size={14} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <TimelineScrubPreview
+                currentTime={currentTime}
+                duration={duration}
+                previewSrc={src360 || src144 || srcOriginal || resolveVideoUrl(src)}
+                containerRef={containerRef}
+                fillRef={progressFillRef}
+                thumbRef={progressThumbRef}
+                disabled={isAdPlaying || !showControls}
+                formatTime={formatTime}
+                onScrubStart={() => {
+                  if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+                  setShowControls(true);
+                }}
+                onScrubMove={() => setShowControls(true)}
+                onScrubEnd={() => {
+                  const el = getActiveEl();
+                  if (el && !el.paused) startControlsTimeout(4000);
+                }}
+                onCommitSeek={handleCommitSeek}
+                className={`native-yt-timeline feed-edge-timeline ${isAdPlaying ? 'ad-locked' : ''}`}
+              />
+            </>
+          )}
         </div>
       )}
     </div>

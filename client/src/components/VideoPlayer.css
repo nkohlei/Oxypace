@@ -417,14 +417,14 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 92px;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.42) 55%, transparent 100%);
+    height: 76px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.36) 58%, transparent 100%);
     pointer-events: none;
     z-index: 0;
     transition: opacity 0.24s ease;
 }
 
-/* Center Play / Pause Toggle Button (YouTube Style) */
+/* Center Play / Pause Toggle Button (Feed Only) */
 .native-center-toggle-btn {
     position: absolute;
     top: 50%;
@@ -465,7 +465,7 @@
     transform: translate(-50%, -50%) scale(0.88);
 }
 
-/* Bottom-Edge Draggable Timeline (Flush at bottom: 0 in Feed) */
+/* Bottom-Edge Draggable Timeline (Flat, NO circular thumb) */
 .native-progress-area {
     position: relative;
     z-index: 2;
@@ -479,63 +479,62 @@
     pointer-events: auto;
 }
 
+/* Feed bottom-edge timeline sits flush at bottom: 0 without pushing buttons upward */
+.native-progress-area.feed-edge-timeline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 18px;
+    z-index: 2;
+}
+
 .native-progress-track {
     width: 100%;
-    height: 3.5px;
+    height: 3px;
     background: rgba(255, 255, 255, 0.26);
     border-radius: 0;
     position: relative;
-    transition: height 0.18s ease, background-color 0.18s ease;
+    transition: height 0.16s ease, background-color 0.16s ease;
 }
 
 .native-progress-area:hover .native-progress-track,
 .native-progress-area.is-scrubbing .native-progress-track {
     height: 5px;
+    background: rgba(255, 255, 255, 0.34);
 }
 
 .native-progress-fill {
     height: 100%;
     background: #ffffff;
-    border-radius: 0;
+    border-radius: inherit;
     position: relative;
 }
 
+/* Flat modern scrub bar — no circular thumb knob anywhere */
 .native-progress-thumb {
-    width: 11px;
-    height: 11px;
-    background: #ffffff;
-    border-radius: 50%;
-    position: absolute;
-    right: -5.5px;
-    top: 50%;
-    transform: translate(-50%, -50%) scale(1);
-    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
-    transition: transform 0.16s ease, opacity 0.18s ease;
+    display: none !important;
 }
 
-.native-progress-area:hover .native-progress-thumb,
-.native-progress-area.is-scrubbing .native-progress-thumb {
-    transform: translate(-50%, -50%) scale(1.25);
-}
-
-/* Controls Row — Sits cleanly right above the bottom-edge timeline */
+/* Controls Row — Hugs tightly right above the bottom-edge timeline */
 .native-bottom-row {
     position: relative;
-    z-index: 2;
+    z-index: 3;
     display: flex;
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding: 12px 14px 4px 14px;
+    padding: 4px 12px 6px 12px;
     box-sizing: border-box;
-    pointer-events: auto;
+    pointer-events: none;
     transition: opacity 0.22s ease;
 }
 
 .native-left-controls {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
+    pointer-events: auto;
 }
 
 .native-play-pause-btn {
@@ -614,107 +613,280 @@
     backface-visibility: hidden !important;
 }
 
-/* Fullscreen Controls — Safe-Area Nav Clearance + Slightly Larger Buttons */
+/* Hide ambient grey blur backdrop in fullscreen for pure #000000 theater background */
+.native-player-container.is-fullscreen .native-player-backdrop,
+.native-player-container:fullscreen .native-player-backdrop,
+.native-player-container:-webkit-full-screen .native-player-backdrop {
+    display: none !important;
+}
+
+/* Fullscreen Top Bar (Back Button + Landscape Glass Control Pill) */
+.native-fs-topbar {
+    position: absolute;
+    top: calc(14px + max(env(safe-area-inset-top, 0px), var(--safe-area-top, 0px)));
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    z-index: 65;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    transition: opacity 0.24s ease;
+}
+
+.native-fs-topbar.controls-hidden {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.native-fs-back-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(16, 18, 24, 0.74);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    outline: none;
+    pointer-events: auto;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    transition: background-color 0.18s ease, transform 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.native-fs-back-btn:hover {
+    background: rgba(28, 32, 42, 0.88);
+}
+
+.native-fs-back-btn:active {
+    transform: scale(0.92);
+}
+
+.native-fs-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: rgba(16, 18, 24, 0.76);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+}
+
+.native-fs-pill-btn {
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 13px;
+    font-weight: 700;
+    min-height: 36px;
+    min-width: 36px;
+    padding: 0 10px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    outline: none;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.native-fs-pill-btn.icon-only {
+    padding: 0;
+    width: 36px;
+    height: 36px;
+}
+
+.native-fs-pill-btn:hover,
+.native-fs-pill-btn.active {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.native-fs-pill-btn:active {
+    transform: scale(0.93);
+}
+
+.native-fs-dropdown-down {
+    top: calc(100% + 8px) !important;
+    bottom: auto !important;
+    right: 0 !important;
+    left: auto !important;
+    width: 112px !important;
+    max-height: 210px !important;
+    overflow-y: auto !important;
+    border-radius: 12px !important;
+    background: rgba(16, 18, 24, 0.94) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72) !important;
+    padding: 5px 0 !important;
+}
+
+/* Fullscreen Controls — Portrait & Landscape Docks (X-Inspired Layout in Oxypace Style) */
 .native-player-container.is-fullscreen .native-controls-ui,
 .native-player-container:fullscreen .native-controls-ui,
 .native-player-container:-webkit-full-screen .native-controls-ui,
 .native-player-container:-moz-full-screen .native-controls-ui,
 .native-player-container:-ms-fullscreen .native-controls-ui {
     bottom: 0;
-    padding: 0 calc(22px + env(safe-area-inset-right, 0px)) calc(24px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 0px))) calc(22px + env(safe-area-inset-left, 0px)) !important;
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
     transform: translateZ(0) !important;
 }
 
-html.has-3button-nav .native-player-container.is-fullscreen .native-controls-ui,
-html.has-3button-nav .native-player-container:fullscreen .native-controls-ui,
-html.has-3button-nav .native-player-container:-webkit-full-screen .native-controls-ui {
-    padding-bottom: calc(32px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 48px))) !important;
+.native-controls-ui.fs-portrait-dock {
+    padding: 0 calc(16px + env(safe-area-inset-right, 0px)) calc(32px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 12px))) calc(16px + env(safe-area-inset-left, 0px)) !important;
+}
+
+html.has-3button-nav .native-controls-ui.fs-portrait-dock {
+    padding-bottom: calc(36px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 48px))) !important;
+}
+
+.native-controls-ui.fs-landscape-dock {
+    padding: 0 calc(24px + max(env(safe-area-inset-right, 0px), 12px)) calc(22px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 6px))) calc(24px + max(env(safe-area-inset-left, 0px), 12px)) !important;
+}
+
+html.has-3button-nav .native-controls-ui.fs-landscape-dock {
+    padding-bottom: calc(28px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 14px))) !important;
 }
 
 .native-player-container.is-fullscreen .native-controls-gradient,
 .native-player-container:fullscreen .native-controls-gradient,
 .native-player-container:-webkit-full-screen .native-controls-gradient {
-    height: 150px;
+    height: 156px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
 }
 
-.native-player-container.is-fullscreen .native-bottom-row,
-.native-player-container:fullscreen .native-bottom-row,
-.native-player-container:-webkit-full-screen .native-bottom-row {
-    padding: 10px 4px 10px 4px !important;
+.native-fs-portrait-dock-inner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 2px;
+    pointer-events: auto;
 }
 
-.native-player-container.is-fullscreen .native-progress-area,
-.native-player-container:fullscreen .native-progress-area,
-.native-player-container:-webkit-full-screen .native-progress-area {
-    height: 24px;
+.native-fs-portrait-row {
+    padding: 2px 0 0 0 !important;
+    pointer-events: auto !important;
+}
+
+.native-fs-landscape-bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    pointer-events: auto;
+}
+
+.native-fs-landscape-timeline-slot {
+    flex: 1;
+    min-width: 0;
+    display: flex;
     align-items: center;
 }
 
-.native-player-container.is-fullscreen .native-progress-track,
-.native-player-container:fullscreen .native-progress-track,
-.native-player-container:-webkit-full-screen .native-progress-track {
-    height: 4.5px;
+.native-fs-play-btn {
+    background: transparent;
+    border: none;
+    color: #ffffff;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    margin-left: -6px;
+    flex-shrink: 0;
+    outline: none;
+    transition: background-color 0.16s ease, transform 0.14s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.native-fs-play-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.native-fs-play-btn:active {
+    transform: scale(0.9);
+}
+
+.native-fs-time {
+    font-size: 13.5px !important;
+    font-weight: 600 !important;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+    gap: 4px !important;
+    opacity: 0.95;
+}
+
+/* Flat Rounded Fullscreen Timeline (NO circular thumb knob) */
+.native-progress-area.fs-flat-timeline {
+    position: relative !important;
+    width: 100%;
+    height: 24px !important;
+    display: flex;
+    align-items: center !important;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.native-progress-area.fs-flat-timeline .native-progress-track {
+    height: 3.5px;
+    background: rgba(255, 255, 255, 0.28);
     border-radius: 999px;
 }
 
-.native-player-container.is-fullscreen .native-progress-fill,
-.native-player-container:fullscreen .native-progress-fill,
-.native-player-container:-webkit-full-screen .native-progress-fill {
+.native-progress-area.fs-flat-timeline:hover .native-progress-track,
+.native-progress-area.fs-flat-timeline.is-scrubbing .native-progress-track {
+    height: 5.5px;
+    background: rgba(255, 255, 255, 0.36);
+}
+
+.native-progress-area.fs-flat-timeline .native-progress-fill {
+    border-radius: 999px;
+    background: #ffffff;
+}
+
+.native-controls-ui.fs-portrait-dock .native-right-controls {
+    gap: 8px !important;
+}
+
+.native-controls-ui.fs-portrait-dock .native-quality-btn,
+.native-controls-ui.fs-portrait-dock .native-speed-text-btn,
+.native-controls-ui.fs-portrait-dock .native-fullscreen-btn {
+    font-size: 13.5px !important;
+    font-weight: 700;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    padding: 6px 8px !important;
+    opacity: 0.94;
     border-radius: 999px;
 }
 
-.native-player-container.is-fullscreen .native-progress-thumb,
-.native-player-container:fullscreen .native-progress-thumb,
-.native-player-container:-webkit-full-screen .native-progress-thumb {
-    width: 14px;
-    height: 14px;
-}
-
-.native-player-container.is-fullscreen .native-center-toggle-btn,
-.native-player-container:fullscreen .native-center-toggle-btn,
-.native-player-container:-webkit-full-screen .native-center-toggle-btn {
-    width: 64px;
-    height: 64px;
-}
-
-.native-player-container.is-fullscreen .native-time-display,
-.native-player-container:fullscreen .native-time-display,
-.native-player-container:-webkit-full-screen .native-time-display {
-    font-size: 14px !important;
-    gap: 5px !important;
-}
-
-.native-player-container.is-fullscreen .native-right-controls,
-.native-player-container:fullscreen .native-right-controls,
-.native-player-container:-webkit-full-screen .native-right-controls {
-    gap: 14px !important;
-}
-
-.native-player-container.is-fullscreen .native-quality-btn,
-.native-player-container.is-fullscreen .native-speed-text-btn,
-.native-player-container.is-fullscreen .native-fullscreen-btn,
-.native-player-container:fullscreen .native-quality-btn,
-.native-player-container:fullscreen .native-speed-text-btn,
-.native-player-container:fullscreen .native-fullscreen-btn,
-.native-player-container:-webkit-full-screen .native-quality-btn,
-.native-player-container:-webkit-full-screen .native-speed-text-btn,
-.native-player-container:-webkit-full-screen .native-fullscreen-btn {
-    font-size: 14px !important;
-    min-width: 42px !important;
-    min-height: 42px !important;
-    padding: 8px 8px !important;
-    opacity: 0.92;
-}
-
-.native-player-container.is-fullscreen .native-mute-toggle,
-.native-player-container:fullscreen .native-mute-toggle,
-.native-player-container:-webkit-full-screen .native-mute-toggle {
-    width: 42px;
-    height: 42px;
-    right: calc(16px + env(safe-area-inset-right, 0px));
+.native-controls-ui.fs-portrait-dock .native-quality-btn:hover,
+.native-controls-ui.fs-portrait-dock .native-speed-text-btn:hover,
+.native-controls-ui.fs-portrait-dock .native-fullscreen-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    transform: none;
 }
 
 /* In fullscreen, hiding controls hides everything cleanly for immersive playback */
@@ -726,16 +898,16 @@ html.has-3button-nav .native-player-container:-webkit-full-screen .native-contro
 }
 
 .native-time-sep {
-    opacity: 0.3;
+    opacity: 0.45;
 }
 
-/* RIGHT CONTROLS (Speed) */
+/* RIGHT CONTROLS (Quality / Speed / Fullscreen) */
 .native-right-controls {
     display: flex;
     align-items: center;
-    gap: 15px;
-    /* More space between buttons */
+    gap: 12px;
     position: relative;
+    pointer-events: auto;
 }
 
 /* Minimalist Speed Text Button */
@@ -1010,35 +1182,35 @@ html.has-3button-nav .native-player-container:-webkit-full-screen .native-contro
         max-height: 300px;
     }
 
-    /* Compact YouTube-style feed controls directly above bottom-edge timeline */
-    .native-controls-ui {
+    /* Compact Feed-only mobile controls — strictly scoped with :not(.is-fullscreen) so Fullscreen docks are never overridden */
+    .native-player-container:not(.is-fullscreen) .native-controls-ui {
         padding: 0 !important;
     }
 
-    .native-bottom-row {
-        padding: 8px 10px 2px 10px !important;
+    .native-player-container:not(.is-fullscreen) .native-bottom-row {
+        padding: 2px 10px 6px 10px !important;
     }
 
-    .native-left-controls {
+    .native-player-container:not(.is-fullscreen) .native-left-controls {
         gap: 6px !important;
     }
 
-    .native-right-controls {
+    .native-player-container:not(.is-fullscreen) .native-right-controls {
         gap: 4px !important;
     }
 
-    .native-time-display {
+    .native-player-container:not(.is-fullscreen) .native-time-display {
         font-size: 11.5px !important;
-        gap: 2px !important;
+        gap: 3px !important;
         font-variant-numeric: tabular-nums;
     }
 
-    .native-quality-btn,
-    .native-speed-text-btn,
-    .native-fullscreen-btn {
-        padding: 5px 5px !important;
-        min-width: 32px;
-        min-height: 32px;
+    .native-player-container:not(.is-fullscreen) .native-quality-btn,
+    .native-player-container:not(.is-fullscreen) .native-speed-text-btn,
+    .native-player-container:not(.is-fullscreen) .native-fullscreen-btn {
+        padding: 4px 5px !important;
+        min-width: 28px;
+        min-height: 28px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -1046,18 +1218,18 @@ html.has-3button-nav .native-player-container:-webkit-full-screen .native-contro
         font-size: 11.5px !important;
     }
 
-    .native-center-toggle-btn {
-        width: 46px;
-        height: 46px;
+    .native-player-container:not(.is-fullscreen) .native-center-toggle-btn {
+        width: 44px;
+        height: 44px;
     }
 
-    /* Narrower, compact in-video popup menus on mobile */
-    .native-quality-menu,
-    .native-speed-menu {
+    /* Narrower, compact in-video popup menus on mobile feed */
+    .native-player-container:not(.is-fullscreen) .native-quality-menu,
+    .native-player-container:not(.is-fullscreen) .native-speed-menu {
         width: 86px !important;
         padding: 3px 0 !important;
-        bottom: 42px !important;
-        border-radius: 7px !important;
+        bottom: 36px !important;
+        border-radius: 8px !important;
         max-height: 180px !important;
         overflow-y: auto !important;
         scrollbar-width: none !important;
@@ -1069,16 +1241,16 @@ html.has-3button-nav .native-player-container:-webkit-full-screen .native-contro
         display: none !important;
     }
 
-    .native-quality-menu {
+    .native-player-container:not(.is-fullscreen) .native-quality-menu {
         right: 44px !important;
     }
 
-    .native-speed-menu {
+    .native-player-container:not(.is-fullscreen) .native-speed-menu {
         right: 14px !important;
     }
 
-    .quality-item,
-    .speed-item {
+    .native-player-container:not(.is-fullscreen) .quality-item,
+    .native-player-container:not(.is-fullscreen) .speed-item {
         padding: 5px 8px !important;
         font-size: 11px !important;
         gap: 4px !important;

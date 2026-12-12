@@ -7,7 +7,7 @@ import axios from 'axios';
 // @capgo/capacitor-updater (which remains in root package.json for Android).
 const CapacitorUpdater = registerPlugin('CapacitorUpdater');
 
-export const CURRENT_OTA_VERSION = '2.6.8-ota.5';
+export const CURRENT_OTA_VERSION = '2.6.8-ota.6';
 
 let otaInitialized = false;
 let otaDownloadInFlight = false;
