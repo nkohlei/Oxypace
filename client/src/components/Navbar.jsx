@@ -14,6 +14,7 @@ import { useActiveVoiceRoom } from '../context/VoiceContext';
 import { ConnectionState } from 'livekit-client';
 import './Navbar.css';
 import UserAvatar from './UserAvatar';
+import FadeTruncateText from './FadeTruncateText';
 import GhostModeBar from './GhostModeBar';
 import AddAccountModal from './AddAccountModal';
 import { useGlobalStore } from '../store/useGlobalStore';
@@ -355,7 +356,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                             </button>
                         )}
 
-                        {!hideThemeToggle && (
+                        {!user && !token && !hideThemeToggle && (
                             <button
                                 className="nav-theme-toggle-btn"
                                 onClick={toggleTheme}
@@ -453,7 +454,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                                  size={34}
                                              />
                                              <div className="dropdown-user-details">
-                                                 <span className="dropdown-username">{user?.username}</span>
+                                                 <FadeTruncateText className="dropdown-username">{user?.username}</FadeTruncateText>
                                                  <span className="dropdown-user-status">giriş yapıldı</span>
                                              </div>
                                          </Link>
@@ -502,7 +503,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                                                 className="saved-account-avatar"
                                                             />
                                                             <div className="saved-account-details">
-                                                                <span className="saved-account-name">{acc.username}</span>
+                                                                <FadeTruncateText className="saved-account-name">{acc.username}</FadeTruncateText>
                                                                 <span className="saved-account-action">Geçiş Yap</span>
                                                             </div>
                                                             <button
@@ -579,13 +580,43 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                         Ayarlar
                                     </Link>
                                     <div className="dropdown-divider" />
-                                    <button
-                                        className="dropdown-item logout"
-                                        onClick={handleRequestLogout}
-                                    >
-                                        <LogOut size={20} strokeWidth={1.5} />
-                                        Çıkış Yap
-                                    </button>
+                                    <div className="dropdown-footer-row">
+                                        <button
+                                            type="button"
+                                            className="dropdown-item logout dropdown-logout-compact"
+                                            onClick={handleRequestLogout}
+                                        >
+                                            <LogOut size={17} strokeWidth={1.6} />
+                                            <span>Çıkış</span>
+                                        </button>
+
+                                        {!hideThemeToggle && (
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-checked={!isDark}
+                                                className={`dropdown-theme-switch ${isDark ? 'is-dark' : 'is-light'}`}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    toggleTheme();
+                                                }}
+                                                title={isDark ? 'Aydınlık Tema' : 'Karanlık Tema'}
+                                                aria-label={isDark ? 'Aydınlık Temaya Geç' : 'Karanlık Temaya Geç'}
+                                            >
+                                                <span className="dts-track-icons" aria-hidden="true">
+                                                    <Moon size={11} strokeWidth={2.2} className="dts-bg-icon dts-bg-moon" />
+                                                    <Sun size={11} strokeWidth={2.2} className="dts-bg-icon dts-bg-sun" />
+                                                </span>
+                                                <span className="dts-thumb">
+                                                    {isDark ? (
+                                                        <Moon size={12} strokeWidth={2.4} />
+                                                    ) : (
+                                                        <Sun size={12} strokeWidth={2.4} />
+                                                    )}
+                                                </span>
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                             )}
                         </div>
