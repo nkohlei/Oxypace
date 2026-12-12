@@ -2667,6 +2667,7 @@ img.friend-avatar-img {
     .profile-page-content {
         padding: 0;
         height: auto !important;
+        min-height: calc(var(--app-vh, 100vh) - 56px);
         min-height: calc(100dvh - 56px);
         overflow: visible !important;
         flex: none !important;
@@ -3789,6 +3790,7 @@ img.friend-avatar-img {
     }
 
     .profile-edit-modal-dialog {
+        max-height: calc(var(--app-vh, 100vh) - 24px);
         max-height: calc(100dvh - 24px);
         border-radius: 8px !important;
         margin: auto;

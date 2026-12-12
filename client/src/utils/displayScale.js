@@ -42,6 +42,29 @@ export function getDisplayScaleSettings() {
     }
 }
 
+/**
+ * Measures whether Android System WebView OS textZoom (> 100%) is inflating
+ * root `rem` sizing beyond expected bounds, and returns a safe compensation
+ * factor so rem-converted headers/bars/sidebars never overflow or collide.
+ */
+function measureOsTextZoomCompensation() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return 1;
+    try {
+        const root = document.documentElement;
+        if (!root) return 1;
+        const vw = window.innerWidth || 0;
+        const expectedBasePx = vw <= 375 ? 14 : vw <= 768 ? 15 : 17;
+        const computedPx = parseFloat(window.getComputedStyle(root).fontSize || '0');
+        if (!Number.isFinite(computedPx) || computedPx <= 0) return 1;
+        // Only compensate when OS textZoom clearly inflates root font-size above +8%
+        const ratio = computedPx / expectedBasePx;
+        if (ratio > 1.08 && ratio < 2.2) {
+            return Number((1 / ratio).toFixed(3));
+        }
+    } catch (_) {}
+    return 1;
+}
+
 export function applyDisplayScale({ fontScale } = {}) {
     const current = getDisplayScaleSettings();
     const opt = fontScale !== undefined ? findOptionByScale(fontScale) : findOptionByScale(current.fontScale);
@@ -65,10 +88,15 @@ export function applyDisplayScale({ fontScale } = {}) {
         root.style.removeProperty('--oxypace-ui-scale');
         root.style.removeProperty('zoom');
 
-        root.style.setProperty('--oxypace-font-scale', String(opt.value));
+        // Measure OS textZoom cleanly before applying custom scale
+        root.removeAttribute('data-font-scaled');
+        const zoomComp = measureOsTextZoomCompensation();
+        const effectiveScale = Number((opt.value * zoomComp).toFixed(3));
+
+        root.style.setProperty('--oxypace-font-scale', String(effectiveScale));
         root.style.setProperty('--oxypace-layout-scale', String(opt.layoutScale));
 
-        if (opt.value !== 1.0) {
+        if (effectiveScale !== 1.0) {
             root.setAttribute('data-font-scaled', 'true');
         } else {
             root.removeAttribute('data-font-scaled');

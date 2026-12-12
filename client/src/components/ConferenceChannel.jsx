@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ConnectionState } from 'livekit-client';
+import { ConnectionState } from '../utils/voiceConnectionState';
 import axios from 'axios';
 import { useVoice } from '../context/VoiceContext';
 import { useSocket } from '../context/SocketContext';

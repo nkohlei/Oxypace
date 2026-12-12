@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, memo } from 'react';
+import { useState, useEffect, useRef, memo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
@@ -6,7 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { useGlobalStore } from '../store/useGlobalStore';
 import { useUploadStore } from '../store/useUploadStore';
-import CreatePortalModal from './CreatePortalModal';
+const CreatePortalModal = lazy(() => import('./CreatePortalModal'));
+import { isPerfLiteActive } from '../utils/performanceMode';
 import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import { prefetchPortal, prefetchExplore, prefetchInbox } from '../utils/bootPrefetch';
 import { preloadPortals } from '../utils/preloadUtils';
@@ -181,8 +182,15 @@ const PortalSidebar = () => {
             const now = Date.now();
             if (now - lastUnreadSyncRef.current > 15000) {
                 lastUnreadSyncRef.current = now;
-                syncUnreadCounts();
-                fetchUnreadMessagesCount();
+                if (isPerfLiteActive()) {
+                    setTimeout(() => {
+                        syncUnreadCounts();
+                        fetchUnreadMessagesCount();
+                    }, 400);
+                } else {
+                    syncUnreadCounts();
+                    fetchUnreadMessagesCount();
+                }
             }
             preloadPortals(filtered);
         }
@@ -427,9 +435,11 @@ const PortalSidebar = () => {
                 </div>
             </div>
 
-            {/* Create Portal Modal - Rendered at root level to bypass sidebar transforms */}
+            {/* Create Portal Modal - Lazy-loaded & rendered at root level to bypass sidebar transforms */}
             {showCreateModal && createPortal(
-                <CreatePortalModal onClose={() => setShowCreateModal(false)} />,
+                <Suspense fallback={null}>
+                    <CreatePortalModal onClose={() => setShowCreateModal(false)} />
+                </Suspense>,
                 document.body
             )}
         </>

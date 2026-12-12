@@ -1,7 +1,7 @@
 import { createContext, useContext, useCallback, useRef, useState, useEffect, useMemo } from 'react';
 import { useSocket } from './SocketContext';
 import { useAuth } from './AuthContext';
-import { ConnectionState } from 'livekit-client';
+import { ConnectionState } from '../utils/voiceConnectionState';
 import axios from 'axios';
 import { getImageUrl } from '../utils/imageUtils';
 import { registerPlugin, Capacitor } from '@capacitor/core';

@@ -1441,7 +1441,9 @@
     .settings-modal {
         width: 100% !important;
         max-width: 100% !important;
+        height: 86vh !important;
         height: 86dvh !important;
+        max-height: 86vh !important;
         max-height: 86dvh !important;
         border-radius: 18px 18px 0 0 !important;
         border-left: none !important;

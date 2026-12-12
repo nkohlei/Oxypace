@@ -105,11 +105,32 @@
     min-height: 0;
 }
 
-.layout-dynamic.grid-1 .vc-grid { grid-template-columns: 1fr; max-width: 600px; }
-.layout-dynamic.grid-2 .vc-grid { grid-template-columns: repeat(2, 1fr); max-width: 800px; }
-.layout-dynamic.grid-3 .vc-grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: 1fr 1fr; max-width: 800px; }
-.layout-dynamic.grid-3 .vc-card.role-grid:nth-child(3) { grid-column: 1 / -1; width: 50%; justify-self: center; }
-.layout-dynamic.grid-4 .vc-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); max-width: 1000px; }
+.layout-dynamic.grid-1 .vc-grid {
+    grid-template-columns: 1fr;
+    max-width: 600px;
+}
+
+.layout-dynamic.grid-2 .vc-grid {
+    grid-template-columns: repeat(2, 1fr);
+    max-width: 800px;
+}
+
+.layout-dynamic.grid-3 .vc-grid {
+    grid-template-columns: repeat(2, 1fr);
+    grid-template-rows: 1fr 1fr;
+    max-width: 800px;
+}
+
+.layout-dynamic.grid-3 .vc-card.role-grid:nth-child(3) {
+    grid-column: 1 / -1;
+    width: 50%;
+    justify-self: center;
+}
+
+.layout-dynamic.grid-4 .vc-grid {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    max-width: 1000px;
+}
 
 /* Spotlight Layout (Sidebar Carousel + Hero) */
 .layout-spotlight {
@@ -135,7 +156,7 @@
         box-sizing: border-box;
     }
 
-    .vc-carousel + .vc-hero {
+    .vc-carousel+.vc-hero {
         padding-left: 0 !important;
         padding-right: 80px !important;
     }
@@ -151,11 +172,14 @@
     #watch-party-portal-placeholder.watch-party-target-hero {
         position: absolute;
         top: 0;
-        left: 260px; /* 240px carousel + 20px gap */
-        right: 80px; /* 80px desktop padding */
-        bottom: 64px; /* 64px bottom padding matching .vc-viewport */
+        left: 260px;
+        /* 240px carousel + 20px gap */
+        right: 80px;
+        /* 80px desktop padding */
+        bottom: 64px;
+        /* 64px bottom padding matching .vc-viewport */
     }
-    
+
     #watch-party-portal-placeholder.watch-party-target-carousel {
         position: relative !important;
         top: auto !important;
@@ -181,7 +205,7 @@
         border-radius: 16px !important;
         overflow: hidden !important;
     }
-    
+
     #watch-party-portal-placeholder.watch-party-target-carousel {
         position: relative !important;
         top: auto !important;
@@ -189,19 +213,22 @@
         width: 120px !important;
         height: 120px !important;
         flex-shrink: 0 !important;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-        border: 1px solid rgba(255,255,255,0.2);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        border: 1px solid rgba(255, 255, 255, 0.2);
         border-radius: 12px !important;
     }
 }
 
-@media (max-width: 900px) and (orientation: landscape), (max-height: 520px) {
+@media (max-width: 900px) and (orientation: landscape),
+(max-height: 520px) {
     #watch-party-portal-placeholder.watch-party-target-hero {
         position: absolute !important;
         top: calc(50% - 8px) !important;
         left: 50% !important;
         transform: translate(-50%, -50%) !important;
+        height: calc(var(--app-vh, 100vh) - 56px) !important;
         height: calc(100dvh - 56px) !important;
+        width: calc((var(--app-vh, 100vh) - 56px) * 16 / 9) !important;
         width: calc((100dvh - 56px) * 16 / 9) !important;
         max-width: calc(100vw - 24px) !important;
         aspect-ratio: 16 / 9 !important;
@@ -239,8 +266,13 @@
     cursor: pointer;
 }
 
-.vc-card:hover { border-color: rgba(255, 255, 255, 0.1); }
-.vc-card.speaking { border-color: #00a8fc; }
+.vc-card:hover {
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.vc-card.speaking {
+    border-color: #00a8fc;
+}
 
 .vc-card-video-area {
     width: 100%;
@@ -464,6 +496,7 @@
         opacity: 0;
         transform: translateX(4px);
     }
+
     to {
         opacity: 1;
         transform: translateX(0);
@@ -562,7 +595,8 @@ html.has-3button-nav .vc-controls {
 }
 
 .leave-section {
-    padding: 10px; /* Square/Circular standalone look */
+    padding: 10px;
+    /* Square/Circular standalone look */
 }
 
 .vc-ctrl-btn {
@@ -589,12 +623,28 @@ html.has-3button-nav .vc-controls {
     height: 16px !important;
 }
 
-.vc-ctrl-btn:hover { background: rgba(255, 255, 255, 0.15); transform: translateY(-2px); }
-[data-theme='light'] .vc-ctrl-btn:hover { background: rgba(0, 0, 0, 0.1); }
+.vc-ctrl-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    transform: translateY(-2px);
+}
 
-.vc-ctrl-btn.danger { background: #f23f43 !important; color: white !important; }
-.vc-ctrl-btn.danger:hover { background: #e0383b !important; }
-.vc-ctrl-btn.active { background: #23a559 !important; color: white !important; }
+[data-theme='light'] .vc-ctrl-btn:hover {
+    background: rgba(0, 0, 0, 0.1);
+}
+
+.vc-ctrl-btn.danger {
+    background: #f23f43 !important;
+    color: white !important;
+}
+
+.vc-ctrl-btn.danger:hover {
+    background: #e0383b !important;
+}
+
+.vc-ctrl-btn.active {
+    background: #23a559 !important;
+    color: white !important;
+}
 
 /* Control Group (Integrated Arrows) - Desktop Style */
 .vc-ctrl-group {
@@ -639,13 +689,14 @@ html.has-3button-nav .vc-controls {
     border: none !important;
 }
 
-.vc-device-arrow:hover { 
-    color: #ffffff; 
-    background: rgba(255, 255, 255, 0.08); 
+.vc-device-arrow:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
 }
-[data-theme='light'] .vc-device-arrow:hover { 
-    color: var(--text-primary); 
-    background: rgba(0, 0, 0, 0.06); 
+
+[data-theme='light'] .vc-device-arrow:hover {
+    color: var(--text-primary);
+    background: rgba(0, 0, 0, 0.06);
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -770,8 +821,8 @@ html.has-3button-nav .vc-controls {
     transform: translateY(-8px) scale(0.95);
     transform-origin: top center;
     transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1),
-                opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-                transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+        opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
     pointer-events: none;
 }
 
@@ -797,6 +848,7 @@ html.has-3button-nav .vc-controls {
 .vc-container.vc-has-watchparty {
     pointer-events: none !important;
 }
+
 .vc-container.vc-has-watchparty .vc-card,
 .vc-container.vc-has-watchparty .vc-controls,
 .vc-container.vc-has-watchparty .vc-top-right-controls,
@@ -822,13 +874,16 @@ html.has-3button-nav .vc-controls {
 
 /* ─── Mobile Responsiveness ─── */
 @media (max-width: 768px) {
+
     /* Immersive Mode: Hide headers when inside a voice channel */
     .discord-layout.voice-channel-active .navbar {
         display: none !important;
     }
+
     .discord-layout.voice-channel-active .channel-top-bar {
         display: none !important;
     }
+
     .discord-layout.voice-channel-active .mobile-fab-create {
         display: none !important;
     }
@@ -837,13 +892,16 @@ html.has-3button-nav .vc-controls {
         position: fixed !important;
         top: 0 !important;
         left: 0 !important;
-        width: 100vw !important;
+        width: 100% !important;
+        height: 100vh !important;
+        height: var(--app-vh, 100vh) !important;
         height: 100dvh !important;
         z-index: 60 !important;
         margin: 0 !important;
         padding: 0 !important;
         background: transparent !important;
-        pointer-events: none !important; /* Passes taps on the video player below */
+        pointer-events: none !important;
+        /* Passes taps on the video player below */
     }
 
     [data-theme='light'] .vc-container {
@@ -1017,9 +1075,9 @@ html.has-3button-nav .vc-controls {
         gap: 3px !important;
     }
 
-    .vc-card.role-carousel .vc-card-name { 
-        font-size: 0.65rem !important; 
-        font-weight: 500 !important; 
+    .vc-card.role-carousel .vc-card-name {
+        font-size: 0.65rem !important;
+        font-weight: 500 !important;
         max-width: 48px !important;
     }
 
@@ -1089,10 +1147,12 @@ html.has-3button-nav .vc-controls {
 }
 
 /* Landscape Mode Adjustments */
-@media (max-width: 960px) and (orientation: landscape), (max-height: 520px) {
+@media (max-width: 960px) and (orientation: landscape),
+(max-height: 520px) {
     .discord-layout.voice-channel-active .navbar {
         display: none !important;
     }
+
     .vc-container {
         position: fixed;
         top: 0;
@@ -1104,6 +1164,7 @@ html.has-3button-nav .vc-controls {
         background: transparent !important;
         pointer-events: none !important;
     }
+
     .vc-container.lobby-bg,
     .vc-container.lobby-bg *,
     .vc-card,
@@ -1118,6 +1179,7 @@ html.has-3button-nav .vc-controls {
     .voice-chat-sidebar {
         pointer-events: auto !important;
     }
+
     .vc-top-right-controls {
         position: absolute !important;
         top: max(10px, calc(var(--safe-area-top, var(--system-top-height, env(safe-area-inset-top, 0px))) + 8px)) !important;
@@ -1127,6 +1189,7 @@ html.has-3button-nav .vc-controls {
         gap: 8px !important;
         z-index: 1200 !important;
     }
+
     .layout-spotlight .vc-carousel {
         bottom: 12px !important;
         right: 16px !important;
@@ -1203,7 +1266,7 @@ html.has-3button-nav .vc-controls {
         border: none !important;
         box-shadow: none !important;
         color: rgba(255, 255, 255, 0.7) !important;
-        width: 16px !important; 
+        width: 16px !important;
         height: 32px !important;
         border-radius: 50% !important;
     }
@@ -1219,7 +1282,10 @@ html.has-3button-nav .vc-controls {
         height: 36px !important;
     }
 
-    .vc-ctrl-btn svg { width: 16px !important; height: 16px !important; }
+    .vc-ctrl-btn svg {
+        width: 16px !important;
+        height: 16px !important;
+    }
 
     /* Force vertical stacking for unfocused dynamic grid when NOT spotlight */
     .vc-grid {
@@ -1299,7 +1365,8 @@ html.has-3button-nav .vc-controls {
     }
 }
 
-@media (max-width: 960px) and (orientation: landscape), (max-height: 520px) {
+@media (max-width: 960px) and (orientation: landscape),
+(max-height: 520px) {
     .voice-chat-sidebar {
         width: min(296px, calc(100vw - 24px)) !important;
         max-width: calc(100vw - 24px) !important;
@@ -1319,7 +1386,7 @@ html.has-3button-nav .vc-controls {
     border: 1px solid var(--border-subtle);
     border-radius: 16px;
     padding: 12px;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
     z-index: 1001 !important;
 }
 
@@ -1335,8 +1402,14 @@ html.has-3button-nav .vc-controls {
     transition: all 0.2s;
 }
 
-.vc-device-option:hover { background: rgba(255,255,255,0.05); }
-.vc-device-option.active { background: rgba(35, 165, 89, 0.15); color: #23a559; }
+.vc-device-option:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.vc-device-option.active {
+    background: rgba(35, 165, 89, 0.15);
+    color: #23a559;
+}
 
 .vc-more-dropdown {
     position: absolute;
@@ -1350,7 +1423,7 @@ html.has-3button-nav .vc-controls {
     -webkit-backdrop-filter: blur(24px) saturate(200%);
     border: 1px solid var(--border-subtle);
     border-radius: 14px;
-    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
 }
 
 .vc-more-option {
@@ -1375,14 +1448,17 @@ html.has-3button-nav .vc-controls {
         min-width: 150px;
         padding: 4px;
     }
-    
+
     .vc-more-option {
         padding: 8px 10px;
         font-size: 12px;
     }
 }
 
-.vc-more-option:hover { background: rgba(255,255,255,0.05); color: white; }
+.vc-more-option:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: white;
+}
 
 /* Sub-panels (Lobby / Generating) */
 .vc-lobby {
@@ -1426,8 +1502,8 @@ html.has-3button-nav .vc-controls {
 }
 
 .glass-join-btn {
-    background: var(--bg-hover, rgba(255,255,255,0.1));
-    border: 1px solid var(--border-subtle, rgba(255,255,255,0.2));
+    background: var(--bg-hover, rgba(255, 255, 255, 0.1));
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.2));
     color: var(--text-primary, white);
 }
 
@@ -1442,7 +1518,10 @@ html.has-3button-nav .vc-controls {
     transform: translateY(-2px);
 }
 
-.glass-join-btn:hover { background: rgba(255,255,255,0.2); transform: translateY(-2px); }
+.glass-join-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: translateY(-2px);
+}
 
 .action-btn-large {
     font-weight: 600;
@@ -1557,7 +1636,9 @@ html.has-3button-nav .vc-controls {
     pointer-events: auto !important;
 }
 
-@media (max-width: 768px), (max-width: 960px) and (orientation: landscape), (max-height: 520px) {
+@media (max-width: 768px),
+(max-width: 960px) and (orientation: landscape),
+(max-height: 520px) {
     .vc-volume-dropdown-container {
         top: calc(100% + 10px);
         right: -40px;
@@ -2104,7 +2185,8 @@ html.has-3button-nav .vc-watch-popover {
     max-width: 240px !important;
     height: 44px !important;
     padding: 0 24px !important;
-    border-radius: 6px !important; /* Net dikdörtgen, sadece 6px hafif kavisli köşe */
+    border-radius: 6px !important;
+    /* Net dikdörtgen, sadece 6px hafif kavisli köşe */
     background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%) !important;
     color: #090b10 !important;
     font-size: 14px !important;
@@ -2282,6 +2364,7 @@ html.has-3button-nav .vc-watch-popover {
         transform: scale(0.7);
         opacity: 0;
     }
+
     100% {
         transform: scale(1);
         opacity: 1;
@@ -2332,7 +2415,9 @@ html.has-3button-nav .vc-watch-popover {
     transform: translate(-50%, 14px) !important;
 }
 
-@media (max-width: 768px), (max-width: 960px) and (orientation: landscape), (max-height: 520px) {
+@media (max-width: 768px),
+(max-width: 960px) and (orientation: landscape),
+(max-height: 520px) {
     .vc-controls.vc-controls-idle {
         opacity: 0 !important;
         visibility: hidden !important;
@@ -2340,7 +2425,3 @@ html.has-3button-nav .vc-watch-popover {
         transform: translate(-50%, 14px) scale(0.85) !important;
     }
 }
-
-
-
-

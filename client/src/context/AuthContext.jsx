@@ -226,28 +226,30 @@ export const AuthProvider = ({ children }) => {
                 }
             } catch (_) {}
 
-            // Auto-sync client app version and platform for admin tracking
-            try {
-                if (Capacitor.isNativePlatform()) {
-                    Promise.all([
-                        import('@capacitor/app').then(({ App: CapApp }) => CapApp.getInfo()).catch(() => null),
-                        getActiveOtaVersion().catch(() => null),
-                    ]).then(([info, otaVersion]) => {
+            // Auto-sync client app version and platform for admin tracking (deferred so cold boot stays unobstructed)
+            setTimeout(() => {
+                try {
+                    if (Capacitor.isNativePlatform()) {
+                        Promise.all([
+                            import('@capacitor/app').then(({ App: CapApp }) => CapApp.getInfo()).catch(() => null),
+                            getActiveOtaVersion().catch(() => null),
+                        ]).then(([info, otaVersion]) => {
+                            axios.post('/api/users/sync-version', {
+                                appVersion: info?.version || '2.6.8',
+                                versionCode: info?.build ? parseInt(info.build, 10) : 269,
+                                platform: 'android',
+                                ...(otaVersion ? { otaVersion } : {}),
+                            }, { headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
+                        }).catch(() => {});
+                    } else {
                         axios.post('/api/users/sync-version', {
-                            appVersion: info?.version || '2.6.7',
-                            versionCode: info?.build ? parseInt(info.build, 10) : 268,
-                            platform: 'android',
-                            ...(otaVersion ? { otaVersion } : {}),
+                            appVersion: 'Web',
+                            versionCode: 0,
+                            platform: 'web'
                         }, { headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-                    }).catch(() => {});
-                } else {
-                    axios.post('/api/users/sync-version', {
-                        appVersion: 'Web',
-                        versionCode: 0,
-                        platform: 'web'
-                    }, { headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-                }
-            } catch (_) {}
+                    }
+                } catch (_) {}
+            }, 3000);
         } catch (error) {
             console.error('Failed to fetch user:', error);
             // Only logout if it's a 401 (Unauthorized) to avoid logout on network errors

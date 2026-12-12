@@ -4,7 +4,7 @@ import { useVoice } from '../context/VoiceContext';
 import { useUI } from '../context/UIContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ConnectionState } from 'livekit-client';
+import { ConnectionState } from '../utils/voiceConnectionState';
 import { PhoneOff, MicOff, Mic, Pencil, Headphones, Settings, Forward } from 'lucide-react';
 import './UserBar.css';
 import UserAvatar from './UserAvatar';

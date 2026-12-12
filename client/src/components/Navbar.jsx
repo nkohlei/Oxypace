@@ -11,7 +11,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useSocket } from '../context/SocketContext';
 import { useUI } from '../context/UIContext';
 import { useActiveVoiceRoom } from '../context/VoiceContext';
-import { ConnectionState } from 'livekit-client';
+import { ConnectionState } from '../utils/voiceConnectionState';
 import './Navbar.css';
 import UserAvatar from './UserAvatar';
 import FadeTruncateText from './FadeTruncateText';

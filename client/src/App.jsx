@@ -48,10 +48,16 @@ const lazyWithRetry = (componentImport) =>
         }
     });
 
-// Preload core navigation chunks during idle time so tab switches never show a PageLoader flash
+// Preload core navigation chunks during idle time on fast desktop/flagship devices only.
+// On low-end / Android WebView (perf-lite), skip eager multi-chunk warming so cold boot
+// never freezes the main thread parsing 1.3+ MB of unused routes simultaneously.
 let coreChunksPreloaded = false;
 const warmCoreRouteChunks = () => {
     if (coreChunksPreloaded || typeof window === 'undefined') return;
+    if (isPerfLiteActive()) {
+        coreChunksPreloaded = true;
+        return;
+    }
     coreChunksPreloaded = true;
     const loadCore = () => {
         import('./pages/Portal').catch(() => { });
@@ -63,9 +69,9 @@ const warmCoreRouteChunks = () => {
         import('./pages/PostDetail').catch(() => { });
     };
     if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(loadCore, { timeout: 2000 });
+        window.requestIdleCallback(loadCore, { timeout: 2500 });
     } else {
-        setTimeout(loadCore, 900);
+        setTimeout(loadCore, 1200);
     }
 };
 
@@ -101,9 +107,33 @@ const DesktopOverlay = lazyWithRetry(() => import('./pages/DesktopOverlay'));
 const GlobalVideoPIP = lazyWithRetry(() => import('./components/GlobalVideoPIP'));
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { initPerformanceMode } from './utils/performanceMode';
+import { initPerformanceMode, isPerfLiteActive } from './utils/performanceMode';
 import { lockPortrait } from './utils/orientationManager';
 if (typeof document !== 'undefined') {
+    // Detect older Android System WebView (< Chromium 108) lacking `100dvh` support
+    // and sync an exact `--app-vh` fallback so layouts never collapse or overlap.
+    const docEl = document.documentElement;
+    const supportsDvh = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('height', '100dvh');
+    if (docEl && !supportsDvh) {
+        docEl.classList.add('legacy-webview');
+    }
+    let lastSyncedVh = 0;
+    const syncAppViewportHeight = () => {
+        if (!docEl) return;
+        const vv = window.visualViewport;
+        const nextH = Math.round(vv && vv.height > 120 ? vv.height : window.innerHeight);
+        if (nextH > 120 && Math.abs(nextH - lastSyncedVh) >= 1) {
+            lastSyncedVh = nextH;
+            docEl.style.setProperty('--app-vh', `${nextH}px`);
+        }
+    };
+    syncAppViewportHeight();
+    window.addEventListener('resize', syncAppViewportHeight, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(syncAppViewportHeight, 120), { passive: true });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncAppViewportHeight, { passive: true });
+    }
+
     if (Capacitor.isNativePlatform()) {
         document.body.classList.add('native-app');
         lockPortrait();
@@ -126,12 +156,17 @@ if (typeof document !== 'undefined') {
 if (typeof document !== 'undefined' && Capacitor.isNativePlatform()) {
     try {
         const sysPlugin = registerPlugin('SystemBarManager');
-        sysPlugin?.getInsets?.().then(res => {
-            if (res) {
+        let lastInsetSig = '';
+        const syncSystemBarInsets = () => {
+            sysPlugin?.getInsets?.().then(res => {
+                if (!res) return;
                 const navBottom = Math.round(res.navBottomDp || 0);
                 const statusTop = Math.round(res.statusBarTopDp || 0);
                 const is3Btn = !!res.is3ButtonNav;
                 const effectiveBottom = is3Btn ? Math.max(navBottom, 48) : navBottom;
+                const sig = `${statusTop}:${effectiveBottom}:${is3Btn ? 1 : 0}`;
+                if (sig === lastInsetSig) return;
+                lastInsetSig = sig;
                 const doc = document.documentElement;
                 if (doc) {
                     if (statusTop > 0) {
@@ -141,17 +176,23 @@ if (typeof document !== 'undefined' && Capacitor.isNativePlatform()) {
                     if (is3Btn) {
                         doc.classList.add('has-3button-nav');
                         doc.classList.remove('has-gesture-nav');
-                        doc.style.setProperty('--safe-area-bottom', `${effectiveBottom}px`);
-                        doc.style.setProperty('--system-nav-height', `${effectiveBottom}px`);
                     } else {
                         doc.classList.remove('has-3button-nav');
                         doc.classList.add('has-gesture-nav');
-                        doc.style.setProperty('--safe-area-bottom', `${effectiveBottom}px`);
-                        doc.style.setProperty('--system-nav-height', `${effectiveBottom}px`);
                     }
+                    doc.style.setProperty('--safe-area-bottom', `${effectiveBottom}px`);
+                    doc.style.setProperty('--system-nav-height', `${effectiveBottom}px`);
                 }
-            }
-        }).catch(() => { });
+            }).catch(() => { });
+        };
+        // Retry insets on slow low-end cold boot where native WindowInsetsCompat resolves after t=0ms
+        syncSystemBarInsets();
+        setTimeout(syncSystemBarInsets, 350);
+        setTimeout(syncSystemBarInsets, 1200);
+        window.addEventListener('orientationchange', () => setTimeout(syncSystemBarInsets, 200), { passive: true });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') syncSystemBarInsets();
+        });
     } catch (e) { }
 }
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -735,9 +776,9 @@ const AppLayout = () => {
             document.documentElement.classList.add('discord-layout-active');
             document.body.classList.add('discord-layout-active');
 
-            if (root && root.style.height !== '100dvh') {
-                root.style.height = '100dvh';
-                root.style.maxHeight = '100dvh';
+            if (root && root.style.height !== '100%') {
+                root.style.height = '100%';
+                root.style.maxHeight = '100%';
                 root.style.overflow = 'hidden';
             }
 
@@ -1176,13 +1217,17 @@ import { initOtaUpdater } from './utils/otaUpdater';
 
 function App() {
     useEffect(() => {
-        let startupTimer = null;
+        let otaStartupTimer = null;
+        let permissionsTimer = null;
         if (Capacitor.isNativePlatform()) {
-            // Defer non-critical native startup work so initial mount & first taps stay unblocked
-            startupTimer = setTimeout(() => {
+            // Stagger non-critical native startup work so cold boot on low-end devices
+            // renders & accepts taps smoothly without a multi-second main-thread freeze.
+            otaStartupTimer = setTimeout(() => {
                 initOtaUpdater();
+            }, 1200);
+            permissionsTimer = setTimeout(() => {
                 requestNativePermissions();
-            }, 1500);
+            }, 2800);
 
             // Handle Deep Linking for Google Auth, App Links (https://oxypace.com.tr/...), and custom schemes
             CapacitorApp.addListener('appUrlOpen', (event) => {
@@ -1262,7 +1307,8 @@ function App() {
         };
         document.addEventListener('contextmenu', handleContextMenu);
         return () => {
-            if (startupTimer) clearTimeout(startupTimer);
+            if (otaStartupTimer) clearTimeout(otaStartupTimer);
+            if (permissionsTimer) clearTimeout(permissionsTimer);
             document.removeEventListener('click', handleExternalLinks);
             document.removeEventListener('contextmenu', handleContextMenu);
         };

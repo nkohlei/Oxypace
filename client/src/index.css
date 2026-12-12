@@ -98,6 +98,21 @@ html[data-font-scaled="true"] {
   font-size: calc(16px * var(--oxypace-font-scale, 1));
 }
 
+@media (max-width: 768px) {
+  html[data-font-scaled="true"] {
+    font-size: calc(15px * var(--oxypace-font-scale, 1));
+  }
+}
+
+@media (max-width: 375px) {
+  html {
+    font-size: 14px;
+  }
+  html[data-font-scaled="true"] {
+    font-size: calc(14px * var(--oxypace-font-scale, 1));
+  }
+}
+
 /* Single-line smooth fade-out truncation (applied only when overflowing via FadeTruncateText) */
 .fade-truncate {
   display: block;
@@ -327,6 +342,24 @@ html {
   height: 100%;
   background-color: var(--background);
   overflow-x: hidden !important;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Unlayered critical box-sizing & viewport reset so older Android WebView (< Chromium 99,
+   which ignores @layer) NEVER breaks width/padding calculations or image containment */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+}
+
+img {
+  max-width: 100%;
 }
 
 @layer app-base {
@@ -342,11 +375,19 @@ html {
     background-attachment: fixed;
     color: var(--text-primary);
     height: 100%;
+    min-height: 100vh;
+    min-height: var(--app-vh, 100vh);
     min-height: 100dvh;
     overflow-x: hidden !important;
     transition: background-color 0.3s ease, color 0.3s ease;
     padding: 0;
     margin: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  body {
+    background-attachment: scroll !important;
   }
 }
 
@@ -368,12 +409,9 @@ html {
   }
 }
 
-/* Global Hardware Acceleration for Scrolling */
+/* Sidebar hardware smoothness without permanent layer bloat */
 .portal-sidebar-wrapper {
-  will-change: transform, opacity;
-  transform: translateZ(0);
   backface-visibility: hidden;
-  perspective: 1000px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -386,14 +424,27 @@ html {
 html.discord-layout-active,
 body.discord-layout-active,
 body.discord-layout-active #root {
-  width: 100vw;
+  width: 100%;
+  max-width: 100%;
   height: 100%;
+  height: var(--app-vh, 100%);
+  height: 100dvh;
+  max-height: 100%;
+  max-height: var(--app-vh, 100%);
+  max-height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden !important;
 }
 
-/* Reusable Classes */
+html.legacy-webview.discord-layout-active,
+html.legacy-webview body.discord-layout-active,
+html.legacy-webview body.discord-layout-active #root {
+  height: var(--app-vh, 100vh) !important;
+  max-height: var(--app-vh, 100vh) !important;
+}
+
+/* Reusable Classes (no unconditional translateZ/will-change layer explosion on low-end GPUs) */
 .card {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
@@ -402,8 +453,6 @@ body.discord-layout-active #root {
   border-radius: 16px;
   box-shadow: none !important;
   transition: background 0.3s ease;
-  transform: translateZ(0);
-  will-change: transform, background;
 }
 
 /* Scrollbar - Hidden globally */
@@ -423,7 +472,7 @@ button,
   cursor: pointer;
   border: none !important;
   outline: none;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.15s ease;
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -433,8 +482,6 @@ button,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transform: translateZ(0);
-  will-change: transform, background;
 }
 
 button:hover,
@@ -497,9 +544,7 @@ textarea {
   width: 100%;
   font-size: 1rem;
   box-shadow: none !important;
-  transition: all 0.3s ease;
-  transform: translateZ(0);
-  will-change: transform, background-color;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 [data-theme='light'] input,
@@ -626,8 +671,6 @@ button,
   border-radius: 16px;
   position: relative;
   overflow: hidden;
-  transform: translateZ(0);
-  will-change: transform;
 }
 
 .glass-panel::before {
@@ -1043,6 +1086,48 @@ body.perf-lite *,
 body.perf-lite *::before,
 body.perf-lite *::after {
   scroll-behavior: auto !important;
+}
+
+/* Prevent GPU tile-pool exhaustion & spontaneous layer overlap on low-end Android WebViews */
+body.perf-lite button,
+body.perf-lite .btn,
+body.perf-lite input,
+body.perf-lite textarea,
+body.perf-lite .card,
+body.perf-lite .glass-panel {
+  will-change: auto !important;
+}
+
+body.perf-lite,
+body.native-app {
+  background-attachment: scroll !important;
+}
+
+/* Narrow low-end mobile viewport (320px–375px) anti-collision safeguards */
+@media (max-width: 375px) {
+  .navbar-container {
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    gap: 6px !important;
+  }
+
+  .event-horizon-nav-btn {
+    padding: 4px 6px !important;
+    margin-right: 6px !important;
+  }
+
+  .event-horizon-nav-btn .eh-line1,
+  .event-horizon-nav-btn .eh-line2 {
+    font-size: 9.5px !important;
+    letter-spacing: 0.06em !important;
+  }
+
+  .channel-top-bar,
+  .chat-header {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    gap: 6px !important;
+  }
 }
 
 /* ================================================================

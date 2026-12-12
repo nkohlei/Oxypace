@@ -7,7 +7,7 @@ import axios from 'axios';
 // @capgo/capacitor-updater (which remains in root package.json for Android).
 const CapacitorUpdater = registerPlugin('CapacitorUpdater');
 
-export const CURRENT_OTA_VERSION = '2.6.8-ota.16';
+export const CURRENT_OTA_VERSION = '2.6.8-ota.17';
 
 let otaInitialized = false;
 let otaDownloadInFlight = false;
@@ -425,7 +425,7 @@ export async function initOtaUpdater() {
         const bundleInfo = await getActiveBundleInfo();
         if (bundleInfo?.version) {
             localStorage.setItem('oxypace_ota_version', String(bundleInfo.version));
-            reportOtaVersionToServer(bundleInfo.version);
+            setTimeout(() => reportOtaVersionToServer(bundleInfo.version), 3200);
 
             const pendingToast = localStorage.getItem('oxypace_pending_ota_toast');
             const lastSeenOta = localStorage.getItem('oxypace_last_seen_ota');
