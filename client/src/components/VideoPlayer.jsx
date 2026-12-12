@@ -1737,6 +1737,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         setCurrentTime(el.currentTime);
         if (el.duration > 0) applyImperativeProgress(el.currentTime, el.duration);
       }
+      showControlsRef.current = true;
       setShowControls(true);
       if (el && !el.paused) {
         startControlsTimeout(4000);
@@ -1748,6 +1749,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
 
     // Controls are visible -> hide controls immediately
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    showControlsRef.current = false;
     setShowControls(false);
   }, [activeVideo, applyImperativeProgress, startControlsTimeout]);
 
@@ -1867,7 +1869,10 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     } else {
       setIsMuted(!isMuted);
     }
-  }, [isMuted, onMuteChange, setIsMuted]);
+    if (showControlsRef.current) {
+      startControlsTimeout(4000);
+    }
+  }, [isMuted, onMuteChange, setIsMuted, startControlsTimeout]);
 
   const formatTime = (s) => {
     if (!s || isNaN(s)) return '0:00';
@@ -2026,32 +2031,44 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     };
   }, []);
 
-  const handleMouseMove = useCallback((e) => {
+  const handlePointerMove = useCallback((e) => {
+    // Strictly ignore touch/pen events so mobile taps never pre-open controls before click
+    if (isMobileDevice || (e && e.pointerType && e.pointerType !== 'mouse')) return;
     if (isSettingsOpen || isQualityMenuOpen) {
-      if (!showControls) setShowControls(true);
+      if (!showControlsRef.current) {
+        showControlsRef.current = true;
+        setShowControls(true);
+      }
       return;
     }
     const isFs = !!document.fullscreenElement;
     if (isFs) {
       const t = 10;
       if (e.clientX <= t || e.clientX >= window.innerWidth - t || e.clientY <= t || e.clientY >= window.innerHeight - t) {
-        if (showControls) setShowControls(false);
+        if (showControlsRef.current) {
+          showControlsRef.current = false;
+          setShowControls(false);
+        }
         if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
         return;
       }
     }
-    if (!showControls) {
+    if (!showControlsRef.current) {
+      showControlsRef.current = true;
       setShowControls(true);
     }
     startControlsTimeout(4000);
-  }, [isSettingsOpen, isQualityMenuOpen, showControls, startControlsTimeout]);
+  }, [isMobileDevice, isSettingsOpen, isQualityMenuOpen, startControlsTimeout]);
 
-  const handleMouseEnter = useCallback(() => {
-    if (!showControls) {
+  const handlePointerEnter = useCallback((e) => {
+    // Strictly ignore touch/pen events so mobile taps never pre-open controls before click
+    if (isMobileDevice || (e && e.pointerType && e.pointerType !== 'mouse')) return;
+    if (!showControlsRef.current) {
+      showControlsRef.current = true;
       setShowControls(true);
     }
     startControlsTimeout(4000);
-  }, [showControls, startControlsTimeout]);
+  }, [isMobileDevice, startControlsTimeout]);
 
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER
@@ -2178,8 +2195,8 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       className={`native-player-container left-aligned v16-scale ${orientationClass} ${className || ''} ${isFullscreen ? 'is-fullscreen' : ''} ${isQualityMenuOpen || isSettingsOpen ? 'has-open-menu' : ''}`}
       style={containerStyle}
       onClick={handleVideoAreaClick}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={handleMouseEnter}
+      onPointerMove={handlePointerMove}
+      onPointerEnter={handlePointerEnter}
     >
       {isProcessingOverlayVisible && (
         <div className="native-video-transcoding-overlay" onClick={(e) => e.stopPropagation()}>
