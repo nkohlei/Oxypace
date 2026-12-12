@@ -104,7 +104,7 @@ export function clampOffset(offset, naturalWidth, naturalHeight, scale, cropWidt
  * @param {{width: number, height: number}} outputSize - Çıktı çözünürlüğü (örn. 512x512)
  * @returns {Promise<Blob>}
  */
-export async function cropImage(image, cropSize, scale, offset, rotation = 0, outputSize = { width: 512, height: 512 }, mimeType = 'image/jpeg') {
+export async function cropImage(image, cropSize, scale, offset, rotation = 0, outputSize = { width: 512, height: 512 }, mimeType = 'image/jpeg', flipX = false) {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
 
@@ -132,8 +132,8 @@ export async function cropImage(image, cropSize, scale, offset, rotation = 0, ou
     const rad = (rotation * Math.PI) / 180;
     ctx.rotate(rad);
 
-    // Zoom ölçeğini uygula
-    ctx.scale(scale * k, scale * k);
+    // Zoom ve yatay ayna (flipX) ölçeğini uygula
+    ctx.scale(flipX ? -scale * k : scale * k, scale * k);
 
     // Orijinal görseli kendi merkezine göre çiz
     const w = image.naturalWidth || image.width;

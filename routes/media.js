@@ -374,7 +374,7 @@ router.post('/process-gif', auth, (req, res, next) => {
             scale, offsetX, offsetY,
             cropWidth, cropHeight,
             outputWidth, outputHeight,
-            rotation, purpose
+            rotation, flipX, purpose
         } = req.body;
 
         // Accept file either as direct upload (multipart) or fallback to R2 key
@@ -421,10 +421,15 @@ router.post('/process-gif', auth, (req, res, next) => {
             const outW = Math.max(1, Math.round(Number(outputWidth) || 512));
             const outH = Math.max(1, Math.round(Number(outputHeight) || 512));
 
+            const shouldFlipX = flipX === true || flipX === 'true' || flipX === '1';
+
             let pipeline = sharp(inputBuffer, { animated: true, limitInputPixels: false });
 
             if (normalizedAngle !== 0) {
                 pipeline = pipeline.rotate(normalizedAngle);
+            }
+            if (shouldFlipX) {
+                pipeline = pipeline.flop();
             }
 
             if (scale && cropWidth && cropHeight) {

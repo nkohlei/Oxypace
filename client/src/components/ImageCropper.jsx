@@ -7,7 +7,7 @@ import {
     getCropRect,
 } from '../utils/cropperUtils';
 import axios from 'axios';
-import { X, RotateCcw, RotateCw, ZoomIn, ZoomOut, RefreshCw, Compass } from 'lucide-react';
+import { X, RotateCcw, RotateCw, ZoomIn, ZoomOut, RefreshCw, Compass, FlipHorizontal2 } from 'lucide-react';
 import { uploadFile } from '../utils/uploadUtils';
 import './ImageCropper.css';
 
@@ -84,6 +84,7 @@ const ImageCropper = ({
     const [minScale, setMinScale] = useState(1);
     const [offset, setOffset] = useState({ x: 0, y: 0 });
     const [rotation, setRotation] = useState(0); // Derece (-180 ile +180)
+    const [flipX, setFlipX] = useState(false);   // Yatay ayna görüntüsü
     const [hasInteracted, setHasInteracted] = useState(false);
     const [showConfirmClose, setShowConfirmClose] = useState(false);
     const initialScaleRef = useRef(1);
@@ -114,6 +115,7 @@ const ImageCropper = ({
                 initialScaleRef.current = initialMin;
                 setOffset({ x: 0, y: 0 });
                 setRotation(0);
+                setFlipX(false);
                 setHasInteracted(false);
                 setShowConfirmClose(false);
                 setLoading(false);
@@ -158,7 +160,33 @@ const ImageCropper = ({
         handleRotationChange(rotation + delta);
     };
 
-    // Sıfırla (Ölçek, Açı ve Konum)
+    // Yatay ayna görüntüsüne çevirme (mevcut kadrajı ekrana göre birebir aynalar)
+    const handleToggleFlipX = () => {
+        if (!imageObj) return;
+        setHasInteracted(true);
+        const nextRot = rotation === 0 ? 0 : -rotation;
+        const w = imageObj.naturalWidth || imageObj.width;
+        const h = imageObj.naturalHeight || imageObj.height;
+        const newMin = getMinScale(w, h, cropSize.width, cropSize.height, nextRot);
+        const newScale = Math.max(scale, newMin);
+        const mirroredOffset = clampOffset(
+            { x: -offset.x, y: offset.y },
+            w,
+            h,
+            newScale,
+            cropSize.width,
+            cropSize.height,
+            nextRot
+        );
+
+        setFlipX((prev) => !prev);
+        setRotation(nextRot);
+        setMinScale(newMin);
+        setScale(newScale);
+        setOffset(mirroredOffset);
+    };
+
+    // Sıfırla (Ölçek, Açı, Ayna ve Konum)
     const handleReset = () => {
         if (!imageObj) return;
         const w = imageObj.naturalWidth || imageObj.width;
@@ -166,6 +194,7 @@ const ImageCropper = ({
         const initialMin = getMinScale(w, h, cropSize.width, cropSize.height, 0);
 
         setRotation(0);
+        setFlipX(false);
         setMinScale(initialMin);
         setScale(initialMin);
         setOffset({ x: 0, y: 0 });
@@ -218,6 +247,7 @@ const ImageCropper = ({
     const isCropperDirty = () => {
         if (hasInteracted) return true;
         if (rotation !== 0) return true;
+        if (flipX) return true;
         if (Math.abs(scale - initialScaleRef.current) > 0.005) return true;
         if (Math.abs(offset.x) > 1 || Math.abs(offset.y) > 1) return true;
         return false;
@@ -496,6 +526,7 @@ const ImageCropper = ({
                         formData.append('outputWidth', outputSize.width);
                         formData.append('outputHeight', outputSize.height);
                         formData.append('rotation', rotation || 0);
+                        formData.append('flipX', flipX ? 'true' : 'false');
                         formData.append('purpose', uploadPurpose);
                         if (portalId) {
                             formData.append('portalId', portalId);
@@ -536,7 +567,8 @@ const ImageCropper = ({
                     offset,
                     rotation,
                     outputSize,
-                    mimeType
+                    mimeType,
+                    flipX
                 );
                 onComplete(blob);
             }
@@ -554,7 +586,7 @@ const ImageCropper = ({
         if (!imageObj) return {};
 
         return {
-            transform: `translate(calc(-50% + ${offset.x}px), calc(-50% - 24px + ${offset.y}px)) rotate(${rotation}deg) scale(${scale})`,
+            transform: `translate(calc(-50% + ${offset.x}px), calc(-50% - 24px + ${offset.y}px)) rotate(${rotation}deg) scale(${flipX ? -scale : scale}, ${scale})`,
             transformOrigin: 'center center',
             cursor: isDragging ? 'grabbing' : 'grab',
         };
@@ -694,8 +726,8 @@ const ImageCropper = ({
 
                 {/* Kontrol Paneli */}
                 <div className="cropper-controls-wrapper">
-                    {/* Hızlı Açı Butonları (0° butonu disabled edilmez, takılı kalmayı önler) */}
-                    {!isGif && (
+                    {/* Hızlı Açı, Ayna ve Sıfırlama Butonları */}
+                    {!isGif ? (
                         <div className="cropper-tool-bar">
                             <button
                                 type="button"
@@ -721,6 +753,18 @@ const ImageCropper = ({
 
                             <button
                                 type="button"
+                                className={`cropper-tool-btn ${flipX ? 'is-active' : ''}`}
+                                onClick={handleToggleFlipX}
+                                title="Ayna Görüntüsüne Çevir"
+                                aria-pressed={flipX}
+                                disabled={loading}
+                            >
+                                <FlipHorizontal2 size={14} strokeWidth={2.5} />
+                                <span>AYNA</span>
+                            </button>
+
+                            <button
+                                type="button"
                                 className="cropper-tool-btn"
                                 onClick={() => handleRotationChange(0)}
                                 title="Açıyı 0° Yap"
@@ -728,6 +772,31 @@ const ImageCropper = ({
                             >
                                 <Compass size={14} strokeWidth={2.5} />
                                 <span>0°</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="cropper-tool-btn cropper-tool-btn-reset"
+                                onClick={handleReset}
+                                title="Her Şeyi Sıfırla"
+                                disabled={loading}
+                            >
+                                <RefreshCw size={14} strokeWidth={2.5} />
+                                <span>SIFIRLA</span>
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="cropper-tool-bar">
+                            <button
+                                type="button"
+                                className={`cropper-tool-btn ${flipX ? 'is-active' : ''}`}
+                                onClick={handleToggleFlipX}
+                                title="Ayna Görüntüsüne Çevir"
+                                aria-pressed={flipX}
+                                disabled={loading}
+                            >
+                                <FlipHorizontal2 size={14} strokeWidth={2.5} />
+                                <span>AYNA</span>
                             </button>
 
                             <button
