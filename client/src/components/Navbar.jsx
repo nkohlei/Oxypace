@@ -264,6 +264,8 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
     }
 
     const otherAccounts = (savedAccounts || []).filter(acc => acc.userId !== user?._id);
+    const previewSavedAccounts = otherAccounts.slice(0, 3);
+    const savedCountClass = previewSavedAccounts.length > 0 ? `has-saved-${previewSavedAccounts.length}` : 'has-saved-0';
 
     return (
         <>
@@ -436,7 +438,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                 </div>
                             )}
                             {showMenu && (
-                                <div className="header-dropdown glass-panel">
+                                <div className={`header-dropdown glass-panel ${savedCountClass}`}>
                                     {/* Dropdown Header Row - Link to Profile & Account Switcher Toggle */}
                                     <div className="dropdown-header-row">
                                         <Link 
@@ -451,7 +453,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                                  src={user?.profile?.avatar}
                                                  alt="Avatar"
                                                  className="dropdown-avatar"
-                                                 size={34}
+                                                 size={32}
                                              />
                                              <div className="dropdown-user-details">
                                                  <FadeTruncateText className="dropdown-username">{user?.username}</FadeTruncateText>
@@ -461,7 +463,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
 
                                         <button
                                             type="button"
-                                            className={`dropdown-switch-toggle-btn ${showAccountSwitcher ? 'active' : ''}`}
+                                            className={`dropdown-switch-toggle-btn ${previewSavedAccounts.length > 0 ? 'has-avatars' : ''} ${showAccountSwitcher ? 'active' : ''}`}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 setShowAccountSwitcher(prev => !prev);
@@ -470,7 +472,26 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                             aria-label="Hesap Değiştir"
                                             aria-expanded={showAccountSwitcher}
                                         >
-                                            <ChevronDown size={15} className={`switch-arrow-icon ${showAccountSwitcher ? 'rotated' : ''}`} />
+                                            {previewSavedAccounts.length > 0 ? (
+                                                <span className="dropdown-saved-avatar-stack">
+                                                    {previewSavedAccounts.map((acc, idx) => (
+                                                        <span
+                                                            key={acc.userId}
+                                                            className="dropdown-saved-mini-ring"
+                                                            style={{ zIndex: previewSavedAccounts.length - idx }}
+                                                        >
+                                                            <UserAvatar
+                                                                src={acc.profile?.avatar}
+                                                                alt={acc.username}
+                                                                size={20}
+                                                                className="dropdown-saved-mini-avatar"
+                                                            />
+                                                        </span>
+                                                    ))}
+                                                </span>
+                                            ) : (
+                                                <ChevronDown size={15} className={`switch-arrow-icon ${showAccountSwitcher ? 'rotated' : ''}`} />
+                                            )}
                                         </button>
                                     </div>
 
