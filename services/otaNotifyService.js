@@ -31,6 +31,11 @@ export async function broadcastOtaUpdateIfNeeded({
         return { skipped: true, reason: 'no_ota_version' };
     }
 
+    if (!force && APP_VERSION_CONFIG.silentOta === true) {
+        console.log(`🔕 [OTA AutoNotify] Silent OTA flag enabled for ${targetOtaVersion} — skipping update notification.`);
+        return { skipped: true, reason: 'silent_ota', version: targetOtaVersion };
+    }
+
     if (requireBundleFile) {
         try {
             const stat = fs.statSync(BUNDLE_PATH);

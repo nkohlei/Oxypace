@@ -391,77 +391,145 @@
     }
 }
 
-/* --- TERTEMİZ CUSTOM KONTROLLER (Her Zaman Görünür) --- */
+/* --- YOUTUBE-STYLE CUSTOM CONTROLS (Bottom-Edge Timeline + Center Play/Pause) --- */
 .native-controls-ui {
     position: absolute;
     bottom: 0;
     left: 0;
+    right: 0;
     width: 100%;
-    padding: 30px 20px 15px;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.95));
+    padding: 0;
+    background: transparent;
     z-index: 50;
     box-sizing: border-box;
     overflow: visible;
-    /* Her zaman görünür olması için hover şartları kaldırıldı */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
     opacity: 1;
     transform: none;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.24s ease;
+    pointer-events: none;
 }
 
-/* PROGRESS BAR (Parlayan mavi yok, standart beyaz/gri) */
-.native-progress-area {
-    width: 100%;
-    height: 10px;
+.native-controls-gradient {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 92px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.42) 55%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 0.24s ease;
+}
+
+/* Center Play / Pause Toggle Button (YouTube Style) */
+.native-center-toggle-btn {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1);
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(12, 14, 18, 0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
     display: flex;
     align-items: center;
+    justify-content: center;
     cursor: pointer;
-    margin-bottom: 8px;
+    z-index: 55;
+    padding: 0;
+    outline: none;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    transition: opacity 0.22s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.native-center-toggle-btn:hover {
+    background: rgba(12, 14, 18, 0.78);
+    transform: translate(-50%, -50%) scale(1.06);
+}
+
+.native-center-toggle-btn:active {
+    transform: translate(-50%, -50%) scale(0.92);
+}
+
+.native-center-toggle-btn.controls-hidden {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translate(-50%, -50%) scale(0.88);
+}
+
+/* Bottom-Edge Draggable Timeline (Flush at bottom: 0 in Feed) */
+.native-progress-area {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 18px;
+    display: flex;
+    align-items: flex-end;
+    cursor: pointer;
+    margin: 0;
+    padding: 0;
+    pointer-events: auto;
 }
 
 .native-progress-track {
     width: 100%;
-    height: 3px;
-    background: rgba(255, 255, 255, 0.15);
-    border-radius: 4px;
+    height: 3.5px;
+    background: rgba(255, 255, 255, 0.26);
+    border-radius: 0;
     position: relative;
-    transition: height 0.2s;
+    transition: height 0.18s ease, background-color 0.18s ease;
 }
 
-.native-progress-area:hover .native-progress-track {
+.native-progress-area:hover .native-progress-track,
+.native-progress-area.is-scrubbing .native-progress-track {
     height: 5px;
 }
 
 .native-progress-fill {
     height: 100%;
-    background: #fff;
-    border-radius: 4px;
+    background: #ffffff;
+    border-radius: 0;
     position: relative;
 }
 
 .native-progress-thumb {
-    width: 12px;
-    height: 12px;
-    background: #fff;
+    width: 11px;
+    height: 11px;
+    background: #ffffff;
     border-radius: 50%;
     position: absolute;
-    right: -6px;
+    right: -5.5px;
     top: 50%;
-    transform: translateY(-50%) scale(0);
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
-    transition: transform 0.2s;
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+    transition: transform 0.16s ease, opacity 0.18s ease;
 }
 
-.native-progress-area:hover .native-progress-thumb {
-    transform: translateY(-50%) scale(1.2);
+.native-progress-area:hover .native-progress-thumb,
+.native-progress-area.is-scrubbing .native-progress-thumb {
+    transform: translate(-50%, -50%) scale(1.25);
 }
 
-/* SÜRE GÖSTERİCİ (Sol Altta Sabit) */
+/* Controls Row — Sits cleanly right above the bottom-edge timeline */
 .native-bottom-row {
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    /* This pushes controls to both ends */
     width: 100%;
+    padding: 12px 14px 4px 14px;
+    box-sizing: border-box;
+    pointer-events: auto;
+    transition: opacity 0.22s ease;
 }
 
 .native-left-controls {
@@ -546,16 +614,115 @@
     backface-visibility: hidden !important;
 }
 
+/* Fullscreen Controls — Safe-Area Nav Clearance + Slightly Larger Buttons */
+.native-player-container.is-fullscreen .native-controls-ui,
 .native-player-container:fullscreen .native-controls-ui,
 .native-player-container:-webkit-full-screen .native-controls-ui,
 .native-player-container:-moz-full-screen .native-controls-ui,
 .native-player-container:-ms-fullscreen .native-controls-ui {
     bottom: 0;
-    padding: 30px 30px 20px;
+    padding: 0 calc(22px + env(safe-area-inset-right, 0px)) calc(24px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 0px))) calc(22px + env(safe-area-inset-left, 0px)) !important;
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
     transform: translateZ(0) !important;
+}
+
+html.has-3button-nav .native-player-container.is-fullscreen .native-controls-ui,
+html.has-3button-nav .native-player-container:fullscreen .native-controls-ui,
+html.has-3button-nav .native-player-container:-webkit-full-screen .native-controls-ui {
+    padding-bottom: calc(32px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-bottom, 48px))) !important;
+}
+
+.native-player-container.is-fullscreen .native-controls-gradient,
+.native-player-container:fullscreen .native-controls-gradient,
+.native-player-container:-webkit-full-screen .native-controls-gradient {
+    height: 150px;
+}
+
+.native-player-container.is-fullscreen .native-bottom-row,
+.native-player-container:fullscreen .native-bottom-row,
+.native-player-container:-webkit-full-screen .native-bottom-row {
+    padding: 10px 4px 10px 4px !important;
+}
+
+.native-player-container.is-fullscreen .native-progress-area,
+.native-player-container:fullscreen .native-progress-area,
+.native-player-container:-webkit-full-screen .native-progress-area {
+    height: 24px;
+    align-items: center;
+}
+
+.native-player-container.is-fullscreen .native-progress-track,
+.native-player-container:fullscreen .native-progress-track,
+.native-player-container:-webkit-full-screen .native-progress-track {
+    height: 4.5px;
+    border-radius: 999px;
+}
+
+.native-player-container.is-fullscreen .native-progress-fill,
+.native-player-container:fullscreen .native-progress-fill,
+.native-player-container:-webkit-full-screen .native-progress-fill {
+    border-radius: 999px;
+}
+
+.native-player-container.is-fullscreen .native-progress-thumb,
+.native-player-container:fullscreen .native-progress-thumb,
+.native-player-container:-webkit-full-screen .native-progress-thumb {
+    width: 14px;
+    height: 14px;
+}
+
+.native-player-container.is-fullscreen .native-center-toggle-btn,
+.native-player-container:fullscreen .native-center-toggle-btn,
+.native-player-container:-webkit-full-screen .native-center-toggle-btn {
+    width: 64px;
+    height: 64px;
+}
+
+.native-player-container.is-fullscreen .native-time-display,
+.native-player-container:fullscreen .native-time-display,
+.native-player-container:-webkit-full-screen .native-time-display {
+    font-size: 14px !important;
+    gap: 5px !important;
+}
+
+.native-player-container.is-fullscreen .native-right-controls,
+.native-player-container:fullscreen .native-right-controls,
+.native-player-container:-webkit-full-screen .native-right-controls {
+    gap: 14px !important;
+}
+
+.native-player-container.is-fullscreen .native-quality-btn,
+.native-player-container.is-fullscreen .native-speed-text-btn,
+.native-player-container.is-fullscreen .native-fullscreen-btn,
+.native-player-container:fullscreen .native-quality-btn,
+.native-player-container:fullscreen .native-speed-text-btn,
+.native-player-container:fullscreen .native-fullscreen-btn,
+.native-player-container:-webkit-full-screen .native-quality-btn,
+.native-player-container:-webkit-full-screen .native-speed-text-btn,
+.native-player-container:-webkit-full-screen .native-fullscreen-btn {
+    font-size: 14px !important;
+    min-width: 42px !important;
+    min-height: 42px !important;
+    padding: 8px 8px !important;
+    opacity: 0.92;
+}
+
+.native-player-container.is-fullscreen .native-mute-toggle,
+.native-player-container:fullscreen .native-mute-toggle,
+.native-player-container:-webkit-full-screen .native-mute-toggle {
+    width: 42px;
+    height: 42px;
+    right: calc(16px + env(safe-area-inset-right, 0px));
+}
+
+/* In fullscreen, hiding controls hides everything cleanly for immersive playback */
+.native-player-container.is-fullscreen .native-controls-ui.controls-hidden,
+.native-player-container:fullscreen .native-controls-ui.controls-hidden,
+.native-player-container:-webkit-full-screen .native-controls-ui.controls-hidden {
+    opacity: 0 !important;
+    pointer-events: none !important;
 }
 
 .native-time-sep {
@@ -776,11 +943,40 @@
     filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
 }
 
-/* Smart auto-hide controls style scoped to native player controls only */
-.native-controls-ui.controls-hidden,
+/* Smart auto-hide controls:
+   - Before playback starts: fully hidden when controls-hidden
+   - Once playback starts (Feed): controls & gradient hide, leaving a razor-thin 2.5px edge progress line at bottom: 0 (YouTube style) */
+.native-controls-ui.controls-hidden:not(.has-started),
 .native-mute-toggle.controls-hidden {
     opacity: 0 !important;
     pointer-events: none !important;
+}
+
+.native-controls-ui.controls-hidden.has-started {
+    opacity: 1 !important;
+    pointer-events: none !important;
+}
+
+.native-controls-ui.controls-hidden.has-started .native-controls-gradient,
+.native-controls-ui.controls-hidden.has-started .native-bottom-row {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.native-controls-ui.controls-hidden.has-started .native-progress-area {
+    height: 2.5px !important;
+    pointer-events: none !important;
+}
+
+.native-controls-ui.controls-hidden.has-started .native-progress-track {
+    height: 2.5px !important;
+    background: rgba(255, 255, 255, 0.2) !important;
+    border-radius: 0 !important;
+}
+
+.native-controls-ui.controls-hidden.has-started .native-progress-thumb {
+    opacity: 0 !important;
+    transform: translate(-50%, -50%) scale(0) !important;
 }
 
 /* Frontend Low Quality (360p Simulation) Render Throttling */
@@ -811,13 +1007,16 @@
 
 @media (max-width: 768px) {
     .native-player-container.v16-scale {
-        max-height: 260px;
-        /* Enforce absolute mobile max-height */
+        max-height: 300px;
     }
 
-    /* Tighter spacing between video buttons on mobile */
+    /* Compact YouTube-style feed controls directly above bottom-edge timeline */
     .native-controls-ui {
-        padding: 22px 10px 8px !important;
+        padding: 0 !important;
+    }
+
+    .native-bottom-row {
+        padding: 8px 10px 2px 10px !important;
     }
 
     .native-left-controls {
@@ -825,22 +1024,21 @@
     }
 
     .native-right-controls {
-        gap: 6px !important;
+        gap: 4px !important;
     }
 
     .native-time-display {
-        font-size: 11px !important;
+        font-size: 11.5px !important;
         gap: 2px !important;
+        font-variant-numeric: tabular-nums;
     }
 
-    .native-play-pause-btn,
     .native-quality-btn,
     .native-speed-text-btn,
-    .native-fullscreen-btn,
-    .native-skip-btn {
-        padding: 6px 5px !important;
-        min-width: 34px;
-        min-height: 34px;
+    .native-fullscreen-btn {
+        padding: 5px 5px !important;
+        min-width: 32px;
+        min-height: 32px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -848,12 +1046,17 @@
         font-size: 11.5px !important;
     }
 
+    .native-center-toggle-btn {
+        width: 46px;
+        height: 46px;
+    }
+
     /* Narrower, compact in-video popup menus on mobile */
     .native-quality-menu,
     .native-speed-menu {
         width: 86px !important;
         padding: 3px 0 !important;
-        bottom: 34px !important;
+        bottom: 42px !important;
         border-radius: 7px !important;
         max-height: 180px !important;
         overflow-y: auto !important;
