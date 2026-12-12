@@ -515,6 +515,10 @@ const PostAttachments = ({
     showVideoIdBadge = true,
     onCopyVideoId,
     copiedVideoId = false,
+    postAuthor = null,
+    postCaption = '',
+    postMenuItems = null,
+    onAuthorClick = null,
 }) => {
     const audioPlayHandlersRef = useRef({});
     const attachments = Array.isArray(post?.attachments) ? post.attachments : [];
@@ -565,6 +569,10 @@ const PostAttachments = ({
                             processingProgress={isFirst ? post.processingProgress : 100}
                             processingStage={isFirst ? post.processingStage : ''}
                             estimatedTime={isFirst ? post.estimatedTime : ''}
+                            postAuthor={postAuthor || post?.author || null}
+                            postCaption={postCaption || post?.content || ''}
+                            postMenuItems={postMenuItems}
+                            onAuthorClick={onAuthorClick}
                         />
                         {isFirst && showVideoIdBadge && onCopyVideoId && (
                             <div className="post-video-id-wrapper">

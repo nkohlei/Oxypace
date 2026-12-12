@@ -925,7 +925,13 @@ html body.perf-lite .native-player-container .processing-badge-minimal,
 html body.perf-lite .native-player-container .processing-info-tooltip,
 html body.perf-lite .native-center-play-btn,
 html body.perf-lite .native-center-play-overlay,
+html body.perf-lite .native-center-toggle-btn,
 html body.perf-lite .native-mute-toggle,
+html body.perf-lite .native-fs-back-btn,
+html body.perf-lite .native-fs-more-btn,
+html body.perf-lite .native-fs-pill,
+html body.perf-lite .native-fs-more-menu,
+html body.perf-lite .native-fs-dropdown-down,
 html body.perf-lite .vc-controls-bar,
 html body.perf-lite .vc-header,
 html body.perf-lite .settings-mobile-header,
@@ -1024,7 +1030,11 @@ body.perf-lite .post-floating-menu,
 body.perf-lite .pd-dropdown-menu,
 body.perf-lite .portal-plus-menu-portal,
 body.perf-lite .context-menu,
-body.perf-lite .dropdown-menu {
+body.perf-lite .dropdown-menu,
+body.perf-lite .native-fs-more-menu,
+body.perf-lite .native-fs-dropdown-down,
+body.perf-lite .native-quality-menu,
+body.perf-lite .native-speed-menu {
   animation: none !important;
   transition: none !important;
 }

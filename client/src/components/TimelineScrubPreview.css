@@ -42,7 +42,11 @@
     gap: 5px;
     pointer-events: none;
     z-index: 65;
-    animation: tspPopIn 0.12s ease-out;
+    will-change: left;
+}
+
+.tsp-preview-popover.is-lite {
+    animation: none !important;
 }
 
 @keyframes tspPopIn {

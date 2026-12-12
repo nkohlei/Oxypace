@@ -408,7 +408,7 @@
     justify-content: flex-end;
     opacity: 1;
     transform: none;
-    transition: opacity 0.24s ease;
+    transition: opacity 0.11s cubic-bezier(0.2, 0, 0, 1);
     pointer-events: none;
 }
 
@@ -421,7 +421,7 @@
     background: linear-gradient(to top, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.36) 58%, transparent 100%);
     pointer-events: none;
     z-index: 0;
-    transition: opacity 0.24s ease;
+    transition: opacity 0.11s cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* Center Play / Pause Toggle Button (Feed Only) */
@@ -433,7 +433,7 @@
     width: 48px;
     height: 48px;
     border-radius: 50%;
-    background: rgba(12, 14, 18, 0.58);
+    background: rgba(12, 14, 18, 0.62);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.22);
@@ -446,7 +446,7 @@
     padding: 0;
     outline: none;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-    transition: opacity 0.22s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease;
+    transition: opacity 0.11s cubic-bezier(0.2, 0, 0, 1), transform 0.12s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
@@ -613,6 +613,16 @@
     backface-visibility: hidden !important;
 }
 
+/* Seamless Fullscreen Transition Guard: hides chrome cleanly during orientation/fullscreen switch */
+.native-player-container.is-fs-transitioning .native-fs-topbar,
+.native-player-container.is-fs-transitioning .native-controls-ui,
+.native-player-container.is-fs-transitioning .native-center-toggle-btn,
+.native-player-container.is-fs-transitioning .native-mute-toggle {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: none !important;
+}
+
 /* Hide ambient grey blur backdrop in fullscreen for pure #000000 theater background */
 .native-player-container.is-fullscreen .native-player-backdrop,
 .native-player-container:fullscreen .native-player-backdrop,
@@ -620,7 +630,7 @@
     display: none !important;
 }
 
-/* Fullscreen Top Bar (Back Button + Landscape Glass Control Pill) */
+/* Fullscreen Top Bar (Back Button + Landscape Glass Control Pill + Standalone Three-Dot Button) */
 .native-fs-topbar {
     position: absolute;
     top: calc(14px + max(env(safe-area-inset-top, 0px), var(--safe-area-top, 0px)));
@@ -631,7 +641,7 @@
     align-items: center;
     justify-content: space-between;
     pointer-events: none;
-    transition: opacity 0.24s ease;
+    transition: opacity 0.11s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .native-fs-topbar.controls-hidden {
@@ -639,11 +649,19 @@
     pointer-events: none !important;
 }
 
-.native-fs-back-btn {
+.native-fs-top-right-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.native-fs-back-btn,
+.native-fs-more-btn {
     width: 42px;
     height: 42px;
     border-radius: 50%;
-    background: rgba(16, 18, 24, 0.74);
+    background: rgba(16, 18, 24, 0.78);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -656,16 +674,105 @@
     outline: none;
     pointer-events: auto;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-    transition: background-color 0.18s ease, transform 0.15s ease;
+    transition: background-color 0.14s ease, transform 0.12s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
-.native-fs-back-btn:hover {
-    background: rgba(28, 32, 42, 0.88);
+.native-fs-back-btn:hover,
+.native-fs-more-btn:hover,
+.native-fs-more-btn.active {
+    background: rgba(28, 32, 42, 0.9);
 }
 
-.native-fs-back-btn:active {
+.native-fs-back-btn:active,
+.native-fs-more-btn:active {
     transform: scale(0.92);
+}
+
+.native-fs-more-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.native-fs-more-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 186px;
+    max-height: min(62vh, 320px);
+    overflow-y: auto;
+    background: rgba(16, 18, 24, 0.94);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 6px;
+    z-index: 140;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+    scrollbar-width: none;
+}
+
+.native-fs-more-menu::-webkit-scrollbar {
+    display: none;
+}
+
+.native-fs-more-item {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 9px 11px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+    outline: none;
+    transition: background-color 0.12s ease, color 0.12s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.native-fs-more-item:hover,
+.native-fs-more-item:active {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.native-fs-more-item.is-danger {
+    color: #f87171;
+}
+
+.native-fs-more-item.is-danger:hover,
+.native-fs-more-item.is-danger:active {
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+}
+
+.native-fs-more-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    opacity: 0.9;
+}
+
+.native-fs-more-label {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.native-fs-more-divider {
+    height: 1px;
+    margin: 5px 6px;
+    background: rgba(255, 255, 255, 0.1);
 }
 
 .native-fs-pill {
@@ -675,7 +782,7 @@
     gap: 2px;
     padding: 3px 6px;
     border-radius: 999px;
-    background: rgba(16, 18, 24, 0.76);
+    background: rgba(16, 18, 24, 0.78);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -765,8 +872,128 @@ html.has-3button-nav .native-controls-ui.fs-landscape-dock {
 .native-player-container.is-fullscreen .native-controls-gradient,
 .native-player-container:fullscreen .native-controls-gradient,
 .native-player-container:-webkit-full-screen .native-controls-gradient {
-    height: 156px;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+    height: 215px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.56) 45%, rgba(0, 0, 0, 0.16) 76%, transparent 100%);
+}
+
+/* Fullscreen Bottom-Left Author & Short Caption (X-inspired clean structure) */
+.native-fs-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    max-width: 92%;
+    margin-bottom: 6px;
+    pointer-events: auto;
+}
+
+.native-fs-meta.is-landscape {
+    max-width: min(520px, 72%);
+    margin-bottom: 2px;
+    gap: 3px;
+}
+
+.native-fs-author-row {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    text-align: left;
+    max-width: 100%;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.native-fs-author-row:disabled {
+    cursor: default;
+}
+
+.native-fs-author-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(16, 18, 24, 0.85);
+}
+
+.native-fs-meta.is-landscape .native-fs-author-avatar {
+    width: 26px;
+    height: 26px;
+}
+
+.native-fs-author-names {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.native-fs-author-display {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.native-fs-author-display-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 180px;
+}
+
+.native-fs-author-handle {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.native-fs-caption {
+    margin: 0;
+    padding: 0;
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.38;
+    max-width: 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    word-break: break-word;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+}
+
+.native-fs-meta.is-landscape .native-fs-caption {
+    font-size: 12.5px;
+    -webkit-line-clamp: 1;
+}
+
+.native-fs-landscape-dock-inner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 4px;
+    pointer-events: auto;
 }
 
 .native-fs-portrait-dock-inner {
@@ -777,6 +1004,50 @@ html.has-3button-nav .native-controls-ui.fs-landscape-dock {
     width: 100%;
     gap: 2px;
     pointer-events: auto;
+}
+
+/* Performans ve Akıcılık (body.perf-lite) Synchronization for VideoPlayer */
+body.perf-lite .native-controls-ui,
+body.perf-lite .native-controls-gradient,
+body.perf-lite .native-bottom-row,
+body.perf-lite .native-fs-topbar,
+body.perf-lite .native-center-toggle-btn,
+body.perf-lite .native-mute-toggle,
+body.perf-lite .native-fs-back-btn,
+body.perf-lite .native-fs-more-btn,
+body.perf-lite .native-fs-pill-btn,
+body.perf-lite .native-progress-track {
+    transition: none !important;
+}
+
+body.perf-lite .native-fs-back-btn,
+body.perf-lite .native-fs-more-btn,
+body.perf-lite .native-fs-pill,
+body.perf-lite .native-fs-more-menu,
+body.perf-lite .native-fs-dropdown-down,
+body.perf-lite .native-center-toggle-btn,
+body.perf-lite .native-mute-toggle,
+body.perf-lite .native-quality-menu,
+body.perf-lite .native-speed-menu {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+}
+
+body.perf-lite .native-fs-back-btn,
+body.perf-lite .native-fs-more-btn,
+body.perf-lite .native-fs-pill {
+    background: rgba(14, 16, 22, 0.9) !important;
+}
+
+body.perf-lite .native-fs-more-menu,
+body.perf-lite .native-fs-dropdown-down {
+    background: #12141a !important;
+}
+
+body.perf-lite .native-center-toggle-btn,
+body.perf-lite .native-mute-toggle {
+    background: rgba(14, 16, 22, 0.84) !important;
 }
 
 .native-fs-portrait-row {

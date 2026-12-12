@@ -2163,9 +2163,10 @@ const Settings = () => {
                     </div>
 
                     <ul style={{ margin: '14px 0 0 18px', padding: 0, fontSize: '0.83rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                        <li>Bulanıklık katmanlarını kapatarak GPU yükünü azaltır.</li>
+                        <li>Bulanıklık katmanlarını ve cam efektli video butonlarını hafifletip GPU yükünü azaltır.</li>
+                        <li>Video kontrolleri ve süre çizgisi geçişlerini sıfır gecikmeli anlık tepkiye alır.</li>
                         <li>Sürekli dönen/parlayan rozet animasyonlarını durdurur.</li>
-                        <li>Tekil video dekoderiyle bellek kullanımını düşürür.</li>
+                        <li>Tekil video dekoderi ve hafif zaman çizgisiyle bellek kullanımını düşürür.</li>
                     </ul>
                 </div>
             </div>

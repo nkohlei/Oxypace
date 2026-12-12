@@ -1024,12 +1024,29 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
                     );
 
                     if (useRichAttachments) {
+                        const fsPostMenuItems = [
+                            { id: 'quote', label: 'Alıntıla', icon: <Quote size={16} />, closesFullscreen: true, onClick: () => handleQuote() },
+                            { id: 'save', label: saved ? 'Kaydı Kaldır' : 'Kaydet', icon: <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />, onClick: () => handleSave() },
+                            ...((post.media || post.pdfUrl) ? [{ id: 'download', label: 'İndir', icon: <Download size={16} />, closesFullscreen: true, onClick: (e) => handleDownload(e) }] : []),
+                            { id: 'share', label: 'Gönder', icon: <Send size={16} />, closesFullscreen: true, onClick: () => handleShare() },
+                            ...(isAdmin ? [{ id: 'pin', label: post.isPinned ? 'Sabitlemeyi Kaldır' : 'Sabitle', icon: post.isPinned ? <PinOff size={16} /> : <Pin size={16} />, dividerBefore: true, onClick: () => onPin(post._id) }] : []),
+                            ...(isOwnPost ? [
+                                { id: 'archive', label: post.isArchived ? 'Arşivden Çıkar' : 'Arşivle', icon: <Archive size={16} />, dividerBefore: true, onClick: () => handleArchiveToggle() },
+                                { id: 'delete', label: 'Sil', icon: <Trash2 size={16} />, danger: true, closesFullscreen: true, onClick: () => setShowDeleteConfirm(true) },
+                            ] : [
+                                { id: 'report', label: 'Bildir', icon: <Flag size={16} />, danger: true, dividerBefore: true, closesFullscreen: true, onClick: () => handleMenuAction('report') },
+                            ]),
+                        ];
                         return (
                             <PostAttachments
                                 post={post}
                                 showVideoIdBadge={false}
                                 onCopyVideoId={handleCopyVideoId}
                                 copiedVideoId={copiedVideoId}
+                                postAuthor={author}
+                                postCaption={(isTranslated && translatedText) ? translatedText : (post.content || '')}
+                                postMenuItems={fsPostMenuItems}
+                                onAuthorClick={(a) => a?.username && navigate(`/profile/${a.username}`)}
                             />
                         );
                     }
@@ -1119,6 +1136,22 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
                                         processingProgress={post.processingProgress}
                                         processingStage={post.processingStage}
                                         estimatedTime={post.estimatedTime}
+                                        postAuthor={author}
+                                        postCaption={(isTranslated && translatedText) ? translatedText : (post.content || '')}
+                                        postMenuItems={[
+                                            { id: 'quote', label: 'Alıntıla', icon: <Quote size={16} />, closesFullscreen: true, onClick: () => handleQuote() },
+                                            { id: 'save', label: saved ? 'Kaydı Kaldır' : 'Kaydet', icon: <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />, onClick: () => handleSave() },
+                                            ...((post.media || post.pdfUrl) ? [{ id: 'download', label: 'İndir', icon: <Download size={16} />, closesFullscreen: true, onClick: (e) => handleDownload(e) }] : []),
+                                            { id: 'share', label: 'Gönder', icon: <Send size={16} />, closesFullscreen: true, onClick: () => handleShare() },
+                                            ...(isAdmin ? [{ id: 'pin', label: post.isPinned ? 'Sabitlemeyi Kaldır' : 'Sabitle', icon: post.isPinned ? <PinOff size={16} /> : <Pin size={16} />, dividerBefore: true, onClick: () => onPin(post._id) }] : []),
+                                            ...(isOwnPost ? [
+                                                { id: 'archive', label: post.isArchived ? 'Arşivden Çıkar' : 'Arşivle', icon: <Archive size={16} />, dividerBefore: true, onClick: () => handleArchiveToggle() },
+                                                { id: 'delete', label: 'Sil', icon: <Trash2 size={16} />, danger: true, closesFullscreen: true, onClick: () => setShowDeleteConfirm(true) },
+                                            ] : [
+                                                { id: 'report', label: 'Bildir', icon: <Flag size={16} />, danger: true, dividerBefore: true, closesFullscreen: true, onClick: () => handleMenuAction('report') },
+                                            ]),
+                                        ]}
+                                        onAuthorClick={(a) => a?.username && navigate(`/profile/${a.username}`)}
                                     />
                                 </>
                             ) : post.mediaType === 'youtube' ? (

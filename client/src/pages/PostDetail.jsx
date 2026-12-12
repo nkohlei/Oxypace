@@ -618,6 +618,15 @@ const PostDetail = () => {
                                         showVideoIdBadge={true}
                                         onCopyVideoId={handleCopyVideoId}
                                         copiedVideoId={copiedVideoId}
+                                        postAuthor={post.author}
+                                        postCaption={(isTranslated && translatedText) ? translatedText : (post.content || '')}
+                                        postMenuItems={[
+                                            { id: 'share', label: 'Gönder', icon: <Share2 size={16} />, closesFullscreen: true, onClick: () => handleShare() },
+                                            { id: 'save', label: saved ? 'Kaydı Kaldır' : 'Kaydet', icon: <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />, onClick: () => handleSave() },
+                                            ...(((post.media && post.media.length > 0) || post.pdfUrl) ? [{ id: 'download', label: 'İndir', icon: <Download size={16} />, closesFullscreen: true, onClick: (e) => handleDownload(e) }] : []),
+                                            ...(isOwner ? [{ id: 'delete', label: 'Sil', icon: <Trash2 size={16} />, danger: true, dividerBefore: true, closesFullscreen: true, onClick: () => handleDelete() }] : []),
+                                        ]}
+                                        onAuthorClick={(a) => a?.username && navigate(`/profile/${a.username}`)}
                                     />
                                 );
                             })()}
@@ -706,6 +715,15 @@ const PostDetail = () => {
                                                 processingProgress={post.processingProgress} 
                                                 processingStage={post.processingStage}
                                                 estimatedTime={post.estimatedTime} 
+                                                postAuthor={post.author}
+                                                postCaption={(isTranslated && translatedText) ? translatedText : (post.content || '')}
+                                                postMenuItems={[
+                                                    { id: 'share', label: 'Gönder', icon: <Share2 size={16} />, closesFullscreen: true, onClick: () => handleShare() },
+                                                    { id: 'save', label: saved ? 'Kaydı Kaldır' : 'Kaydet', icon: <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} />, onClick: () => handleSave() },
+                                                    ...(((post.media && post.media.length > 0) || post.pdfUrl) ? [{ id: 'download', label: 'İndir', icon: <Download size={16} />, closesFullscreen: true, onClick: (e) => handleDownload(e) }] : []),
+                                                    ...(isOwner ? [{ id: 'delete', label: 'Sil', icon: <Trash2 size={16} />, danger: true, dividerBefore: true, closesFullscreen: true, onClick: () => handleDelete() }] : []),
+                                                ]}
+                                                onAuthorClick={(a) => a?.username && navigate(`/profile/${a.username}`)}
                                             />
                                             <div className="post-video-id-wrapper">
                                                 <span

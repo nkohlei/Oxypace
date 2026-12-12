@@ -2347,7 +2347,17 @@ const Profile = () => {
                                                                             ['audio', 'file', 'folder'].includes(post.mediaType) ||
                                                                             post.attachments.some((a) => ['audio', 'file', 'folder'].includes(a.kind))
                                                                         ) && (
-                                                                            <PostAttachments post={post} showVideoIdBadge={false} />
+                                                                            <PostAttachments
+                                                                                post={post}
+                                                                                showVideoIdBadge={false}
+                                                                                postAuthor={post.author || profileUser}
+                                                                                postCaption={post.content || ''}
+                                                                                postMenuItems={[
+                                                                                    { id: 'open', label: 'Gönderiye Git', icon: <ExternalLink size={16} />, closesFullscreen: true, onClick: () => navigate(`/post/${post._id}`) },
+                                                                                    { id: 'copy', label: 'Bağlantıyı Kopyala', icon: <Copy size={16} />, onClick: () => navigator.clipboard?.writeText(`${window.location.origin}/post/${post._id}`).catch(() => {}) },
+                                                                                ]}
+                                                                                onAuthorClick={(a) => a?.username && navigate(`/profile/${a.username}`)}
+                                                                            />
                                                                         )}
 
                                                                         {/* PDF Document Card */}
@@ -2430,6 +2440,14 @@ const Profile = () => {
                                                                                         processingProgress={post.processingProgress}
                                                                                         processingStage={post.processingStage}
                                                                                         estimatedTime={post.estimatedTime}
+                                                                                        postAuthor={post.author || profileUser}
+                                                                                        postCaption={post.content || ''}
+                                                                                        postMenuItems={[
+                                                                                            { id: 'open', label: 'Gönderiye Git', icon: <ExternalLink size={16} />, closesFullscreen: true, onClick: () => navigate(`/post/${post._id}`) },
+                                                                                            { id: 'download', label: 'İndir', icon: <Download size={16} />, onClick: () => nativeDownloadFile(getImageUrl(post.videoUrl || post.media), `oxypace-video-${post._id}.mp4`) },
+                                                                                            { id: 'copy', label: 'Bağlantıyı Kopyala', icon: <Copy size={16} />, onClick: () => navigator.clipboard?.writeText(`${window.location.origin}/post/${post._id}`).catch(() => {}) },
+                                                                                        ]}
+                                                                                        onAuthorClick={(a) => a?.username && navigate(`/profile/${a.username}`)}
                                                                                     />
                                                                                 ) : post.mediaType === 'youtube' ? (
                                                                                     <div className="profile-post-youtube">

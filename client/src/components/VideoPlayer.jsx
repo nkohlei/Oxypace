@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Volume2, VolumeX, Check, Maximize, Minimize, Play, Pause, RotateCcw, RotateCw, Film, ArrowLeft } from 'lucide-react';
+import { Volume2, VolumeX, Check, Maximize, Minimize, Play, Pause, RotateCcw, RotateCw, Film, ArrowLeft, MoreHorizontal } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { useGlobalStore } from '../store/useGlobalStore';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import { useAuth } from '../context/AuthContext';
 import { adsConfig } from '../config/ads';
 import { isPerfLiteActive } from '../utils/performanceMode';
 import { lockPortrait, lockWatchPartyLandscape, setNativeImmersiveFullscreen } from '../utils/orientationManager';
+import UserBadges from './UserBadges';
 import TimelineScrubPreview from './TimelineScrubPreview';
 import './VideoPlayer.css';
 
@@ -330,15 +331,26 @@ if (typeof window !== 'undefined') {
   });
 }
 
-const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360, video720, video1080, video1440, video2160, videoOriginal, originalHeight, initialWidth = 0, initialHeight = 0, poster, className, isProcessing = false, processingProgress = 0, processingStage = 'Kaliteler ayrıştırılıyor...', estimatedTime = 'Hesaplanıyor...', watchParty, disableWatchSync = false, serverNow: serverNowProp, onReady, onPlay, onPause, onSeek, volume: propVolume, muted: propMuted, onVolumeChange, onMuteChange }) => {
+const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360, video720, video1080, video1440, video2160, videoOriginal, originalHeight, initialWidth = 0, initialHeight = 0, poster, className, isProcessing = false, processingProgress = 0, processingStage = 'Kaliteler ayrıştırılıyor...', estimatedTime = 'Hesaplanıyor...', watchParty, disableWatchSync = false, serverNow: serverNowProp, onReady, onPlay, onPause, onSeek, volume: propVolume, muted: propMuted, onVolumeChange, onMuteChange, postAuthor = null, postCaption = '', postMenuItems = null, onAuthorClick = null }) => {
   const { user } = useAuth();
   const videoRefA = useRef(null);
   const videoRefB = useRef(null);
   const initializedPrefRef = useRef(false);
   const hlsInstanceRef = useRef(null);
 
+  // Live sync with Settings -> "Performans ve Akıcılık"
+  const [perfLite, setPerfLite] = useState(() => isPerfLiteActive());
+  useEffect(() => {
+    const onPerfChanged = (ev) => {
+      const next = typeof ev?.detail?.isLite === 'boolean' ? ev.detail.isLite : isPerfLiteActive();
+      setPerfLite(next);
+    };
+    window.addEventListener('oxypace:perf_mode_changed', onPerfChanged);
+    return () => window.removeEventListener('oxypace:perf_mode_changed', onPerfChanged);
+  }, []);
+
   // Which video is currently displayed to the user
-  const useSingleVideoMode = !watchParty && isPerfLiteActive();
+  const useSingleVideoMode = !watchParty && perfLite;
   const activeVideoRef = useRef('A'); // 'A' | 'B' — ref not state to avoid re-render races
   const [activeVideo, setActiveVideo] = useState('A'); // only for styling
 
@@ -382,6 +394,11 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
 
   const containerRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFsTransitioning, setIsFsTransitioning] = useState(false);
+  const fsTransitionTimerRef = useRef(null);
+  const fsLandscapeLockPendingRef = useRef(false);
+  const isScrubbingRef = useRef(false);
+  const [isPostMenuOpen, setIsPostMenuOpen] = useState(false);
 
   // Synchronize fullscreen state across native, webkit, and modern browsers
   useEffect(() => {
@@ -392,6 +409,15 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       if (!isFs) {
         setIsQualityMenuOpen(false);
         setIsSettingsOpen(false);
+        setIsPostMenuOpen(false);
+        fsLandscapeLockPendingRef.current = false;
+        // Brief transition guard while Android rotates back to portrait so feed never flashes warped controls
+        if (fsTransitionTimerRef.current) clearTimeout(fsTransitionTimerRef.current);
+        setIsFsTransitioning(true);
+        fsTransitionTimerRef.current = setTimeout(() => {
+          fsTransitionTimerRef.current = null;
+          setIsFsTransitioning(false);
+        }, 180);
       }
     };
     document.addEventListener('fullscreenchange', handleFsChange);
@@ -399,6 +425,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     return () => {
       document.removeEventListener('fullscreenchange', handleFsChange);
       document.removeEventListener('webkitfullscreenchange', handleFsChange);
+      if (fsTransitionTimerRef.current) clearTimeout(fsTransitionTimerRef.current);
     };
   }, []);
 
@@ -484,19 +511,29 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   // Center play button: ONLY at the beginning, ONLY if autoplay is OFF, NEVER during pauses mid-video
   const showCenterPlayBtn = isAutoplayOff && !hasStartedPlayback && !watchParty && !isAdPlaying;
 
-  // Close quality/speed menus when clicking outside
+  // Close quality/speed/post menus when clicking outside
   useEffect(() => {
-    if (!isQualityMenuOpen && !isSettingsOpen) return;
+    if (!isQualityMenuOpen && !isSettingsOpen && !isPostMenuOpen) return;
     const handleOutsideClick = (e) => {
-      if (e.target.closest && (e.target.closest('.native-quality-menu') || e.target.closest('.native-speed-menu') || e.target.closest('.native-quality-btn') || e.target.closest('.native-speed-text-btn') || e.target.closest('.native-fs-pill-btn'))) {
+      if (
+        e.target.closest &&
+        (e.target.closest('.native-quality-menu') ||
+          e.target.closest('.native-speed-menu') ||
+          e.target.closest('.native-quality-btn') ||
+          e.target.closest('.native-speed-text-btn') ||
+          e.target.closest('.native-fs-pill-btn') ||
+          e.target.closest('.native-fs-more-btn') ||
+          e.target.closest('.native-fs-more-menu'))
+      ) {
         return;
       }
       setIsQualityMenuOpen(false);
       setIsSettingsOpen(false);
+      setIsPostMenuOpen(false);
     };
     window.addEventListener('click', handleOutsideClick);
     return () => window.removeEventListener('click', handleOutsideClick);
-  }, [isQualityMenuOpen, isSettingsOpen]);
+  }, [isQualityMenuOpen, isSettingsOpen, isPostMenuOpen]);
 
   const toggleProcessingInfo = (e) => {
     e.stopPropagation();
@@ -1547,11 +1584,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   // ─── Controls auto-hide (YouTube standard 4s timeout while playing; stays visible while paused) ───
   const startControlsTimeout = useCallback((ms = 4000) => {
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    if (isSettingsOpen || isQualityMenuOpen) return;
+    if (isSettingsOpen || isQualityMenuOpen || isPostMenuOpen || isScrubbingRef.current) return;
     const el = getActiveEl();
     if (el && el.paused) return;
-    controlsTimeoutRef.current = setTimeout(() => setShowControls(false), ms);
-  }, [isSettingsOpen, isQualityMenuOpen]);
+    controlsTimeoutRef.current = setTimeout(() => {
+      showControlsRef.current = false;
+      setShowControls(false);
+    }, ms);
+  }, [isSettingsOpen, isQualityMenuOpen, isPostMenuOpen]);
 
   useEffect(() => {
     setShowControls(true);
@@ -1620,7 +1660,9 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     const tot = el.duration || 0;
 
     if (tot > 0) {
-      applyImperativeProgress(cur, tot);
+      if (!isScrubbingRef.current) {
+        applyImperativeProgress(cur, tot);
+      }
       if (Math.abs(tot - durationRef.current) > 0.25) {
         durationRef.current = tot;
         setDuration(tot);
@@ -1628,7 +1670,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     }
 
     const wholeSec = Math.floor(cur);
-    if ((showControlsRef.current || isAdPlaying) && wholeSec !== lastWholeSecRef.current) {
+    if (!isScrubbingRef.current && (showControlsRef.current || isAdPlaying) && wholeSec !== lastWholeSecRef.current) {
       lastWholeSecRef.current = wholeSec;
       setCurrentTime(cur);
     }
@@ -1713,23 +1755,20 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)))
   );
 
-  // Double-tap seek state & refs (matches WatchPartyPlayer gesture UX)
+  // Double-tap seek state & refs (0ms instant single-tap controls toggle + seamless double-tap seek)
   const [doubleTapFeedback, setDoubleTapFeedback] = useState(null); // { side: 'left'|'right', seconds: number, id: number }
-  const lastTapInfoRef = useRef({ time: 0, side: null });
-  const singleTapTimerRef = useRef(null);
+  const lastTapInfoRef = useRef({ time: 0, side: null, prevControls: false });
   const doubleTapAccumRef = useRef({ side: null, seconds: 0 });
   const doubleTapClearTimerRef = useRef(null);
 
   useEffect(() => {
     return () => {
-      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
       if (doubleTapClearTimerRef.current) clearTimeout(doubleTapClearTimerRef.current);
     };
   }, []);
 
   const executeSingleVideoTap = useCallback(() => {
-    // YouTube-style tap: tapping the video surface cleanly toggles controls visibility
-    // (Play/Pause is handled directly by the dedicated center Play/Pause button).
+    // Instant 0ms YouTube/X-style tap: toggles controls immediately
     if (!showControlsRef.current) {
       const el = getActiveEl();
       if (el && Number.isFinite(el.currentTime)) {
@@ -1753,12 +1792,13 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     setShowControls(false);
   }, [activeVideo, applyImperativeProgress, startControlsTimeout]);
 
-  // ─── Video Area Click: Double-tap left/right seeks -10s/+10s; single tap shows controls / toggles play ───
+  // ─── Video Area Click: Instant 0ms show/hide on single tap; double-tap left/right seeks -10s/+10s ───
   const handleVideoAreaClick = useCallback((e) => {
     e.stopPropagation();
-    if (isSettingsOpen || isQualityMenuOpen) {
+    if (isSettingsOpen || isQualityMenuOpen || isPostMenuOpen) {
       setIsSettingsOpen(false);
       setIsQualityMenuOpen(false);
+      setIsPostMenuOpen(false);
       return;
     }
 
@@ -1768,21 +1808,27 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       return;
     }
 
-    // Double-tap left/right seek detection (active on mobile & touch, plus fullscreen)
+    // Double-tap left/right seek detection (instant single tap with zero artificial delay)
     const rect = containerRef.current?.getBoundingClientRect();
     if (!isAdPlaying && rect && rect.width > 0 && typeof e.clientX === 'number') {
       const relX = (e.clientX - rect.left) / rect.width;
-      const tapZone = relX < 0.36 ? 'left' : (relX > 0.64 ? 'right' : 'center');
+      const tapZone = relX < 0.34 ? 'left' : (relX > 0.66 ? 'right' : 'center');
       const now = Date.now();
       const prevTap = lastTapInfoRef.current;
 
-      if (tapZone !== 'center' && prevTap.side === tapZone && (now - prevTap.time) < 300) {
-        // Double tap confirmed -> cancel pending single tap and seek -10s / +10s
-        if (singleTapTimerRef.current) {
-          clearTimeout(singleTapTimerRef.current);
-          singleTapTimerRef.current = null;
+      if (tapZone !== 'center' && prevTap.side === tapZone && (now - prevTap.time) < 280) {
+        // Double tap confirmed -> restore pre-first-tap controls visibility and seek -10s / +10s
+        lastTapInfoRef.current = { time: now, side: tapZone, prevControls: prevTap.prevControls };
+
+        if (showControlsRef.current !== prevTap.prevControls) {
+          showControlsRef.current = prevTap.prevControls;
+          setShowControls(prevTap.prevControls);
+          if (prevTap.prevControls) {
+            startControlsTimeout(4000);
+          } else if (controlsTimeoutRef.current) {
+            clearTimeout(controlsTimeoutRef.current);
+          }
         }
-        lastTapInfoRef.current = { time: now, side: tapZone };
 
         const delta = tapZone === 'left' ? -10 : 10;
         handleSeekOffset(delta);
@@ -1796,24 +1842,15 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         doubleTapClearTimerRef.current = setTimeout(() => {
           doubleTapAccumRef.current = { side: null, seconds: 0 };
           setDoubleTapFeedback(null);
-        }, 650);
+        }, 600);
         return;
       }
 
-      lastTapInfoRef.current = { time: now, side: tapZone };
-
-      if (isMobileDevice && tapZone !== 'center') {
-        if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
-        singleTapTimerRef.current = setTimeout(() => {
-          singleTapTimerRef.current = null;
-          executeSingleVideoTap();
-        }, 240);
-        return;
-      }
+      lastTapInfoRef.current = { time: now, side: tapZone, prevControls: showControlsRef.current };
     }
 
     executeSingleVideoTap();
-  }, [showCenterPlayBtn, handleCenterPlayClick, isSettingsOpen, isQualityMenuOpen, isAdPlaying, isMobileDevice, handleSeekOffset, executeSingleVideoTap]);
+  }, [showCenterPlayBtn, handleCenterPlayClick, isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, isAdPlaying, handleSeekOffset, executeSingleVideoTap, startControlsTimeout]);
 
   // ─── Dedicated Play/Pause Button Click (Direct toggle) ─────────────────
   const handlePlayPauseBtnClick = useCallback((e) => {
@@ -1882,23 +1919,63 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
 
   const changePlaybackRate = useCallback((rate) => { setPlaybackRate(rate); setIsSettingsOpen(false); }, []);
 
-  const toggleFullscreen = useCallback((e) => {
-    e.stopPropagation();
-    const container = containerRef.current;
-    if (!container) return;
+  const exitFullscreenSync = useCallback(() => {
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
-    if (!fsEl) {
-      const req = container.requestFullscreen || container.webkitRequestFullscreen || container.mozRequestFullScreen || container.msRequestFullscreen;
-      if (req) {
-        req.call(container).catch(() => {});
-      }
-    } else {
+    if (fsEl) {
+      setIsFsTransitioning(true);
       const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
       if (exit) {
         exit.call(document).catch(() => {});
       }
     }
   }, []);
+
+  const toggleFullscreen = useCallback((e) => {
+    if (e?.stopPropagation) e.stopPropagation();
+    const container = containerRef.current;
+    if (!container) return;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+    if (!fsEl) {
+      setIsQualityMenuOpen(false);
+      setIsSettingsOpen(false);
+      setIsPostMenuOpen(false);
+      setIsFsTransitioning(true);
+      if (fsTransitionTimerRef.current) clearTimeout(fsTransitionTimerRef.current);
+
+      if (isMobileDevice) {
+        // Pre-lock target layout & kick off native landscape rotation simultaneously with requestFullscreen
+        // so Portrait Dock never flashes before Landscape Dock settles.
+        fsLandscapeLockPendingRef.current = true;
+        setIsFullscreenLandscape(true);
+        if (Capacitor.isNativePlatform()) {
+          setNativeImmersiveFullscreen(true).catch(() => {});
+        }
+        lockWatchPartyLandscape().catch(() => {});
+      } else {
+        setIsFullscreenLandscape(true);
+      }
+
+      const req = container.requestFullscreen || container.webkitRequestFullscreen || container.mozRequestFullScreen || container.msRequestFullscreen;
+      if (req) {
+        req.call(container).catch(() => {
+          fsLandscapeLockPendingRef.current = false;
+          setIsFsTransitioning(false);
+        });
+      }
+
+      // Reveal settled controls smoothly once rotation/fullscreen transition completes
+      fsTransitionTimerRef.current = setTimeout(() => {
+        fsTransitionTimerRef.current = null;
+        fsLandscapeLockPendingRef.current = false;
+        setIsFsTransitioning(false);
+        showControlsRef.current = true;
+        setShowControls(true);
+        startControlsTimeout(4000);
+      }, isMobileDevice ? 280 : 120);
+    } else {
+      exitFullscreenSync();
+    }
+  }, [isMobileDevice, startControlsTimeout, exitFullscreenSync]);
 
   // Track live viewport orientation while in fullscreen (Portrait vs Landscape X-style layout)
   const [isFullscreenLandscape, setIsFullscreenLandscape] = useState(() =>
@@ -1908,7 +1985,23 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   useEffect(() => {
     if (!isFullscreen || typeof window === 'undefined') return undefined;
     const syncOrient = () => {
-      setIsFullscreenLandscape(window.innerWidth > window.innerHeight);
+      const wide = window.innerWidth > window.innerHeight;
+      // Ignore transient portrait dimensions while initial mobile landscape rotation is still animating
+      if (fsLandscapeLockPendingRef.current && !wide) return;
+      setIsFullscreenLandscape(wide);
+      if (wide && fsLandscapeLockPendingRef.current) {
+        fsLandscapeLockPendingRef.current = false;
+        if (fsTransitionTimerRef.current) {
+          clearTimeout(fsTransitionTimerRef.current);
+          fsTransitionTimerRef.current = setTimeout(() => {
+            fsTransitionTimerRef.current = null;
+            setIsFsTransitioning(false);
+            showControlsRef.current = true;
+            setShowControls(true);
+            startControlsTimeout(4000);
+          }, 50);
+        }
+      }
     };
     syncOrient();
     window.addEventListener('resize', syncOrient);
@@ -1917,7 +2010,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       window.removeEventListener('resize', syncOrient);
       window.removeEventListener('orientationchange', syncOrient);
     };
-  }, [isFullscreen]);
+  }, [isFullscreen, startControlsTimeout]);
 
   // Auto-rotate to landscape on fullscreen entry without bouncing back to portrait.
   // Only allow physical sensor switch back to portrait AFTER the phone has actually been
@@ -2034,7 +2127,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   const handlePointerMove = useCallback((e) => {
     // Strictly ignore touch/pen events so mobile taps never pre-open controls before click
     if (isMobileDevice || (e && e.pointerType && e.pointerType !== 'mouse')) return;
-    if (isSettingsOpen || isQualityMenuOpen) {
+    if (isSettingsOpen || isQualityMenuOpen || isPostMenuOpen) {
       if (!showControlsRef.current) {
         showControlsRef.current = true;
         setShowControls(true);
@@ -2058,7 +2151,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       setShowControls(true);
     }
     startControlsTimeout(4000);
-  }, [isMobileDevice, isSettingsOpen, isQualityMenuOpen, startControlsTimeout]);
+  }, [isMobileDevice, isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, startControlsTimeout]);
 
   const handlePointerEnter = useCallback((e) => {
     // Strictly ignore touch/pen events so mobile taps never pre-open controls before click
@@ -2189,10 +2282,77 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     };
   };
 
+  const handleFsAuthorClick = useCallback((e) => {
+    e.stopPropagation();
+    if (!postAuthor || !onAuthorClick) return;
+    exitFullscreenSync();
+    setTimeout(() => {
+      onAuthorClick(postAuthor);
+    }, 140);
+  }, [postAuthor, onAuthorClick, exitFullscreenSync]);
+
+  const handleFsMenuItemClick = useCallback((item, e) => {
+    e.stopPropagation();
+    setIsPostMenuOpen(false);
+    if (!item || typeof item.onClick !== 'function') return;
+    if (item.closesFullscreen) {
+      exitFullscreenSync();
+      setTimeout(() => {
+        item.onClick(e);
+      }, 150);
+    } else {
+      item.onClick(e);
+      startControlsTimeout(4000);
+    }
+  }, [exitFullscreenSync, startControlsTimeout]);
+
+  const trimmedCaption = typeof postCaption === 'string' ? postCaption.trim() : '';
+  const hasFsPostMenu = Array.isArray(postMenuItems) && postMenuItems.length > 0;
+
+  const renderFsAuthorMeta = () => {
+    if (!postAuthor) return null;
+    const displayName = postAuthor.profile?.displayName || postAuthor.displayName || postAuthor.username || 'Kullanıcı';
+    const rawAvatar = postAuthor.profile?.avatar || postAuthor.avatar || '';
+    const avatarSrc = getAvatarUrl(rawAvatar, DEFAULT_USER_AVATAR);
+
+    return (
+      <div
+        className={`native-fs-meta ${isFullscreenLandscape ? 'is-landscape' : 'is-portrait'}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="native-fs-author-row"
+          onClick={handleFsAuthorClick}
+          disabled={!onAuthorClick}
+        >
+          <img
+            src={avatarSrc}
+            alt=""
+            className="native-fs-author-avatar"
+            onError={(e) => handleAvatarImageError(e, rawAvatar, DEFAULT_USER_AVATAR)}
+          />
+          <div className="native-fs-author-names">
+            <span className="native-fs-author-display">
+              <span className="native-fs-author-display-text">{displayName}</span>
+              <UserBadges user={postAuthor} size={14} interactive={false} />
+            </span>
+            {postAuthor.username && (
+              <span className="native-fs-author-handle">@{postAuthor.username}</span>
+            )}
+          </div>
+        </button>
+        {trimmedCaption && (
+          <p className="native-fs-caption">{trimmedCaption}</p>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div
       ref={containerRef}
-      className={`native-player-container left-aligned v16-scale ${orientationClass} ${className || ''} ${isFullscreen ? 'is-fullscreen' : ''} ${isQualityMenuOpen || isSettingsOpen ? 'has-open-menu' : ''}`}
+      className={`native-player-container left-aligned v16-scale ${orientationClass} ${className || ''} ${isFullscreen ? 'is-fullscreen' : ''} ${isFsTransitioning ? 'is-fs-transitioning' : ''} ${isQualityMenuOpen || isSettingsOpen || isPostMenuOpen ? 'has-open-menu' : ''}`}
       style={containerStyle}
       onClick={handleVideoAreaClick}
       onPointerMove={handlePointerMove}
@@ -2377,7 +2537,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         </button>
       )}
 
-      {/* Fullscreen Top Bar — X-inspired clean Back button + Landscape Glass Control Pill */}
+      {/* Fullscreen Top Bar — Back button on left; Landscape Pill + Standalone Three-Dot Menu on right */}
       {isFullscreen && !showCenterPlayBtn && (
         <div className={`native-fs-topbar ${!showControls ? 'controls-hidden' : ''}`}>
           <button
@@ -2390,70 +2550,111 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
             <ArrowLeft size={20} strokeWidth={2.2} />
           </button>
 
-          {isFullscreenLandscape && (
-            <div className="native-fs-pill" onClick={(e) => e.stopPropagation()}>
-              {!isAdPlaying && (
-                <>
-                  <button
-                    type="button"
-                    className={`native-fs-pill-btn ${isQualityMenuOpen ? 'active' : ''}`}
-                    onClick={(e) => { e.stopPropagation(); setIsQualityMenuOpen((v) => !v); setIsSettingsOpen(false); }}
-                    title="Video Kalitesi"
-                  >
-                    {qualityMode === 'auto' ? 'Oto' : (qualityMode === 'original' ? (effectiveOriginalHeight ? `${effectiveOriginalHeight}p` : 'Orijinal') : `${qualityMode}p`)}
-                  </button>
-                  <button
-                    type="button"
-                    className={`native-fs-pill-btn ${isSettingsOpen ? 'active' : ''}`}
-                    onClick={(e) => { e.stopPropagation(); setIsSettingsOpen((v) => !v); setIsQualityMenuOpen(false); }}
-                    title="Oynatma Hızı"
-                  >
-                    {playbackRate === 1 ? '1x' : `${playbackRate}x`}
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="native-fs-pill-btn icon-only"
-                onClick={toggleMute}
-                aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
-                title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
-              >
-                {isMuted ? <VolumeX size={19} /> : <Volume2 size={19} />}
-              </button>
-              <button
-                type="button"
-                className="native-fs-pill-btn icon-only"
-                onClick={toggleFullscreen}
-                aria-label="Tam Ekrandan Çık"
-                title="Tam Ekrandan Çık"
-              >
-                <Minimize size={19} />
-              </button>
+          <div className="native-fs-top-right-group" onClick={(e) => e.stopPropagation()}>
+            {isFullscreenLandscape && (
+              <div className="native-fs-pill">
+                {!isAdPlaying && (
+                  <>
+                    <button
+                      type="button"
+                      className={`native-fs-pill-btn ${isQualityMenuOpen ? 'active' : ''}`}
+                      onClick={(e) => { e.stopPropagation(); setIsQualityMenuOpen((v) => !v); setIsSettingsOpen(false); setIsPostMenuOpen(false); }}
+                      title="Video Kalitesi"
+                    >
+                      {qualityMode === 'auto' ? 'Oto' : (qualityMode === 'original' ? (effectiveOriginalHeight ? `${effectiveOriginalHeight}p` : 'Orijinal') : `${qualityMode}p`)}
+                    </button>
+                    <button
+                      type="button"
+                      className={`native-fs-pill-btn ${isSettingsOpen ? 'active' : ''}`}
+                      onClick={(e) => { e.stopPropagation(); setIsSettingsOpen((v) => !v); setIsQualityMenuOpen(false); setIsPostMenuOpen(false); }}
+                      title="Oynatma Hızı"
+                    >
+                      {playbackRate === 1 ? '1x' : `${playbackRate}x`}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="native-fs-pill-btn icon-only"
+                  onClick={toggleMute}
+                  aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                  title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                >
+                  {isMuted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+                </button>
+                <button
+                  type="button"
+                  className="native-fs-pill-btn icon-only"
+                  onClick={toggleFullscreen}
+                  aria-label="Tam Ekrandan Çık"
+                  title="Tam Ekrandan Çık"
+                >
+                  <Minimize size={19} />
+                </button>
 
-              {isQualityMenuOpen && (
-                <div className="native-quality-menu native-fs-dropdown-down" onClick={(e) => e.stopPropagation()}>
-                  {availableQualities.map((item) => (
-                    <div key={item.value} className={`quality-item ${qualityMode === item.value ? 'active' : ''}`} onClick={() => handleQualityChange(item.value)}>
-                      <span>{item.label}</span>
-                      {qualityMode === item.value && <Check size={14} />}
-                    </div>
-                  ))}
-                </div>
-              )}
+                {isQualityMenuOpen && (
+                  <div className="native-quality-menu native-fs-dropdown-down" onClick={(e) => e.stopPropagation()}>
+                    {availableQualities.map((item) => (
+                      <div key={item.value} className={`quality-item ${qualityMode === item.value ? 'active' : ''}`} onClick={() => handleQualityChange(item.value)}>
+                        <span>{item.label}</span>
+                        {qualityMode === item.value && <Check size={14} />}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-              {isSettingsOpen && (
-                <div className="native-speed-menu native-fs-dropdown-down" onClick={(e) => e.stopPropagation()}>
-                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                    <div key={rate} className={`speed-item ${playbackRate === rate ? 'active' : ''}`} onClick={() => changePlaybackRate(rate)}>
-                      <span>{rate === 1 ? 'Normal' : `${rate}x`}</span>
-                      {playbackRate === rate && <Check size={14} />}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                {isSettingsOpen && (
+                  <div className="native-speed-menu native-fs-dropdown-down" onClick={(e) => e.stopPropagation()}>
+                    {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                      <div key={rate} className={`speed-item ${playbackRate === rate ? 'active' : ''}`} onClick={() => changePlaybackRate(rate)}>
+                        <span>{rate === 1 ? 'Normal' : `${rate}x`}</span>
+                        {playbackRate === rate && <Check size={14} />}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {hasFsPostMenu && (
+              <div className="native-fs-more-wrap">
+                <button
+                  type="button"
+                  className={`native-fs-more-btn ${isPostMenuOpen ? 'active' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsPostMenuOpen((v) => !v);
+                    setIsQualityMenuOpen(false);
+                    setIsSettingsOpen(false);
+                  }}
+                  aria-label="Gönderi seçenekleri"
+                  aria-haspopup="true"
+                  aria-expanded={isPostMenuOpen}
+                  title="Daha Fazla"
+                >
+                  <MoreHorizontal size={20} />
+                </button>
+
+                {isPostMenuOpen && (
+                  <div className="native-fs-more-menu" onClick={(e) => e.stopPropagation()}>
+                    {postMenuItems.map((item) => (
+                      <div key={item.id}>
+                        {item.dividerBefore && <div className="native-fs-more-divider" />}
+                        <button
+                          type="button"
+                          className={`native-fs-more-item ${item.danger ? 'is-danger' : ''}`}
+                          onClick={(e) => handleFsMenuItemClick(item, e)}
+                        >
+                          {item.icon && <span className="native-fs-more-icon">{item.icon}</span>}
+                          <span className="native-fs-more-label">{item.label}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -2464,50 +2665,60 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
           <div className="native-controls-gradient" aria-hidden="true" />
 
           {isFullscreen && isFullscreenLandscape ? (
-            /* Landscape Fullscreen Bottom Dock (X-style): [Play/Pause] [==== Flat Timeline ====] [Time] */
-            <div className="native-fs-landscape-bar">
-              <button
-                type="button"
-                className="native-fs-play-btn"
-                onClick={handlePlayPauseBtnClick}
-                aria-label={isPaused ? 'Oynat' : 'Duraklat'}
-              >
-                {isPaused ? <Play size={22} fill="currentColor" /> : <Pause size={22} fill="currentColor" />}
-              </button>
+            /* Landscape Fullscreen Bottom Dock (X-style): Author/Caption above [Play/Pause] [Flat Timeline] [Time] */
+            <div className="native-fs-landscape-dock-inner">
+              {renderFsAuthorMeta()}
+              <div className="native-fs-landscape-bar">
+                <button
+                  type="button"
+                  className="native-fs-play-btn"
+                  onClick={handlePlayPauseBtnClick}
+                  aria-label={isPaused ? 'Oynat' : 'Duraklat'}
+                >
+                  {isPaused ? <Play size={22} fill="currentColor" /> : <Pause size={22} fill="currentColor" />}
+                </button>
 
-              <div className="native-fs-landscape-timeline-slot">
-                <TimelineScrubPreview
-                  currentTime={currentTime}
-                  duration={duration}
-                  previewSrc={src360 || src144 || srcOriginal || resolveVideoUrl(src)}
-                  containerRef={containerRef}
-                  fillRef={progressFillRef}
-                  thumbRef={progressThumbRef}
-                  disabled={isAdPlaying}
-                  formatTime={formatTime}
-                  onScrubStart={() => {
-                    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-                    setShowControls(true);
-                  }}
-                  onScrubMove={() => setShowControls(true)}
-                  onScrubEnd={() => {
-                    const el = getActiveEl();
-                    if (el && !el.paused) startControlsTimeout(4000);
-                  }}
-                  onCommitSeek={handleCommitSeek}
-                  className={`native-yt-timeline fs-flat-timeline ${isAdPlaying ? 'ad-locked' : ''}`}
-                />
-              </div>
+                <div className="native-fs-landscape-timeline-slot">
+                  <TimelineScrubPreview
+                    currentTime={currentTime}
+                    duration={duration}
+                    previewSrc={src360 || src144 || srcOriginal || resolveVideoUrl(src)}
+                    containerRef={containerRef}
+                    fillRef={progressFillRef}
+                    thumbRef={progressThumbRef}
+                    disabled={isAdPlaying}
+                    formatTime={formatTime}
+                    onScrubStart={(t) => {
+                      isScrubbingRef.current = true;
+                      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+                      showControlsRef.current = true;
+                      setShowControls(true);
+                      if (Number.isFinite(t)) setCurrentTime(t);
+                    }}
+                    onScrubMove={(t) => {
+                      if (Number.isFinite(t)) setCurrentTime(t);
+                    }}
+                    onScrubEnd={() => {
+                      isScrubbingRef.current = false;
+                      const el = getActiveEl();
+                      if (el && !el.paused) startControlsTimeout(4000);
+                    }}
+                    onCommitSeek={handleCommitSeek}
+                    className={`native-yt-timeline fs-flat-timeline ${isAdPlaying ? 'ad-locked' : ''}`}
+                  />
+                </div>
 
-              <div className="native-time-display native-fs-time">
-                <span>{formatTime(currentTime)}</span>
-                <span className="native-time-sep">/</span>
-                <span>{formatTime(duration)}</span>
+                <div className="native-time-display native-fs-time">
+                  <span>{formatTime(currentTime)}</span>
+                  <span className="native-time-sep">/</span>
+                  <span>{formatTime(duration)}</span>
+                </div>
               </div>
             </div>
           ) : isFullscreen ? (
-            /* Portrait Fullscreen Bottom Dock (X-style): Flat Timeline on top, clean single control row below */
+            /* Portrait Fullscreen Bottom Dock (X-style): Author/Caption -> Flat Timeline -> Controls Row */
             <div className="native-fs-portrait-dock-inner">
+              {renderFsAuthorMeta()}
               <TimelineScrubPreview
                 currentTime={currentTime}
                 duration={duration}
@@ -2517,12 +2728,18 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                 thumbRef={progressThumbRef}
                 disabled={isAdPlaying}
                 formatTime={formatTime}
-                onScrubStart={() => {
+                onScrubStart={(t) => {
+                  isScrubbingRef.current = true;
                   if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+                  showControlsRef.current = true;
                   setShowControls(true);
+                  if (Number.isFinite(t)) setCurrentTime(t);
                 }}
-                onScrubMove={() => setShowControls(true)}
+                onScrubMove={(t) => {
+                  if (Number.isFinite(t)) setCurrentTime(t);
+                }}
                 onScrubEnd={() => {
+                  isScrubbingRef.current = false;
                   const el = getActiveEl();
                   if (el && !el.paused) startControlsTimeout(4000);
                 }}
@@ -2553,7 +2770,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                       <button
                         type="button"
                         className={`native-quality-btn ${isQualityMenuOpen ? 'active' : ''}`}
-                        onClick={(e) => { e.stopPropagation(); setIsQualityMenuOpen((v) => !v); setIsSettingsOpen(false); }}
+                        onClick={(e) => { e.stopPropagation(); setIsQualityMenuOpen((v) => !v); setIsSettingsOpen(false); setIsPostMenuOpen(false); }}
                         title="Video Kalitesi"
                       >
                         {qualityMode === 'auto' ? 'Oto' : (qualityMode === 'original' ? (effectiveOriginalHeight ? `${effectiveOriginalHeight}p` : 'Orijinal') : `${qualityMode}p`)}
@@ -2561,7 +2778,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                       <button
                         type="button"
                         className={`native-speed-text-btn ${isSettingsOpen ? 'active' : ''}`}
-                        onClick={(e) => { e.stopPropagation(); setIsSettingsOpen((v) => !v); setIsQualityMenuOpen(false); }}
+                        onClick={(e) => { e.stopPropagation(); setIsSettingsOpen((v) => !v); setIsQualityMenuOpen(false); setIsPostMenuOpen(false); }}
                         title="Oynatma Hızı"
                       >
                         {playbackRate === 1 ? '1x' : `${playbackRate}x`}
@@ -2733,12 +2950,18 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                 thumbRef={progressThumbRef}
                 disabled={isAdPlaying || !showControls}
                 formatTime={formatTime}
-                onScrubStart={() => {
+                onScrubStart={(t) => {
+                  isScrubbingRef.current = true;
                   if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+                  showControlsRef.current = true;
                   setShowControls(true);
+                  if (Number.isFinite(t)) setCurrentTime(t);
                 }}
-                onScrubMove={() => setShowControls(true)}
+                onScrubMove={(t) => {
+                  if (Number.isFinite(t)) setCurrentTime(t);
+                }}
                 onScrubEnd={() => {
+                  isScrubbingRef.current = false;
                   const el = getActiveEl();
                   if (el && !el.paused) startControlsTimeout(4000);
                 }}
