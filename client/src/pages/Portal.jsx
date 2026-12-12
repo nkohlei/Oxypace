@@ -772,47 +772,6 @@ const Portal = () => {
         }
     }, [clearChannelQueryParams, setMobileChannelOpen]);
 
-    // Native Android Back Button priority handler for Portal modals & mobile channel view
-    const portalBackStateRef = useRef({});
-    portalBackStateRef.current = {
-        showCameraModal,
-        showAudioPopover,
-        showFilePickerModal,
-        showPlusMenu,
-        showPortalInfo,
-        editing,
-        showMembers,
-        isMobileView,
-        mobileChannelOpen,
-        userId: user?._id,
-        handleMobileBackToPortalMenu,
-    };
-
-    useEffect(() => {
-        if (!Capacitor.isNativePlatform()) return undefined;
-        return registerBackHandler(() => {
-            const st = portalBackStateRef.current;
-            if (st.showCameraModal) { setShowCameraModal(false); return true; }
-            if (st.showAudioPopover) { setShowAudioPopover(false); return true; }
-            if (st.showFilePickerModal) { setShowFilePickerModal(false); return true; }
-            if (st.showPlusMenu) { setShowPlusMenu(false); return true; }
-            if (st.showPortalInfo) { setShowPortalInfo(false); return true; }
-            if (st.editing) { setEditing(false); return true; }
-            if (st.showMembers) { setShowMembers(false); return true; }
-            if (st.isMobileView && st.mobileChannelOpen) {
-                // If user came straight here from a DM chat card, let App.jsx navigate(-1) back to chat
-                const chatReturn = getInAppChatReturnTarget(st.userId);
-                if (chatReturn && window.history.state?.idx > 0) {
-                    return false;
-                }
-                st.handleMobileBackToPortalMenu?.();
-                return true;
-            }
-            // On portal menu (mobileChannelOpen === false), pass through to App.jsx Double-Back-to-Exit
-            return false;
-        }, 15);
-    }, []);
-
     const handleChannelSelect = (channelId) => {
         explicitMobileBackRef.current = false;
         pendingReturnCtxRef.current = null;
@@ -1268,6 +1227,48 @@ const Portal = () => {
     const [editing, setEditing] = useState(false);
     const [settingsTab, setSettingsTab] = useState('overview');
     const [editLoading, setEditLoading] = useState(false);
+
+    // Native Android Back Button priority handler for Portal modals & mobile channel view
+    // Placed AFTER all modal/state declarations (including `editing`) to avoid TDZ errors
+    const portalBackStateRef = useRef({});
+    portalBackStateRef.current = {
+        showCameraModal,
+        showAudioPopover,
+        showFilePickerModal,
+        showPlusMenu,
+        showPortalInfo,
+        editing,
+        showMembers,
+        isMobileView,
+        mobileChannelOpen,
+        userId: user?._id,
+        handleMobileBackToPortalMenu,
+    };
+
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return undefined;
+        return registerBackHandler(() => {
+            const st = portalBackStateRef.current;
+            if (st.showCameraModal) { setShowCameraModal(false); return true; }
+            if (st.showAudioPopover) { setShowAudioPopover(false); return true; }
+            if (st.showFilePickerModal) { setShowFilePickerModal(false); return true; }
+            if (st.showPlusMenu) { setShowPlusMenu(false); return true; }
+            if (st.showPortalInfo) { setShowPortalInfo(false); return true; }
+            if (st.editing) { setEditing(false); return true; }
+            if (st.showMembers) { setShowMembers(false); return true; }
+            if (st.isMobileView && st.mobileChannelOpen) {
+                // If user came straight here from a DM chat card, let App.jsx navigate(-1) back to chat
+                const chatReturn = getInAppChatReturnTarget(st.userId);
+                if (chatReturn && window.history.state?.idx > 0) {
+                    return false;
+                }
+                st.handleMobileBackToPortalMenu?.();
+                return true;
+            }
+            // On portal menu (mobileChannelOpen === false), pass through to App.jsx Double-Back-to-Exit
+            return false;
+        }, 15);
+    }, []);
     const [editFormData, setEditFormData] = useState({
         name: '',
         description: '',
