@@ -95,6 +95,19 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
 
     const [showMenu, setShowMenu] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+    const [accountToRemove, setAccountToRemove] = useState(null);
+
+    useEffect(() => {
+        if (!accountToRemove && !showLogoutConfirm) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setAccountToRemove(null);
+                setShowLogoutConfirm(false);
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [accountToRemove, showLogoutConfirm]);
     const unreadCount = useGlobalStore((state) => state.unreadNotificationsCount);
     const setUnreadCount = useGlobalStore((state) => state.setUnreadNotificationsCount);
     const [adminPendingCount, setAdminPendingCount] = useState(cachedAdminPendingCount);
@@ -532,7 +545,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                                                 className="saved-account-remove-btn"
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
-                                                                    removeSavedAccount(acc.userId);
+                                                                    setAccountToRemove(acc);
                                                                 }}
                                                                 title="Bu hesabı listeden kaldır"
                                                                 aria-label="Hesabı kaldır"
@@ -666,6 +679,55 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                 isOpen={showAddAccountModal}
                 onClose={() => setShowAddAccountModal(false)}
             />
+
+            {accountToRemove && createPortal(
+                <div
+                    className="navbar-logout-confirm-overlay"
+                    onClick={() => setAccountToRemove(null)}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Kayıtlı hesabı kaldırma onayı"
+                >
+                    <div
+                        className="navbar-logout-confirm-dialog"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="navbar-remove-account-avatar-wrap">
+                            <UserAvatar
+                                src={accountToRemove.profile?.avatar}
+                                alt={accountToRemove.username}
+                                size={48}
+                                className="navbar-remove-account-avatar"
+                            />
+                        </div>
+                        <h3 className="navbar-logout-confirm-title">Kayıtlı Hesap Kaldırılsın mı?</h3>
+                        <p className="navbar-logout-confirm-desc">
+                            <strong>@{accountToRemove.username}</strong> hesabı bu cihazdaki kayıtlı hesaplar listesinden kaldırılacak. Tekrar geçiş yapmak için yeniden giriş yapmanız gerekir.
+                        </p>
+                        <div className="navbar-logout-confirm-actions">
+                            <button
+                                type="button"
+                                className="navbar-logout-btn-cancel"
+                                onClick={() => setAccountToRemove(null)}
+                            >
+                                Vazgeç
+                            </button>
+                            <button
+                                type="button"
+                                className="navbar-logout-btn-confirm"
+                                onClick={() => {
+                                    const targetId = accountToRemove.userId;
+                                    setAccountToRemove(null);
+                                    removeSavedAccount(targetId);
+                                }}
+                            >
+                                Kaldır
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
 
             {showLogoutConfirm && createPortal(
                 <div

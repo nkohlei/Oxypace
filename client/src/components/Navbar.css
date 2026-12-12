@@ -1906,3 +1906,19 @@ body:has(.global-upload-banner) .app-wrapper {
 .navbar-logout-btn-confirm:hover {
     background: #b91c1c;
 }
+
+.navbar-remove-account-avatar-wrap {
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    padding: 2px;
+    background: rgba(239, 68, 68, 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.navbar-remove-account-avatar {
+    border-radius: 50%;
+}
