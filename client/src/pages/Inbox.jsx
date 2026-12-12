@@ -1,6 +1,6 @@
 import React, { Fragment, useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate, useSearchParams, useParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, useParams, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import axios from 'axios';
@@ -70,6 +70,16 @@ import { dismissDeliveredMessageNotifications, setActiveChatPartner } from '../u
 import { preloadUsers } from '../utils/preloadUtils';
 import { getCached, setCached } from '../utils/memoryCache';
 import { consumeInflightRequest } from '../utils/bootPrefetch';
+import {
+    buildPartnerSnapshot,
+    captureContainerScrollAnchor,
+    restoreContainerScrollAnchor,
+    saveChatReturnSnapshot,
+    getChatReturnSnapshotFor,
+    clearChatReturnSnapshot,
+    registerActiveChatSnapshotter,
+    notifyBeforeChatNavigation,
+} from '../utils/chatReturnContext';
 import './Inbox.css';
 
 const formatDateDivider = (dateStr) => {
@@ -99,9 +109,29 @@ const formatDateDivider = (dateStr) => {
     }
 };
 
+const resolvePartnerFromLocalSources = (targetParam, convList, ownerUserId) => {
+    if (!targetParam) return null;
+    const snap = getChatReturnSnapshotFor(targetParam, ownerUserId);
+    if (snap?.partnerSnapshot?._id) {
+        return snap.partnerSnapshot;
+    }
+    const needle = String(targetParam).toLowerCase();
+    if (Array.isArray(convList)) {
+        const hit = convList.find(
+            (c) =>
+                c?.user &&
+                (String(c.user._id || '').toLowerCase() === needle ||
+                    String(c.user.username || '').toLowerCase() === needle)
+        );
+        if (hit?.user) return hit.user;
+    }
+    return null;
+};
+
 const Inbox = () => {
     const [searchParams] = useSearchParams();
     const { userId: routeUserId } = useParams();
+    const location = useLocation();
     const navigate = useNavigate();
     const { user } = useAuth();
     const { socket } = useSocket();
@@ -110,35 +140,29 @@ const Inbox = () => {
         const cached = getCached('oxypace_cached_conversations');
         return Array.isArray(cached) ? cached : [];
     });
-    const [selectedUser, setSelectedUser] = useState(null);
+    const initialTargetParam = routeUserId || searchParams.get('user') || '';
+    const initialReturnSnapRef = useRef(
+        initialTargetParam ? getChatReturnSnapshotFor(initialTargetParam, user?._id) : null
+    );
+    const pendingScrollRestoreRef = useRef(initialReturnSnapRef.current);
 
-    useEffect(() => {
-        if (!Capacitor.isNativePlatform()) return undefined;
-        let handle = null;
-        let cancelled = false;
+    const [selectedUser, setSelectedUser] = useState(() => {
+        if (!initialTargetParam) return null;
+        const cachedConvs = getCached('oxypace_cached_conversations');
+        return resolvePartnerFromLocalSources(initialTargetParam, cachedConvs, user?._id);
+    });
 
-        CapacitorApp.addListener('backButton', () => {
-            if (selectedUserRef.current) {
-                setSelectedUser(null);
-                return;
-            }
-            if (window.history.length > 1) {
-                navigate(-1);
-            } else {
-                navigate('/');
-            }
-        }).then((h) => {
-            if (cancelled) h?.remove?.();
-            else handle = h;
-        }).catch(() => {});
-
-        return () => {
-            cancelled = true;
-            handle?.remove?.();
-        };
-    }, [navigate]);
-    const [messages, setMessages] = useState([]);
-    const [newMessage, setNewMessage] = useState('');
+    const [messages, setMessages] = useState(() => {
+        if (!initialTargetParam) return [];
+        const cachedConvs = getCached('oxypace_cached_conversations');
+        const initPartner = resolvePartnerFromLocalSources(initialTargetParam, cachedConvs, user?._id);
+        if (!initPartner?._id) return [];
+        const cachedMsgs = getCached(`oxypace_cached_messages_${initPartner._id}`);
+        return Array.isArray(cachedMsgs) ? cachedMsgs : [];
+    });
+    const [newMessage, setNewMessage] = useState(() => initialReturnSnapRef.current?.draftText || '');
+    const newMessageRef = useRef(newMessage);
+    newMessageRef.current = newMessage;
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(() => {
         const cached = getCached('oxypace_cached_conversations');
@@ -451,13 +475,238 @@ const Inbox = () => {
         }
     }, []);
 
+    const lastSyncedRoutePartnerRef = useRef('');
+    const scrollSaveTimerRef = useRef(null);
+
+    const captureCurrentChatSnapshot = useCallback((reason = 'in_chat') => {
+        const partner = selectedUserRef.current;
+        if (!partner?._id) return null;
+        const anchor = captureContainerScrollAnchor(
+            messagesContainerRef.current,
+            pinnedToBottomRef.current
+        );
+        return saveChatReturnSnapshot({
+            ownerUserId: user?._id,
+            partnerId: String(partner._id),
+            partnerUsername: partner.username || '',
+            partnerSnapshot: buildPartnerSnapshot(partner),
+            ...anchor,
+            draftText: newMessageRef.current || '',
+            reason,
+        });
+    }, [user?._id]);
+
+    // Register live snapshotter & keep active chat state persisted across app switches / backgrounding
+    useEffect(() => {
+        if (!selectedUser?._id) {
+            return undefined;
+        }
+
+        const unregister = registerActiveChatSnapshotter(captureCurrentChatSnapshot);
+        captureCurrentChatSnapshot('in_chat');
+
+        const handleVisibility = () => {
+            if (document.visibilityState === 'hidden') {
+                captureCurrentChatSnapshot('backgrounded');
+            } else if (document.visibilityState === 'visible') {
+                const partnerId = selectedUserRef.current?._id;
+                if (partnerId) {
+                    if (socket) {
+                        socket.emit('enter_conversation', { partnerId: String(partnerId) });
+                    }
+                    fetchMessages(partnerId, { silent: true });
+                }
+            }
+        };
+
+        const handlePageHide = () => {
+            captureCurrentChatSnapshot('backgrounded');
+        };
+
+        document.addEventListener('visibilitychange', handleVisibility);
+        window.addEventListener('pagehide', handlePageHide);
+
+        let appStateHandle = null;
+        let cancelled = false;
+        if (Capacitor.isNativePlatform()) {
+            CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+                if (!isActive) {
+                    captureCurrentChatSnapshot('backgrounded');
+                } else {
+                    const partnerId = selectedUserRef.current?._id;
+                    if (partnerId) {
+                        if (socket) {
+                            socket.emit('enter_conversation', { partnerId: String(partnerId) });
+                        }
+                        fetchMessages(partnerId, { silent: true });
+                    }
+                }
+            }).then((h) => {
+                if (cancelled) h?.remove?.();
+                else appStateHandle = h;
+            }).catch(() => {});
+        }
+
+        return () => {
+            cancelled = true;
+            unregister();
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('pagehide', handlePageHide);
+            appStateHandle?.remove?.();
+        };
+    }, [selectedUser?._id, captureCurrentChatSnapshot, socket]);
+
+    // Persist draft message changes softly so leaving and returning never loses typed text
+    useEffect(() => {
+        if (!selectedUser?._id) return undefined;
+        const t = setTimeout(() => {
+            captureCurrentChatSnapshot('in_chat');
+        }, 260);
+        return () => clearTimeout(t);
+    }, [newMessage, selectedUser?._id, captureCurrentChatSnapshot]);
+
+    // Close overlays cleanly before closing chat on native Android hardware Back button
+    const handleBackToListRef = useRef(null);
+    const closeActiveOverlayIfAnyRef = useRef(null);
+    closeActiveOverlayIfAnyRef.current = () => {
+        if (typeof window !== 'undefined' && window.__oxypaceChatLightboxOpen) {
+            window.dispatchEvent(new CustomEvent('oxypace:close_chat_lightbox'));
+            return true;
+        }
+        if (showCameraModal) { setShowCameraModal(false); return true; }
+        if (showAudioPopover) { setShowAudioPopover(false); return true; }
+        if (showFilePickerModal) { setShowFilePickerModal(false); return true; }
+        if (showNewMessageModal) { setShowNewMessageModal(false); return true; }
+        if (showContactInfo) { setShowContactInfo(false); return true; }
+        if (infoModalData) { setInfoModalData(null); return true; }
+        if (forwardMessages) { setForwardMessages(null); return true; }
+        if (showThemeModal) { setShowThemeModal(false); return true; }
+        if (showDisappearingModal) { setShowDisappearingModal(false); return true; }
+        if (showMuteModal) { setShowMuteModal(false); return true; }
+        if (showReportModal) { setShowReportModal(false); return true; }
+        if (deleteTarget) { setDeleteTarget(null); return true; }
+        if (confirmAction) { setConfirmAction(null); return true; }
+        if (showChatMenu) { setShowChatMenu(false); return true; }
+        if (showPlusMenu) { setShowPlusMenu(false); return true; }
+        if (showChatSearch) {
+            setShowChatSearch(false);
+            setChatSearchQuery('');
+            setChatSearchIdx(0);
+            return true;
+        }
+        if (selectMode) {
+            setSelectMode(false);
+            setSelectedMessageIds([]);
+            return true;
+        }
+        return false;
+    };
+
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return undefined;
+        let handle = null;
+        let cancelled = false;
+
+        CapacitorApp.addListener('backButton', () => {
+            if (closeActiveOverlayIfAnyRef.current?.()) {
+                return;
+            }
+            if (selectedUserRef.current) {
+                handleBackToListRef.current?.();
+                return;
+            }
+            if (window.history.state?.idx > 0 || window.history.length > 1) {
+                navigate(-1);
+            } else {
+                navigate('/');
+            }
+        }).then((h) => {
+            if (cancelled) h?.remove?.();
+            else handle = h;
+        }).catch(() => {});
+
+        return () => {
+            cancelled = true;
+            handle?.remove?.();
+        };
+    }, [navigate]);
+
+    // Keep URL (/messages/:userId or ?user=...) and selectedUser strictly synchronized
     useEffect(() => {
         fetchConversations();
 
-        const targetUserParam = routeUserId || searchParams.get('user');
-        if (targetUserParam) {
-            fetchUserByUsername(targetUserParam);
+        const queryUser = searchParams.get('user');
+        const targetUserParam = routeUserId || queryUser;
+
+        if (!targetUserParam) {
+            lastSyncedRoutePartnerRef.current = '';
+            if (selectedUserRef.current) {
+                pendingScrollRestoreRef.current = null;
+                clearChatReturnSnapshot();
+                setSelectedUser(null);
+                setMessages([]);
+                setNewMessage('');
+                useGlobalStore.getState().setActiveChatUserId(null);
+            }
+            return;
         }
+
+        const needle = String(targetUserParam).toLowerCase();
+        const curPartner = selectedUserRef.current;
+        const alreadyMatches = Boolean(
+            curPartner &&
+            (String(curPartner._id || '').toLowerCase() === needle ||
+                String(curPartner.username || '').toLowerCase() === needle)
+        );
+
+        // Hydrate return snapshot if returning to this partner
+        const returnSnap = getChatReturnSnapshotFor(targetUserParam, user?._id);
+        if (returnSnap && (!pendingScrollRestoreRef.current || String(pendingScrollRestoreRef.current.partnerId) !== String(returnSnap.partnerId))) {
+            if (returnSnap.reason === 'in_app_link' || returnSnap.reason === 'external_app' || returnSnap.reason === 'backgrounded') {
+                pendingScrollRestoreRef.current = returnSnap;
+            }
+        }
+
+        if (alreadyMatches && curPartner?._id) {
+            if (queryUser && !routeUserId) {
+                navigate(`/messages/${curPartner._id}`, { replace: true });
+            }
+            const syncKey = String(curPartner._id);
+            if (lastSyncedRoutePartnerRef.current !== syncKey) {
+                lastSyncedRoutePartnerRef.current = syncKey;
+                const hasCached = Array.isArray(getCached(`oxypace_cached_messages_${curPartner._id}`)) &&
+                    getCached(`oxypace_cached_messages_${curPartner._id}`).length > 0;
+                fetchMessages(curPartner._id, { silent: hasCached });
+            }
+            return;
+        }
+
+        // Instant Frame-0 resolution from local sources before hitting network
+        const localPartner = resolvePartnerFromLocalSources(
+            targetUserParam,
+            conversations.length > 0 ? conversations : getCached('oxypace_cached_conversations'),
+            user?._id
+        );
+        if (localPartner?._id) {
+            lastSyncedRoutePartnerRef.current = String(localPartner._id);
+            setSelectedUser(localPartner);
+            if (returnSnap?.draftText && !newMessageRef.current) {
+                setNewMessage(returnSnap.draftText);
+            }
+            const cachedMsgs = getCached(`oxypace_cached_messages_${localPartner._id}`);
+            const hasCached = Array.isArray(cachedMsgs) && cachedMsgs.length > 0;
+            if (hasCached) {
+                setMessages(cachedMsgs);
+            }
+            if (queryUser && !routeUserId) {
+                navigate(`/messages/${localPartner._id}`, { replace: true });
+            }
+            fetchMessages(localPartner._id, { silent: hasCached });
+            return;
+        }
+
+        // Fallback: fetch user profile from server (also handles deep links / cold starts)
+        fetchUserByUsername(targetUserParam, Boolean(queryUser && !routeUserId));
     }, [searchParams, routeUserId]);
 
     const updateConversationInstant = useCallback((message, incrementUnread = false) => {
@@ -649,18 +898,94 @@ const Inbox = () => {
                 isNearBottomRef.current = distanceFromBottom <= 120;
                 setShowScrollToBottom(distanceFromBottom > 180);
             }
+
+            // Throttled live scroll snapshot so leaving via any link/app remembers exact position
+            if (!scrollSaveTimerRef.current) {
+                scrollSaveTimerRef.current = setTimeout(() => {
+                    scrollSaveTimerRef.current = null;
+                    captureCurrentChatSnapshot('in_chat');
+                }, 280);
+            }
         };
 
         container.addEventListener('scroll', handleScroll, { passive: true });
-        return () => container.removeEventListener('scroll', handleScroll);
-    }, [selectedUser?._id]);
+        return () => {
+            container.removeEventListener('scroll', handleScroll);
+            if (scrollSaveTimerRef.current) {
+                clearTimeout(scrollSaveTimerRef.current);
+                scrollSaveTimerRef.current = null;
+            }
+        };
+    }, [selectedUser?._id, captureCurrentChatSnapshot]);
 
-    // Synchronous pre-paint jump to bottom + continuous inner-content ResizeObserver lock
-    // Prevents chat from EVER drifting upward when images, videos, shared posts, or link previews finish loading
+    // Synchronous pre-paint positioning:
+    //  - When returning to a scrolled-up chat, restores exact message anchor & scrollTop without jumping to bottom
+    //  - Otherwise locks cleanly to bottom with continuous inner-content ResizeObserver (zero upward drift on late media)
     useLayoutEffect(() => {
         const container = messagesContainerRef.current;
         const innerContent = messagesContentRef.current;
         if (!selectedUser || messagesLoading || !container) return undefined;
+
+        const restoreSnap = pendingScrollRestoreRef.current;
+        const shouldRestoreScrolledPos = Boolean(
+            restoreSnap &&
+            String(restoreSnap.partnerId) === String(selectedUser._id) &&
+            !restoreSnap.pinnedToBottom &&
+            messages.length > 0
+        );
+
+        if (shouldRestoreScrolledPos) {
+            pendingScrollRestoreRef.current = null;
+            pinnedToBottomRef.current = false;
+            isNearBottomRef.current = false;
+            restoreContainerScrollAnchor(container, restoreSnap);
+            lastScrollTopRef.current = container.scrollTop;
+            const distFromBottom = container.scrollHeight - container.clientHeight - container.scrollTop;
+            setShowScrollToBottom(distFromBottom > 180);
+            lastMessageIdRef.current = String(messages[messages.length - 1]._id);
+            setChatScrollReady(true);
+
+            // Stabilize restored anchor for 1.5s if late images/cards resize above viewport; cancel on user touch/wheel
+            let active = true;
+            const cancelStabilize = () => { active = false; };
+            const keepAnchorLocked = () => {
+                if (!active) return;
+                const c = messagesContainerRef.current;
+                if (!c) return;
+                restoreContainerScrollAnchor(c, restoreSnap);
+                lastScrollTopRef.current = c.scrollTop;
+            };
+
+            let resizeObserver = null;
+            if (typeof ResizeObserver !== 'undefined') {
+                resizeObserver = new ResizeObserver(keepAnchorLocked);
+                if (innerContent) resizeObserver.observe(innerContent);
+            }
+            container.addEventListener('load', keepAnchorLocked, true);
+            container.addEventListener('wheel', cancelStabilize, { passive: true, once: true });
+            container.addEventListener('touchstart', cancelStabilize, { passive: true, once: true });
+            container.addEventListener('pointerdown', cancelStabilize, { passive: true, once: true });
+            const raf1 = requestAnimationFrame(() => {
+                keepAnchorLocked();
+                requestAnimationFrame(keepAnchorLocked);
+            });
+            const stopTimer = setTimeout(cancelStabilize, 1500);
+
+            return () => {
+                active = false;
+                clearTimeout(stopTimer);
+                cancelAnimationFrame(raf1);
+                container.removeEventListener('load', keepAnchorLocked, true);
+                container.removeEventListener('wheel', cancelStabilize);
+                container.removeEventListener('touchstart', cancelStabilize);
+                container.removeEventListener('pointerdown', cancelStabilize);
+                if (resizeObserver) resizeObserver.disconnect();
+            };
+        }
+
+        if (restoreSnap && String(restoreSnap.partnerId) === String(selectedUser._id) && restoreSnap.pinnedToBottom && messages.length > 0) {
+            pendingScrollRestoreRef.current = null;
+        }
 
         pinnedToBottomRef.current = true;
         isNearBottomRef.current = true;
@@ -704,6 +1029,20 @@ const Inbox = () => {
     useLayoutEffect(() => {
         const container = messagesContainerRef.current;
         if (!selectedUser || messagesLoading || !container || messages.length === 0) return;
+
+        // If a scrolled-up return restore was waiting for uncached messages to arrive, apply it now instead of jumping to bottom
+        const restoreSnap = pendingScrollRestoreRef.current;
+        if (restoreSnap && String(restoreSnap.partnerId) === String(selectedUser._id) && !restoreSnap.pinnedToBottom) {
+            pendingScrollRestoreRef.current = null;
+            pinnedToBottomRef.current = false;
+            isNearBottomRef.current = false;
+            restoreContainerScrollAnchor(container, restoreSnap);
+            lastScrollTopRef.current = container.scrollTop;
+            setShowScrollToBottom(container.scrollHeight - container.clientHeight - container.scrollTop > 180);
+            lastMessageIdRef.current = String(messages[messages.length - 1]._id);
+            setChatScrollReady(true);
+            return;
+        }
 
         const latestMsg = messages[messages.length - 1];
         const latestId = latestMsg?._id ? String(latestMsg._id) : null;
@@ -846,34 +1185,56 @@ const Inbox = () => {
         }
     };
 
-    const fetchUserByUsername = async (username) => {
+    const fetchUserByUsername = async (username, canonicalizeUrl = false) => {
         try {
             const response = await axios.get(`/api/users/${username}`);
-            setSelectedUser(response.data);
-            const cachedMsgs = getCached(`oxypace_cached_messages_${response.data._id}`);
-            setMessages(Array.isArray(cachedMsgs) ? cachedMsgs : []);
-            fetchMessages(response.data._id);
+            const resolved = response.data;
+            if (!resolved?._id) return;
+            lastSyncedRoutePartnerRef.current = String(resolved._id);
+            setSelectedUser(resolved);
+            if (canonicalizeUrl) {
+                navigate(`/messages/${resolved._id}`, { replace: true });
+            }
+            const cachedMsgs = getCached(`oxypace_cached_messages_${resolved._id}`);
+            const hasCached = Array.isArray(cachedMsgs) && cachedMsgs.length > 0;
+            if (hasCached) {
+                setMessages(cachedMsgs);
+            }
+            fetchMessages(resolved._id, { silent: hasCached });
         } catch (err) {
             console.error('Failed to fetch user:', err);
         }
     };
 
-    const fetchMessages = async (userId) => {
+    const fetchMessages = async (userId, { silent = false } = {}) => {
         const msgCacheKey = `oxypace_cached_messages_${userId}`;
         const cachedMsgs = getCached(msgCacheKey);
         const hasCached = Array.isArray(cachedMsgs) && cachedMsgs.length > 0;
-        if (hasCached) {
-            setMessages(cachedMsgs);
-            setMessagesLoading(false);
-            setChatScrollReady(true);
-        } else {
-            setMessagesLoading(true);
-            setChatScrollReady(false);
+        if (!silent) {
+            if (hasCached) {
+                setMessages(cachedMsgs);
+                setMessagesLoading(false);
+                setChatScrollReady(true);
+            } else {
+                setMessagesLoading(true);
+                setChatScrollReady(false);
+            }
+            const hasRestoreForPartner = Boolean(
+                pendingScrollRestoreRef.current &&
+                String(pendingScrollRestoreRef.current.partnerId) === String(userId) &&
+                !pendingScrollRestoreRef.current.pinnedToBottom
+            );
+            if (!hasRestoreForPartner) {
+                lastMessageIdRef.current = null;
+                isNearBottomRef.current = true;
+            }
         }
-        lastMessageIdRef.current = null;
-        isNearBottomRef.current = true;
         try {
             const response = await axios.get(`/api/messages/${userId}`);
+            // Guard against stale response if user switched to another chat mid-flight
+            if (selectedUserRef.current && String(selectedUserRef.current._id) !== String(userId)) {
+                return;
+            }
             setMessages(response.data);
             if (Array.isArray(response.data)) {
                 setCached(msgCacheKey, response.data);
@@ -884,39 +1245,74 @@ const Inbox = () => {
             console.error('Failed to fetch messages:', err);
             setChatScrollReady(true);
         } finally {
-            setMessagesLoading(false);
+            if (!silent) {
+                setMessagesLoading(false);
+            }
         }
     };
 
     const handleConversationClick = (conversation) => {
-        setSelectedUser(conversation.user);
+        const partner = conversation?.user;
+        if (!partner?._id) return;
+        const partnerId = String(partner._id);
+        pendingScrollRestoreRef.current = null;
+        lastSyncedRoutePartnerRef.current = partnerId;
+        setSelectedUser(partner);
+        setNewMessage('');
         // Clear unread count immediately in UI
         setConversations(prev => {
-            const next = prev.map(c => 
-                String(c.user?._id) === String(conversation.user._id)
+            const next = prev.map(c =>
+                String(c.user?._id) === partnerId
                     ? { ...c, unreadCount: 0 }
                     : c
             );
             setCached('oxypace_cached_conversations', next);
             return next;
         });
-        const cachedMsgs = getCached(`oxypace_cached_messages_${conversation.user._id}`);
+        const cachedMsgs = getCached(`oxypace_cached_messages_${partnerId}`);
         setMessages(Array.isArray(cachedMsgs) ? cachedMsgs : []);
-        fetchMessages(conversation.user._id);
+        fetchMessages(partnerId);
+        // Sync active chat into URL so in-app links & external returns land right back here
+        if (String(routeUserId || '') !== partnerId) {
+            const alreadyInChatRoute = Boolean(routeUserId);
+            navigate(`/messages/${partnerId}`, {
+                replace: alreadyInChatRoute,
+                state: { fromInboxList: alreadyInChatRoute ? Boolean(location.state?.fromInboxList) : true },
+            });
+        }
     };
 
-    const handleBackToList = () => {
+    const handleBackToList = useCallback(() => {
+        pendingScrollRestoreRef.current = null;
+        lastSyncedRoutePartnerRef.current = '';
+        clearChatReturnSnapshot();
         setSelectedUser(null);
         useGlobalStore.getState().setActiveChatUserId(null);
         setMessages([]);
-    };
+        setNewMessage('');
+        if (location.state?.fromInboxList && (window.history.state?.idx > 0 || window.history.length > 1)) {
+            navigate(-1);
+        } else if (routeUserId || searchParams.get('user')) {
+            navigate('/messages', { replace: true });
+        }
+    }, [location.state?.fromInboxList, navigate, routeUserId, searchParams]);
+    handleBackToListRef.current = handleBackToList;
 
-    const handleStartNewConversation = (user) => {
-        if (!user || user.canMessage === false || user.isSystemAccount) return;
-        setSelectedUser(user);
+    const handleStartNewConversation = (targetUser) => {
+        if (!targetUser || targetUser.canMessage === false || targetUser.isSystemAccount) return;
+        const partnerId = String(targetUser._id);
+        pendingScrollRestoreRef.current = null;
+        lastSyncedRoutePartnerRef.current = partnerId;
+        setSelectedUser(targetUser);
         setMessages([]);
-        fetchMessages(user._id);
+        setNewMessage('');
+        fetchMessages(partnerId);
         setShowNewMessageModal(false);
+        const alreadyInChatRoute = Boolean(routeUserId);
+        navigate(`/messages/${partnerId}`, {
+            replace: alreadyInChatRoute,
+            state: { fromInboxList: alreadyInChatRoute ? Boolean(location.state?.fromInboxList) : true },
+        });
     };
 
     const handleReply = (message) => {
@@ -1345,9 +1741,7 @@ const Inbox = () => {
         try {
             await axios.delete(`/api/messages/conversation/${selectedPartnerId}`);
             setConfirmAction(null);
-            setSelectedUser(null);
-            setMessages([]);
-            useGlobalStore.getState().setActiveChatUserId(null);
+            handleBackToList();
             fetchConversations();
             showToast('Sohbet silindi.');
         } catch (err) {
@@ -2439,7 +2833,10 @@ const Inbox = () => {
                         currentUserId={user?._id}
                         preferences={currentPrefs}
                         onClose={() => setShowContactInfo(false)}
-                        onNavigateProfile={() => navigate(`/profile/${selectedUser.username}`)}
+                        onNavigateProfile={() => {
+                            notifyBeforeChatNavigation('in_app_link');
+                            navigate(`/profile/${selectedUser.username}`);
+                        }}
                         onOpenMute={() => {
                             setShowContactInfo(false);
                             setShowMuteModal(true);

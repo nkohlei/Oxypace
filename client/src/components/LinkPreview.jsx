@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import PortalBadges from './PortalBadges';
 import { DEFAULT_PORTAL_AVATAR, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
+import { getInternalOxypaceRoute, notifyBeforeChatNavigation } from '../utils/chatReturnContext';
 import './LinkPreview.css';
 
 const TweetVideo = ({ src, poster }) => {
@@ -146,6 +147,7 @@ const LinkPreview = ({ url, postId, compact = false }) => {
                 className={`tweet-card${compact ? ' tweet-card--compact' : ''}`}
                 onClick={async (e) => {
                     e.stopPropagation();
+                    notifyBeforeChatNavigation('external_app');
                     if (Capacitor.isNativePlatform()) {
                         e.preventDefault();
                         try {
@@ -243,11 +245,19 @@ const LinkPreview = ({ url, postId, compact = false }) => {
     if (data.type === 'internal') {
         const isPortal = data.subType === 'portal';
         const fallbackInternalAvatar = isPortal ? DEFAULT_PORTAL_AVATAR : DEFAULT_USER_AVATAR;
+        const internalRoute = getInternalOxypaceRoute(data.url);
         return (
             <a
-                href={data.url}
+                href={internalRoute || data.url}
                 className={`internal-preview-card${isPortal ? ' msg-portal-card' : ''}${compact ? ' internal-preview-card--compact' : ''}`}
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    if (internalRoute && typeof window !== 'undefined' && window.__oxypaceNavigate) {
+                        e.preventDefault();
+                        notifyBeforeChatNavigation('in_app_link');
+                        window.__oxypaceNavigate(internalRoute);
+                    }
+                }}
             >
                 {/* Banner/Cover Image */}
                 <div className="internal-card-banner">
@@ -318,6 +328,7 @@ const LinkPreview = ({ url, postId, compact = false }) => {
             className={`link-preview-container${compact ? ' link-preview-container--compact' : ''}`}
             onClick={async (e) => {
                 e.stopPropagation();
+                notifyBeforeChatNavigation('external_app');
                 if (Capacitor.isNativePlatform()) {
                     e.preventDefault();
                     try {

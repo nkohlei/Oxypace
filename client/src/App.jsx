@@ -14,6 +14,13 @@ import { VoiceProvider, useActiveVoiceRoom } from './context/VoiceContext';
 import { useNavigate } from 'react-router-dom';
 import PrivateRoute from './components/PrivateRoute';
 import { consumePendingRedirect } from './utils/redirectUtils';
+import {
+    getPendingExternalChatResume,
+    clearExternalChatResume,
+    wasJustLeftForInAppLink,
+    notifyBeforeChatNavigation,
+    getInternalOxypaceRoute,
+} from './utils/chatReturnContext';
 import { ChevronLeft } from 'lucide-react';
 
 
@@ -795,14 +802,26 @@ const AppLayout = () => {
             const scrollArea = document.querySelector('.content-scroll-area');
             if (scrollArea) scrollArea.scrollTop = 0;
         }
+
+        // If the user explicitly navigated away from messages via sidebar/navbar (not via an in-chat link),
+        // clear external cold-start resume so future cold launches open their usual landing portal.
+        const isChatRoute = location.pathname.startsWith('/messages') || location.pathname.startsWith('/inbox');
+        if (!isChatRoute && location.pathname !== '/' && !wasJustLeftForInAppLink()) {
+            clearExternalChatResume();
+        }
     }, [location.pathname, isLoggedIn, isBlogPage]);
 
-    // Redirect from '/' directly to pending redirect, user's portal or '/messages' when logged in
+    // Redirect from '/' directly to pending redirect, resumed active chat (after external app switch), user's portal or '/messages' when logged in
     useEffect(() => {
         if (location.pathname === '/' && isAuthenticated && user) {
             const pendingRedirect = consumePendingRedirect();
             if (pendingRedirect) {
                 navigate(pendingRedirect, { replace: true });
+                return;
+            }
+            const resumedChat = getPendingExternalChatResume(user._id);
+            if (resumedChat && resumedChat.partnerId) {
+                navigate(`/messages/${resumedChat.partnerId}`, { replace: true });
                 return;
             }
             const topPortal = localStorage.getItem('oxypace_top_portal');
@@ -833,7 +852,7 @@ const AppLayout = () => {
         if (location.pathname === '/profile') return 'Profilim';
         if (location.pathname.startsWith('/profile/')) return 'Profil';
         if (location.pathname === '/settings') return 'Ayarlar';
-        if (location.pathname === '/inbox') return 'Mesajlar';
+        if (location.pathname.startsWith('/inbox') || location.pathname.startsWith('/messages')) return 'Mesajlar';
         if (location.pathname === '/notifications') return 'Bildirimler';
         if (location.pathname === '/search') return 'Keşfet';
         return 'Oxypace';
@@ -977,7 +996,11 @@ const AppLayout = () => {
                                 } />
                                 <Route
                                     path="/inbox"
-                                    element={<Navigate to="/messages" replace />}
+                                    element={
+                                        <PrivateRoute>
+                                            <Inbox />
+                                        </PrivateRoute>
+                                    }
                                 />
                                 <Route
                                     path="/settings"
@@ -1201,30 +1224,26 @@ function App() {
             });
         }
 
-        // Global click interceptor for external links on native platform
+        // Global click interceptor for external & internal links (also persists active chat state before leaving)
         const handleExternalLinks = (e) => {
             const anchor = e.target.closest('a');
             if (anchor) {
                 const href = anchor.getAttribute('href');
-                if (href && (href.startsWith('http://') || href.startsWith('https://'))) {
+                if (!href) return;
+                if (href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('whatsapp:') || href.startsWith('tg:')) {
+                    notifyBeforeChatNavigation('external_app');
+                    return;
+                }
+                if (href.startsWith('http://') || href.startsWith('https://')) {
+                    const internalRoute = getInternalOxypaceRoute(href);
+                    if (internalRoute && !internalRoute.startsWith('/blog')) {
+                        e.preventDefault();
+                        notifyBeforeChatNavigation('in_app_link');
+                        safeMobileNavigate(internalRoute);
+                        return;
+                    }
+                    notifyBeforeChatNavigation('external_app');
                     if (Capacitor.isNativePlatform()) {
-                        try {
-                            const parsed = new URL(href);
-                            const host = (parsed.hostname || '').toLowerCase();
-                            if (
-                                (host === 'oxypace.com.tr' || host === 'www.oxypace.com.tr') &&
-                                (
-                                    parsed.pathname.startsWith('/post/') ||
-                                    parsed.pathname.startsWith('/portal/') ||
-                                    parsed.pathname.startsWith('/profile/') ||
-                                    parsed.pathname.startsWith('/comment/')
-                                )
-                            ) {
-                                e.preventDefault();
-                                safeMobileNavigate(`${parsed.pathname}${parsed.search || ''}`);
-                                return;
-                            }
-                        } catch (_) { }
                         e.preventDefault();
                         // Direct opening via safe native browser (Custom Tabs / SafariViewController)
                         // to avoid disallowed_useragent and other WebView security policy violations.

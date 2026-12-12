@@ -50,6 +50,7 @@ import { useSocket } from '../context/SocketContext';
 import { User, FileText, Globe, Users, Lock, X, Check, Shield, AlertCircle, CheckCircle2, AtSign, Info, ChevronDown, Search, Download, Image, Camera, Mic, FolderOpen, ClipboardPaste, UserCheck, MoreHorizontal, MapPin, Link2, Calendar, Copy, Flag, UserMinus, Settings as SettingsIcon, ExternalLink, Trash2 } from 'lucide-react';
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
 import { validateProfileFields } from '../utils/profanityFilter';
+import { getInAppChatReturnTarget } from '../utils/chatReturnContext';
 import './Profile.css';
 
 
@@ -1538,7 +1539,18 @@ const Profile = () => {
                 <div className="profile-card profile-card-horizontal">
                     <button
                         className="profile-card-back-btn"
-                        onClick={() => navigate(-1)}
+                        onClick={() => {
+                            if (typeof window !== 'undefined' && window.history.state?.idx > 0) {
+                                navigate(-1);
+                                return;
+                            }
+                            const chatReturn = getInAppChatReturnTarget(currentUser?._id);
+                            if (chatReturn?.partnerId) {
+                                navigate(`/messages/${chatReturn.partnerId}`, { replace: true });
+                                return;
+                            }
+                            navigate(-1);
+                        }}
                         title="Geri"
                     >
                         <svg

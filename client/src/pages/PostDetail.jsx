@@ -35,6 +35,7 @@ import VideoDownloadModal from '../components/VideoDownloadModal';
 import PostImageGallery from '../components/PostImageGallery';
 import PostAttachments from '../components/PostAttachments';
 import { extractYouTubeInfo } from '../utils/mediaAttachments';
+import { getInAppChatReturnTarget } from '../utils/chatReturnContext';
 
 // YouTube video ID'sini URL'den çıkar
 const extractYouTubeId = (url) => {
@@ -377,9 +378,16 @@ const PostDetail = () => {
     const handleGoBack = () => {
         try {
             const hasReturnCtx = !!sessionStorage.getItem('oxypace_return_feed_context');
-            const hasRouterHistory = typeof window !== 'undefined' && (window.history.state?.idx > 0 || (hasReturnCtx && window.history.length > 1));
+            const chatReturnTarget = getInAppChatReturnTarget(user?._id);
+            const hasRouterHistory =
+                typeof window !== 'undefined' &&
+                (window.history.state?.idx > 0 || ((hasReturnCtx || chatReturnTarget) && window.history.length > 1));
             if (hasRouterHistory) {
                 navigate(-1);
+                return;
+            }
+            if (chatReturnTarget?.partnerId) {
+                navigate(`/messages/${chatReturnTarget.partnerId}`, { replace: true });
                 return;
             }
         } catch (_) {}

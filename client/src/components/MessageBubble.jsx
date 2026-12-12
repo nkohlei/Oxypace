@@ -34,6 +34,9 @@ import {
 import './MessageBubble.css';
 
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { notifyBeforeChatNavigation } from '../utils/chatReturnContext';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
@@ -192,11 +195,18 @@ const MessageBubble = ({
 
     React.useEffect(() => {
         if (!showLightbox) return undefined;
+        window.__oxypaceChatLightboxOpen = true;
         const onKeyDown = (e) => {
             if (e.key === 'Escape') setShowLightbox(false);
         };
+        const onCloseLightbox = () => setShowLightbox(false);
         document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
+        window.addEventListener('oxypace:close_chat_lightbox', onCloseLightbox);
+        return () => {
+            window.__oxypaceChatLightboxOpen = false;
+            document.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('oxypace:close_chat_lightbox', onCloseLightbox);
+        };
     }, [showLightbox]);
 
     React.useEffect(() => {
@@ -411,10 +421,24 @@ const MessageBubble = ({
                                 <div className="post-pdf-container" onClick={(e) => e.stopPropagation()}>
                                     <div
                                         className="pdf-glass-card"
-                                        onClick={(e) => {
+                                        onClick={async (e) => {
                                             if (selectMode) return;
                                             e.preventDefault();
-                                            window.open(getImageUrl(message.media), '_blank', 'noopener,noreferrer');
+                                            const docUrl = getImageUrl(message.media);
+                                            notifyBeforeChatNavigation('external_app');
+                                            if (Capacitor.isNativePlatform()) {
+                                                try {
+                                                    await Browser.open({
+                                                        url: docUrl,
+                                                        toolbarColor: '#060913',
+                                                        presentationStyle: 'fullscreen',
+                                                    });
+                                                } catch (_) {
+                                                    window.open(docUrl, '_system');
+                                                }
+                                            } else {
+                                                window.open(docUrl, '_blank', 'noopener,noreferrer');
+                                            }
                                         }}
                                     >
                                         {message.mediaThumbnail ? (
@@ -807,7 +831,10 @@ const MessageBubble = ({
                                     className="shared-post-card"
                                     onClick={(e) => {
                                         if (selectMode) e.preventDefault();
-                                        else e.stopPropagation();
+                                        else {
+                                            e.stopPropagation();
+                                            notifyBeforeChatNavigation('in_app_link');
+                                        }
                                     }}
                                 >
                                     <div className="shared-post-header">
@@ -844,6 +871,13 @@ const MessageBubble = ({
                             <Link
                                 to={`/post/${message.sharedPost}`}
                                 className="shared-post-card fallback"
+                                onClick={(e) => {
+                                    if (selectMode) e.preventDefault();
+                                    else {
+                                        e.stopPropagation();
+                                        notifyBeforeChatNavigation('in_app_link');
+                                    }
+                                }}
                             >
                                 <div
                                     className="shared-post-content"
@@ -866,7 +900,10 @@ const MessageBubble = ({
                                 className="internal-preview-card msg-portal-card"
                                 onClick={(e) => {
                                     if (selectMode) e.preventDefault();
-                                    else e.stopPropagation();
+                                    else {
+                                        e.stopPropagation();
+                                        notifyBeforeChatNavigation('in_app_link');
+                                    }
                                 }}
                             >
                                 <div className="internal-card-banner">

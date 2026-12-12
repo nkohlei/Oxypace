@@ -310,7 +310,7 @@ const PortalSidebar = () => {
                 {/* Top Actions: Messages and Search */}
                 <div
                     id="tour-step-messages"
-                    className={`sidebar-item ${location.pathname === '/messages' || location.pathname === '/inbox' ? 'active' : ''}`}
+                    className={`sidebar-item ${location.pathname.startsWith('/messages') || location.pathname.startsWith('/inbox') ? 'active' : ''}`}
                     onClick={() => handleNavigation('/messages')}
                     onMouseEnter={prefetchInbox}
                     onPointerDown={prefetchInbox}

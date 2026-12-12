@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
+import { getInternalOxypaceRoute, notifyBeforeChatNavigation } from './chatReturnContext';
 
 /**
  * Checks if a given URL is an internal EVENT HORIZON blog link.
@@ -73,16 +74,25 @@ export const linkifyText = (text, urlToHide = null) => {
             // Reset regex lastIndex
             urlRegex.lastIndex = 0;
             const href = part.toLowerCase().startsWith('www.') ? `http://${part}` : part;
+            const internalRoute = getInternalOxypaceRoute(href);
+            const isInternalSpaRoute = Boolean(internalRoute && !internalRoute.startsWith('/blog'));
 
             return (
                 <a
                     key={index}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={isInternalSpaRoute ? internalRoute : href}
+                    target={isInternalSpaRoute ? undefined : '_blank'}
+                    rel={isInternalSpaRoute ? undefined : 'noopener noreferrer'}
                     className="linkified-url"
                     onClick={async (e) => {
                         e.stopPropagation();
+                        if (isInternalSpaRoute && typeof window !== 'undefined' && window.__oxypaceNavigate) {
+                            e.preventDefault();
+                            notifyBeforeChatNavigation('in_app_link');
+                            window.__oxypaceNavigate(internalRoute);
+                            return;
+                        }
+                        notifyBeforeChatNavigation('external_app');
                         if (Capacitor.isNativePlatform()) {
                             e.preventDefault();
                             try {
@@ -140,20 +150,30 @@ export const truncateAndLinkifyText = (text, maxLength, urlToHide = null) => {
             }
             const href = part.toLowerCase().startsWith('www.') ? `http://${part}` : part;
             const internalBlogPath = getInternalBlogPath(href);
+            const internalRoute = getInternalOxypaceRoute(href);
+            const isInternalSpaRoute = Boolean(internalRoute && !internalRoute.startsWith('/blog'));
             elements.push(
                 <a
                     key={`url-${i}`}
-                    href={href}
-                    target={internalBlogPath && Capacitor.isNativePlatform() ? '_self' : '_blank'}
-                    rel="noopener noreferrer"
+                    href={isInternalSpaRoute ? internalRoute : href}
+                    target={isInternalSpaRoute ? undefined : (internalBlogPath && Capacitor.isNativePlatform() ? '_self' : '_blank')}
+                    rel={isInternalSpaRoute ? undefined : 'noopener noreferrer'}
                     className="linkified-url"
                     onClick={async (e) => {
                         e.stopPropagation();
+                        if (isInternalSpaRoute && typeof window !== 'undefined' && window.__oxypaceNavigate) {
+                            e.preventDefault();
+                            notifyBeforeChatNavigation('in_app_link');
+                            window.__oxypaceNavigate(internalRoute);
+                            return;
+                        }
                         if (internalBlogPath && Capacitor.isNativePlatform()) {
                             e.preventDefault();
+                            notifyBeforeChatNavigation('external_app');
                             window.location.href = internalBlogPath;
                         } else if (Capacitor.isNativePlatform()) {
                             e.preventDefault();
+                            notifyBeforeChatNavigation('external_app');
                             try {
                                 const fullUrl = href.startsWith('http') ? href : `https://${href}`;
                                 await Browser.open({
@@ -164,6 +184,8 @@ export const truncateAndLinkifyText = (text, maxLength, urlToHide = null) => {
                             } catch (_) {
                                 window.open(href, '_system');
                             }
+                        } else {
+                            notifyBeforeChatNavigation('external_app');
                         }
                     }}
                 >
