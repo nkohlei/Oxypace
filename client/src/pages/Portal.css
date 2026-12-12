@@ -573,6 +573,13 @@
     justify-content: flex-start !important;
 }
 
+.portal-posts-inner {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    flex-shrink: 0;
+}
+
 .portal-feed-container.tanitim-feed-mode {
     padding-left: 0 !important;
     padding-right: 0 !important;

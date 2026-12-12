@@ -6,6 +6,7 @@ import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useGlobalStore } from '../store/useGlobalStore';
 import { setCached } from '../utils/memoryCache';
+import { saveFeedReturnContext } from '../utils/feedReturnContext';
 import { getImageUrl } from '../utils/imageUtils';
 import CommentSection from './CommentSection';
 import ShareModal from './ShareModal';
@@ -700,7 +701,10 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
                 <Link
                     to={`/profile/${author.username}`}
                     className="avatar-link"
-                    onClick={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        saveFeedReturnContext(post);
+                    }}
                 >
                     <UserAvatar
                         src={
@@ -740,7 +744,10 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
                         <Link
                             to={`/profile/${author.username}`}
                             className="header-info-link"
-                            onClick={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                saveFeedReturnContext(post);
+                            }}
                         >
                             <FadeTruncateText className="author-name">
                                 {author.profile?.displayName || author.username}
@@ -797,29 +804,7 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
                             title="Gönderiyi Göster"
                             onClick={(e) => {
                                 e.stopPropagation();
-                                try {
-                                    const pathMatch = window.location.pathname.match(/^\/portal\/([^/?#]+)/);
-                                    const portalId = pathMatch?.[1] || (typeof post.portal === 'object' ? post.portal?._id : post.portal) || null;
-                                    const channelId = (typeof post.channel === 'object' ? post.channel?._id : post.channel) || null;
-                                    const feedEl =
-                                        document.querySelector('.portal-feed-container.discord-feed') ||
-                                        document.querySelector('.discord-feed') ||
-                                        document.querySelector('.content-scroll-area');
-                                    const currentFeedPosts = useGlobalStore.getState().posts;
-                                    if (portalId && channelId && Array.isArray(currentFeedPosts) && currentFeedPosts.length > 0) {
-                                        const snapshot = currentFeedPosts.slice(0, 200);
-                                        setCached(`return_feed_${portalId}_${channelId}`, snapshot);
-                                        setCached(`portal_posts_${portalId}_${channelId}`, snapshot);
-                                    }
-                                    sessionStorage.setItem('oxypace_return_feed_context', JSON.stringify({
-                                        pathname: window.location.pathname,
-                                        portalId: portalId ? String(portalId) : null,
-                                        channelId: channelId ? String(channelId) : null,
-                                        postId: String(post._id),
-                                        scrollTop: feedEl ? feedEl.scrollTop : (window.scrollY || 0),
-                                        timestamp: Date.now(),
-                                    }));
-                                } catch (_) {}
+                                saveFeedReturnContext(post);
                                 navigate(`/post/${post._id}`, {
                                     state: { fromFeed: true, postId: String(post._id) },
                                 });

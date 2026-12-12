@@ -50,6 +50,12 @@ import {
     buildOptimisticPostMedia,
     prepareAndUploadPostAttachments,
 } from '../utils/mediaAttachments';
+import {
+    readFreshReturnFeedContext,
+    clearFeedReturnContext,
+    getReturnFeedPostsSnapshot,
+    pinPostInFeedContainer,
+} from '../utils/feedReturnContext';
 import './Portal.css';
 
 
@@ -61,23 +67,6 @@ const scheduleIdleWrite = (fn) => {
     }
 };
 
-const readFreshReturnFeedContext = (portalId) => {
-    try {
-        const raw = sessionStorage.getItem('oxypace_return_feed_context');
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (
-            parsed &&
-            parsed.portalId &&
-            String(parsed.portalId) === String(portalId) &&
-            Date.now() - (parsed.timestamp || 0) < 10 * 60 * 1000
-        ) {
-            return parsed;
-        }
-    } catch (_) {}
-    return null;
-};
-
 const Portal = () => {
     const { id } = useParams();
     const location = useLocation();
@@ -86,7 +75,12 @@ const Portal = () => {
     const urlPost = searchParams.get('post');
     const lastAppliedUrlChannelRef = useRef(null);
     const pendingReturnCtxRef = useRef(readFreshReturnFeedContext(id));
-    const shouldPreserveLoadedTailRef = useRef(false);
+    const shouldPreserveLoadedTailRef = useRef(Boolean(pendingReturnCtxRef.current?.postId));
+    const preservedTailChannelRef = useRef(
+        pendingReturnCtxRef.current?.channelId ? String(pendingReturnCtxRef.current.channelId) : null
+    );
+    const isRestoringReturnScrollRef = useRef(Boolean(pendingReturnCtxRef.current?.postId));
+    const feedContentRef = useRef(null);
     const { user, token, updateUser, syncPortalInUser, syncPortalMembership, loading: authLoading } = useAuth();
     const { socket, connected } = useSocket();
     const navigate = useNavigate();
@@ -765,7 +759,10 @@ const Portal = () => {
     const handleMobileBackToPortalMenu = useCallback(() => {
         explicitMobileBackRef.current = true;
         pendingReturnCtxRef.current = null;
-        try { sessionStorage.removeItem('oxypace_return_feed_context'); } catch (_) {}
+        isRestoringReturnScrollRef.current = false;
+        preservedTailChannelRef.current = null;
+        shouldPreserveLoadedTailRef.current = false;
+        clearFeedReturnContext();
         clearChannelQueryParams();
         if (setMobileChannelOpen) {
             setMobileChannelOpen(false);
@@ -775,7 +772,10 @@ const Portal = () => {
     const handleChannelSelect = (channelId) => {
         explicitMobileBackRef.current = false;
         pendingReturnCtxRef.current = null;
-        try { sessionStorage.removeItem('oxypace_return_feed_context'); } catch (_) {}
+        isRestoringReturnScrollRef.current = false;
+        preservedTailChannelRef.current = null;
+        shouldPreserveLoadedTailRef.current = false;
+        clearFeedReturnContext();
         clearChannelQueryParams();
         setCurrentChannel(channelId);
         setShowScrollTop(false); // Reset scroll button when changing channels
@@ -1387,62 +1387,115 @@ const Portal = () => {
         };
     }, [id, currentChannel, isMobileView, mobileChannelOpen, urlChannel]);
 
-    // Restore exact feed scroll position / post element when returning from PostDetail
+    // Synchronously restore deep-scroll feed snapshot on mount BEFORE paint if returning from PostDetail/Profile
     useLayoutEffect(() => {
         const ctx = pendingReturnCtxRef.current;
         if (!ctx || String(ctx.portalId) !== String(id)) return;
-        if (ctx.channelId && currentChannel && String(ctx.channelId) !== String(currentChannel)) return;
-        if (contentLoading || !Array.isArray(posts) || posts.length === 0) return;
+        const targetCh = ctx.channelId || currentChannel;
+        if (!targetCh) return;
+        const currentStorePosts = useGlobalStore.getState().posts;
+        const alreadyHasTarget =
+            Array.isArray(currentStorePosts) &&
+            currentStorePosts.some((p) => String(p?._id) === String(ctx.postId));
+        if (!alreadyHasTarget) {
+            const snap = getReturnFeedPostsSnapshot(id, targetCh);
+            if (Array.isArray(snap) && snap.length > 0) {
+                setPosts(snap);
+                setContentLoading(false);
+            }
+        }
+        shouldPreserveLoadedTailRef.current = true;
+        preservedTailChannelRef.current = String(targetCh);
+    }, [id, currentChannel, setPosts]);
 
-        let userInteracted = false;
+    // Restore exact feed scroll position / post element when returning from PostDetail or Profile
+    // Uses continuous ResizeObserver + load capture so deep-scroll returns NEVER drift even when
+    // dozens of images, videos, ads, link previews, or newly-arrived posts above settle asynchronously.
+    useLayoutEffect(() => {
+        const ctx = pendingReturnCtxRef.current;
+        if (!ctx || String(ctx.portalId) !== String(id)) return undefined;
+        if (ctx.channelId && currentChannel && String(ctx.channelId) !== String(currentChannel)) return undefined;
+        if (contentLoading || !Array.isArray(posts) || posts.length === 0) return undefined;
+
+        const feedEl =
+            feedRef.current ||
+            document.querySelector('.portal-feed-container.discord-feed') ||
+            document.querySelector('.discord-feed');
+        if (!feedEl) return undefined;
+
+        const innerContent = feedContentRef.current;
+        let released = false;
+        isRestoringReturnScrollRef.current = true;
+
+        // Disable browser overflow-anchor temporarily so it never fights our exact post pin
+        const prevOverflowAnchor = feedEl.style.overflowAnchor;
+        feedEl.style.overflowAnchor = 'none';
+
+        const releaseLock = (consumeContext = true) => {
+            if (released) return;
+            released = true;
+            isRestoringReturnScrollRef.current = false;
+            feedEl.style.overflowAnchor = prevOverflowAnchor || '';
+            if (consumeContext) {
+                pendingReturnCtxRef.current = null;
+                clearFeedReturnContext();
+            }
+        };
+
+        const applyPin = () => {
+            if (released) return false;
+            return pinPostInFeedContainer(feedEl, ctx);
+        };
+
         const onUserInteract = () => {
-            userInteracted = true;
+            releaseLock(true);
+        };
+        const onUserKeyDown = (e) => {
+            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Space', 'Home', 'End'].includes(e.code)) {
+                releaseLock(true);
+            }
         };
 
-        const feedEl = feedRef.current || document.querySelector('.portal-feed-container.discord-feed') || document.querySelector('.discord-feed');
+        // 1. Immediate synchronous jump BEFORE first paint (zero top-of-feed flash)
+        applyPin();
 
-        const restoreScroll = () => {
-            if (userInteracted) return false;
-            const postEl = ctx.postId ? document.getElementById(`post-${ctx.postId}`) : null;
-            if (postEl) {
-                if (feedEl && feedEl.contains(postEl)) {
-                    const feedRect = feedEl.getBoundingClientRect();
-                    const postRect = postEl.getBoundingClientRect();
-                    const delta = postRect.top - feedRect.top - (feedRect.height / 2 - Math.min(postRect.height, feedRect.height * 0.7) / 2);
-                    feedEl.scrollTop = Math.max(0, feedEl.scrollTop + delta);
-                } else {
-                    postEl.scrollIntoView({ behavior: 'instant', block: 'center' });
-                }
-                return true;
-            }
-            if (feedEl && typeof ctx.scrollTop === 'number' && ctx.scrollTop > 0) {
-                feedEl.scrollTop = ctx.scrollTop;
-                return true;
-            }
-            return false;
-        };
+        feedEl.addEventListener('wheel', onUserInteract, { passive: true, once: true });
+        feedEl.addEventListener('touchstart', onUserInteract, { passive: true, once: true });
+        feedEl.addEventListener('pointerdown', onUserInteract, { passive: true, once: true });
+        window.addEventListener('keydown', onUserKeyDown, { passive: true });
 
-        // 1. Immediate synchronous jump before browser paint (eliminates top-of-feed flash)
-        restoreScroll();
+        // 2. Continuous ResizeObserver + media load capture keeps exact post locked as cards above settle
+        let resizeObserver = null;
+        if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(() => {
+                if (!released) applyPin();
+            });
+            if (innerContent) resizeObserver.observe(innerContent);
+            resizeObserver.observe(feedEl);
+        }
+        feedEl.addEventListener('load', applyPin, true);
 
-        window.addEventListener('wheel', onUserInteract, { passive: true, once: true });
-        window.addEventListener('touchstart', onUserInteract, { passive: true, once: true });
+        const raf1 = requestAnimationFrame(() => {
+            applyPin();
+            requestAnimationFrame(() => applyPin());
+        });
 
-        // 2. Re-pin after layout & media above settle
-        const rafId = requestAnimationFrame(() => restoreScroll());
-        const t1 = setTimeout(() => restoreScroll(), 110);
-        const t2 = setTimeout(() => {
-            restoreScroll();
-            pendingReturnCtxRef.current = null;
-            try { sessionStorage.removeItem('oxypace_return_feed_context'); } catch (_) {}
-        }, 300);
+        // 3. Release cleanly after async media/ads/previews/refresh have settled (3.5s max safety cap)
+        const maxLockTimer = setTimeout(() => {
+            applyPin();
+            releaseLock(true);
+        }, 3500);
 
         return () => {
-            cancelAnimationFrame(rafId);
-            clearTimeout(t1);
-            clearTimeout(t2);
-            window.removeEventListener('wheel', onUserInteract);
-            window.removeEventListener('touchstart', onUserInteract);
+            clearTimeout(maxLockTimer);
+            cancelAnimationFrame(raf1);
+            feedEl.removeEventListener('wheel', onUserInteract);
+            feedEl.removeEventListener('touchstart', onUserInteract);
+            feedEl.removeEventListener('pointerdown', onUserInteract);
+            window.removeEventListener('keydown', onUserKeyDown);
+            feedEl.removeEventListener('load', applyPin, true);
+            if (resizeObserver) resizeObserver.disconnect();
+            feedEl.style.overflowAnchor = prevOverflowAnchor || '';
         };
     }, [id, currentChannel, contentLoading, posts.length]);
 
@@ -1493,7 +1546,12 @@ const Portal = () => {
                     null;
                 if (nextCh) {
                     setCurrentChannel(nextCh);
-                    const cachedPosts = getCached(`portal_posts_${id}_${nextCh}`);
+                    const returnSnap = pendingReturnCtxRef.current?.postId
+                        ? getReturnFeedPostsSnapshot(id, nextCh)
+                        : null;
+                    const cachedPosts = (Array.isArray(returnSnap) && returnSnap.length > 0)
+                        ? returnSnap
+                        : getCached(`portal_posts_${id}_${nextCh}`);
                     if (Array.isArray(cachedPosts) && cachedPosts.length > 0) {
                         setPosts(cachedPosts);
                         setContentLoading(false);
@@ -1607,19 +1665,27 @@ const Portal = () => {
             abortControllerRef.current = new AbortController();
 
             let hasCachedPosts = false;
-            const returnSnapshot = pendingReturnCtxRef.current?.postId
-                ? getCached(`return_feed_${id}_${currentChannelId}`)
-                : null;
-            const parsed = (Array.isArray(returnSnapshot) && returnSnapshot.length > 0)
-                ? returnSnapshot
-                : getCached(cacheKey);
+            const returnSnapshot =
+                (pendingReturnCtxRef.current?.postId || preservedTailChannelRef.current === String(currentChannelId))
+                    ? getReturnFeedPostsSnapshot(id, currentChannelId)
+                    : null;
+            const cachedChannelPosts = getCached(cacheKey);
+            const parsed =
+                Array.isArray(returnSnapshot) && returnSnapshot.length >= (Array.isArray(cachedChannelPosts) ? cachedChannelPosts.length : 0)
+                    ? returnSnapshot
+                    : cachedChannelPosts;
             if (Array.isArray(parsed) && parsed.length > 0) {
                 setPosts(parsed);
                 setContentLoading(false);
                 hasCachedPosts = true;
                 const returnCtx = pendingReturnCtxRef.current;
-                if (returnCtx && returnCtx.postId) {
+                if (
+                    (returnCtx && returnCtx.postId) ||
+                    preservedTailChannelRef.current === String(currentChannelId) ||
+                    parsed.length > 10
+                ) {
                     shouldPreserveLoadedTailRef.current = true;
+                    preservedTailChannelRef.current = String(currentChannelId);
                 }
             }
 
@@ -1688,28 +1754,33 @@ const Portal = () => {
                 }
             }
 
-            if (newPosts.length < 10) {
-                setHasMore(false);
-            }
-
             if (isLoadMore) {
+                if (newPosts.length < 10) {
+                    setHasMore(false);
+                }
                 setPosts(prev => {
-                    const existingIds = new Set(prev.map(p => p._id));
-                    const uniqueNewPosts = newPosts.filter(p => !existingIds.has(p._id));
+                    const existingIds = new Set(prev.map(p => String(p._id)));
+                    const uniqueNewPosts = newPosts.filter(p => !existingIds.has(String(p._id)));
                     const merged = [...prev, ...uniqueNewPosts];
-                    setCached(cacheKey, merged.slice(0, 200));
+                    setCached(cacheKey, merged.slice(0, 1000));
                     return merged;
                 });
             } else {
                 let finalPosts = newPosts;
-                if (shouldPreserveLoadedTailRef.current && Array.isArray(postsRef.current) && postsRef.current.length > newPosts.length) {
+                const shouldKeepTail =
+                    shouldPreserveLoadedTailRef.current ||
+                    preservedTailChannelRef.current === String(currentChannelId) ||
+                    Boolean(pendingReturnCtxRef.current?.postId);
+                if (shouldKeepTail && Array.isArray(postsRef.current) && postsRef.current.length > newPosts.length) {
                     const freshIds = new Set(newPosts.map(p => String(p._id)));
                     const olderTail = postsRef.current.filter(p => !freshIds.has(String(p._id)));
                     finalPosts = [...newPosts, ...olderTail];
-                    shouldPreserveLoadedTailRef.current = false;
+                }
+                if (newPosts.length < 10 && finalPosts.length <= newPosts.length) {
+                    setHasMore(false);
                 }
                 setPosts(finalPosts);
-                setCached(cacheKey, finalPosts.slice(0, 200));
+                setCached(cacheKey, finalPosts.slice(0, 1000));
             }
 
             setError('');
@@ -1739,7 +1810,7 @@ const Portal = () => {
         if (loadingMore) return;
         if (observer.current) observer.current.disconnect();
         observer.current = new IntersectionObserver(entries => {
-            if (entries[0].isIntersecting && hasMore) {
+            if (entries[0].isIntersecting && hasMore && !isRestoringReturnScrollRef.current) {
                 fetchChannelPosts(true);
             }
         }, {
@@ -1760,7 +1831,9 @@ const Portal = () => {
             return;
         }
         prevPortalIdRef.current = id;
-        shouldPreserveLoadedTailRef.current = false;
+        shouldPreserveLoadedTailRef.current = Boolean(returnCtx?.postId);
+        preservedTailChannelRef.current = returnCtx?.channelId ? String(returnCtx.channelId) : null;
+        isRestoringReturnScrollRef.current = Boolean(returnCtx?.postId);
         prefetchedInitialPostsRef.current = null;
         setHasMore(true);
         setError('');
@@ -1780,7 +1853,10 @@ const Portal = () => {
                 null;
             let hydratedPosts = [];
             if (targetChId) {
-                const parsedPosts = getCached(`portal_posts_${id}_${targetChId}`);
+                const returnSnap = returnCtx?.postId ? getReturnFeedPostsSnapshot(id, targetChId) : null;
+                const parsedPosts = (Array.isArray(returnSnap) && returnSnap.length > 0)
+                    ? returnSnap
+                    : getCached(`portal_posts_${id}_${targetChId}`);
                 if (Array.isArray(parsedPosts)) hydratedPosts = parsedPosts;
             }
             setPortal(hydratedPortal);
@@ -1939,6 +2015,10 @@ const Portal = () => {
 
     const renderedPostsList = useMemo(() => {
         if (!Array.isArray(posts)) return null;
+        const targetReturnId = pendingReturnCtxRef.current?.postId ? String(pendingReturnCtxRef.current.postId) : null;
+        const returnTargetIdx = targetReturnId
+            ? posts.findIndex((p) => String(p?._id) === targetReturnId)
+            : -1;
         let organicCount = 0;
         return posts.map((post, index) => {
             const isBotPost = post.isBot === true || post.author?.isBot === true;
@@ -1946,11 +2026,12 @@ const Portal = () => {
                 organicCount++;
             }
             const showAdAfter = adsConfig.enableAds && !isBotPost && organicCount > 0 && organicCount % 8 === 0;
+            const isNearReturnTarget = returnTargetIdx >= 0 && Math.abs(index - returnTargetIdx) <= 3;
             return (
                 <Fragment key={post._id}>
                     <PostCard
                         post={post}
-                        priorityMount={index < 4}
+                        priorityMount={index < 4 || isNearReturnTarget}
                         onDelete={handleDeletePost}
                         onPin={handlePin}
                         onArchive={handleArchivePost}
@@ -2417,8 +2498,10 @@ const Portal = () => {
                                                                             </div>
                                                                         )}
 
-                                                                        {/* Posts List */}
-                                                                        {renderedPostsList}
+                                                                        {/* Posts List (inner wrapper observed by ResizeObserver for rock-solid deep-scroll return) */}
+                                                                        <div className="portal-posts-inner" ref={feedContentRef}>
+                                                                            {renderedPostsList}
+                                                                        </div>
 
                                                                         {/* Infinite Scroll Sentinel */}
                                                                         <div ref={lastPostElementRef} style={{ height: '40px', margin: '10px 0', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

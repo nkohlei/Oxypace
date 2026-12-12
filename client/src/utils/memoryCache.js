@@ -338,7 +338,7 @@ export const patchCachedPost = (action, postPayload) => {
 
     if (action === 'deleted') {
         for (const [key, entry] of RAM_CACHE.entries()) {
-            if ((key.startsWith('portal_posts_') || key.startsWith('oxypace_profile_posts_')) && Array.isArray(entry.value)) {
+            if ((key.startsWith('portal_posts_') || key.startsWith('return_feed_') || key.startsWith('oxypace_profile_posts_')) && Array.isArray(entry.value)) {
                 const filtered = entry.value.filter((p) => String(p?._id) !== postId);
                 if (filtered.length !== entry.value.length) {
                     entry.value = filtered;
@@ -351,7 +351,7 @@ export const patchCachedPost = (action, postPayload) => {
 
     if (action === 'updated' && typeof postPayload === 'object') {
         for (const [key, entry] of RAM_CACHE.entries()) {
-            if ((key.startsWith('portal_posts_') || key.startsWith('oxypace_profile_posts_')) && Array.isArray(entry.value)) {
+            if ((key.startsWith('portal_posts_') || key.startsWith('return_feed_') || key.startsWith('oxypace_profile_posts_')) && Array.isArray(entry.value)) {
                 let changed = false;
                 const mapped = entry.value.map((p) => {
                     if (String(p?._id) === postId) {
@@ -376,7 +376,9 @@ export const patchCachedPost = (action, postPayload) => {
             const pKey = `portal_posts_${portalId}_${channelId}`;
             const entry = RAM_CACHE.get(pKey);
             if (entry && Array.isArray(entry.value) && !entry.value.some((p) => String(p?._id) === postId)) {
-                entry.value = [postPayload, ...entry.value].slice(0, 30);
+                // Never truncate an already-loaded deep feed down to 30 when a new post arrives
+                const cap = Math.max(200, Math.min(1000, entry.value.length + 1));
+                entry.value = [postPayload, ...entry.value].slice(0, cap);
                 entry.updatedAt = Date.now();
             }
         }
@@ -389,7 +391,8 @@ export const patchCachedPost = (action, postPayload) => {
             if (!k) continue;
             const entry = RAM_CACHE.get(k);
             if (entry && Array.isArray(entry.value) && !entry.value.some((p) => String(p?._id) === postId)) {
-                entry.value = [postPayload, ...entry.value].slice(0, 30);
+                const cap = Math.max(60, Math.min(500, entry.value.length + 1));
+                entry.value = [postPayload, ...entry.value].slice(0, cap);
                 entry.updatedAt = Date.now();
             }
         }

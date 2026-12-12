@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
+import { saveFeedReturnContext } from '../utils/feedReturnContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { Youtube, ExternalLink } from 'lucide-react';
 import UserBadges from './UserBadges';
@@ -109,7 +110,14 @@ const QuotedPost = ({ quotedPost, viewer, depth = 0 }) => {
         const targetId = rawId ? String(rawId) : null;
         // Validate it looks like a MongoDB ObjectId (24 hex chars)
         if (targetId && /^[0-9a-fA-F]{24}$/.test(targetId)) {
-            navigate(`/post/${targetId}`);
+            const parentArticle = e.currentTarget?.closest?.('[id^="post-"]');
+            const parentPostId = parentArticle?.id ? parentArticle.id.replace(/^post-/, '') : null;
+            if (parentPostId) {
+                saveFeedReturnContext({ _id: parentPostId, portal: activePost?.portal, channel: activePost?.channel });
+            }
+            navigate(`/post/${targetId}`, {
+                state: { fromFeed: Boolean(parentPostId), postId: targetId },
+            });
         } else if (targetId) {
             console.warn('QuotedPost: targetId is not a valid ObjectId, skipping navigation:', targetId);
         }
