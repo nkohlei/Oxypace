@@ -20,7 +20,13 @@ import {
     wasJustLeftForInAppLink,
     notifyBeforeChatNavigation,
     getInternalOxypaceRoute,
+    getInAppChatReturnTarget,
 } from './utils/chatReturnContext';
+import {
+    dispatchRegisteredBackHandlers,
+    showExitToast,
+    hideExitToast,
+} from './utils/nativeBackHandler';
 import { ChevronLeft } from 'lucide-react';
 
 
@@ -666,6 +672,126 @@ const AppLayout = () => {
     // Device Prompt State
     const [showDeviceModal, setShowDeviceModal] = useState(false);
     const [currentDeviceInfo, setCurrentDeviceInfo] = useState({ deviceId: '', deviceName: '', deviceType: '' });
+
+    // Single centralized Android hardware Back Button handler for the entire app
+    const backContextRef = useRef({});
+    backContextRef.current = {
+        pathname: location.pathname,
+        isSidebarOpen,
+        mobileChannelOpen,
+        sharedContentForModal,
+        showDeviceModal,
+        userId,
+        closeSidebar,
+        navigate,
+    };
+
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return undefined;
+        let handle = null;
+        let cancelled = false;
+        let lastExitPromptAt = 0;
+
+        CapacitorApp.addListener('backButton', (evt) => {
+            // 1. Exit active video/DOM fullscreen first
+            const fsEl =
+                document.fullscreenElement ||
+                document.webkitFullscreenElement ||
+                document.mozFullScreenElement ||
+                document.msFullscreenElement;
+            if (fsEl) {
+                const exitFs =
+                    document.exitFullscreen ||
+                    document.webkitExitFullscreen ||
+                    document.mozCancelFullScreen ||
+                    document.msExitFullscreen;
+                if (typeof exitFs === 'function') {
+                    Promise.resolve(exitFs.call(document)).catch(() => {});
+                }
+                return;
+            }
+
+            // 2. Give active page/modal handlers first chance to consume Back (Inbox, Settings, Portal)
+            if (dispatchRegisteredBackHandlers(evt)) {
+                lastExitPromptAt = 0;
+                hideExitToast();
+                return;
+            }
+
+            const ctx = backContextRef.current;
+
+            // 3. Close global overlays / modals / sidebar if open
+            if (ctx.sharedContentForModal) {
+                setSharedContentForModal(null);
+                window.__oxypacePendingChannelShare = null;
+                return;
+            }
+            if (ctx.showDeviceModal) {
+                setShowDeviceModal(false);
+                return;
+            }
+            if (ctx.isSidebarOpen) {
+                ctx.closeSidebar?.();
+                return;
+            }
+
+            const p = ctx.pathname || '/';
+            const historyIdx =
+                typeof window !== 'undefined' && typeof window.history.state?.idx === 'number'
+                    ? window.history.state.idx
+                    : 0;
+            const chatReturnTarget = getInAppChatReturnTarget(ctx.userId);
+
+            // If user jumped to a Portal from a DM chat link, return straight back to that chat
+            if (p.startsWith('/portal/') && chatReturnTarget && historyIdx > 0) {
+                lastExitPromptAt = 0;
+                hideExitToast();
+                ctx.navigate(-1);
+                return;
+            }
+
+            // 4. Identify top-level root screens where Double-Back exits the app cleanly
+            const isPortalRootMenu = p.startsWith('/portal/') && !ctx.mobileChannelOpen;
+            const isInboxRootList = p === '/messages' || p === '/inbox';
+            const isTopAuthOrHome = p === '/' || p === '/login' || p === '/welcome' || p === '/blog';
+            const isRootExitScreen = isPortalRootMenu || isInboxRootList || isTopAuthOrHome;
+
+            if (!isRootExitScreen) {
+                lastExitPromptAt = 0;
+                hideExitToast();
+                if (historyIdx > 0) {
+                    ctx.navigate(-1);
+                    return;
+                }
+                if (chatReturnTarget?.partnerId) {
+                    ctx.navigate(`/messages/${chatReturnTarget.partnerId}`, { replace: true });
+                    return;
+                }
+                ctx.navigate('/', { replace: true });
+                return;
+            }
+
+            // 5. Double-Back within 2.2s exits Android app cleanly
+            const now = Date.now();
+            if (now - lastExitPromptAt < 2200) {
+                lastExitPromptAt = 0;
+                hideExitToast();
+                CapacitorApp.exitApp().catch(() => {});
+            } else {
+                lastExitPromptAt = now;
+                showExitToast('Çıkmak için geri tuşuna tekrar basın', 2200);
+            }
+        }).then((h) => {
+            if (cancelled) h?.remove?.();
+            else handle = h;
+        }).catch(() => {});
+
+        return () => {
+            cancelled = true;
+            hideExitToast();
+            handle?.remove?.();
+        };
+    }, []);
 
     useEffect(() => {
         if (!isLoggedIn || !userId || !token) return;

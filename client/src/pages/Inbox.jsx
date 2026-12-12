@@ -80,6 +80,7 @@ import {
     registerActiveChatSnapshotter,
     notifyBeforeChatNavigation,
 } from '../utils/chatReturnContext';
+import { registerBackHandler } from '../utils/nativeBackHandler';
 import './Inbox.css';
 
 const formatDateDivider = (dateStr) => {
@@ -604,32 +605,18 @@ const Inbox = () => {
 
     useEffect(() => {
         if (!Capacitor.isNativePlatform()) return undefined;
-        let handle = null;
-        let cancelled = false;
-
-        CapacitorApp.addListener('backButton', () => {
+        return registerBackHandler(() => {
             if (closeActiveOverlayIfAnyRef.current?.()) {
-                return;
+                return true;
             }
             if (selectedUserRef.current) {
                 handleBackToListRef.current?.();
-                return;
+                return true;
             }
-            if (window.history.state?.idx > 0 || window.history.length > 1) {
-                navigate(-1);
-            } else {
-                navigate('/');
-            }
-        }).then((h) => {
-            if (cancelled) h?.remove?.();
-            else handle = h;
-        }).catch(() => {});
-
-        return () => {
-            cancelled = true;
-            handle?.remove?.();
-        };
-    }, [navigate]);
+            // On conversation list root (/messages), let global handler handle Double-Back-to-Exit
+            return false;
+        }, 20);
+    }, []);
 
     // Keep URL (/messages/:userId or ?user=...) and selectedUser strictly synchronized
     useEffect(() => {

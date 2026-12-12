@@ -13,6 +13,7 @@ import Badge from '../components/Badge';
 import UserBadges from '../components/UserBadges';
 import { getImageUrl, DEFAULT_USER_AVATAR } from '../utils/imageUtils';
 import { Capacitor } from '@capacitor/core';
+import { registerBackHandler } from '../utils/nativeBackHandler';
 import { App as CapacitorApp } from '@capacitor/app';
 import { getVersionSummary, downloadOtaUpdate, applyReadyOtaBundle, deferReadyOtaBundle, checkOtaAvailability, CURRENT_OTA_VERSION } from '../utils/otaUpdater';
 import { getPerformanceMode, applyPerformanceMode, detectLowEndDevice } from '../utils/performanceMode';
@@ -565,44 +566,27 @@ const Settings = () => {
 
     useEffect(() => {
         if (!Capacitor.isNativePlatform()) return undefined;
-        let listenerHandle = null;
-        let cancelled = false;
-
-        CapacitorApp.addListener('backButton', () => {
+        return registerBackHandler(() => {
             const st = backStateRef.current;
             if (st.showPasswordModal) {
                 setShowPasswordModal(false);
-                return;
+                return true;
             }
             if (st.showDeleteModal) {
                 setShowDeleteModal(false);
-                return;
+                return true;
             }
             if (st.otaReadyPrompt) {
                 setOtaReadyPrompt(null);
-                return;
+                return true;
             }
             if (st.activeMenu && st.activeMenu !== 'main') {
                 goBackToMain();
-                return;
+                return true;
             }
-            if (window.history.length > 1) {
-                navigate(-1);
-            } else {
-                navigate('/');
-            }
-        }).then((handle) => {
-            if (cancelled) {
-                handle?.remove?.();
-            } else {
-                listenerHandle = handle;
-            }
-        }).catch(() => {});
-
-        return () => {
-            cancelled = true;
-            listenerHandle?.remove?.();
-        };
+            // On Settings main menu, pass through to App.jsx global back navigation
+            return false;
+        }, 20);
     }, []);
 
     useEffect(() => {
