@@ -27,15 +27,137 @@ import {
 import './MobileVersionHistory.css';
 
 // --------------------------------------------------------------------------
-// TÜM MOBİL DERLEME VE SÜRÜM GEÇMİŞİ VERİTABANI (v2.0.0 -> v2.6.3)
+// TÜM MOBİL DERLEME VE SÜRÜM GEÇMİŞİ VERİTABANI (v2.0.0 -> v2.6.9)
 // --------------------------------------------------------------------------
 export const MOBILE_VERSIONS_DATA = [
+    {
+        version: 'v2.6.9',
+        versionCode: 270,
+        releaseDate: '13 Aralık 2026',
+        commitHash: '6166a46',
+        status: 'active',
+        title: 'Yeni Krom Marka & Siyah Kapak İkonu, 10 Kategorili Android Bildirim Kanalları, Cihaz Geri Tuşu Çıkışı, Düşük Model Cihaz Optimizasyonu & Kusursuz Akış/Sohbet Dönüşü',
+        summary: 'Oxypace Android istemcisinin en kararlı ve kapsamlı sürümü yayınlandı. Yeni metalik krom Oxypace amblemi, yazı logosu, çerçevesiz EVENT HORIZON butonu ve saf siyah arka planlı Android kapak/açılış ikonları eklendi. Android Cihaz Ayarları → Bildirimler alanına 5 grup altında 10 bildirim kategorisi ve 2 aktif servis kanalı tanımlandı (Admin Toplu Sistem Bildirimleri kapatılamaz istisna olarak korundu). Donanım geri tuşuyla çift basışta uygulamadan çıkış, düşük model cihazlarda soğuk açılış donması ve arayüz bozulması giderimi, konferans canlı oda onarımı, anlık sabit sohbet medyaları, derin kaydırmada tam gönderi/sohbet konumuna dönüş, kayıtlı hesap silme onayı ve avatar ayna çevirme özelliği tek bir 19.7 MB optimize APK altında toplandı.',
+        category: 'major',
+        apkSize: '19.7 MB',
+        targetSdk: 'Android 14+ (API 34-36)',
+        architecture: 'arm64-v8a / universal',
+        highlights: [
+            'Yeni Krom Marka Kimliği & Siyah Kapak İkonu: Metalik krom amblem + yazı logosu, tıklandığında dikdörtgen çerçevesi beliren EVENT HORIZON butonu, 24 siyah arka planlı Android launcher ikonu ve 26 açılış ekranı',
+            '10 Kategorili Android Cihaz Bildirim Kanalları: Doğrudan Mesajlar, Canlı Oda Davetleri, Portal Paylaşımları, Portal İstekleri, Arkadaşlık, Yorum/Yanıt/Alıntı, Beğeni, Güvenlik, Hesap/Rozet ve Güncelleme kanalları; Admin Toplu Sistem Bildirimleri asla kapatılamaz',
+            'Merkezi Geri Tuşu Çıkışı & Düşük Model Cihaz Hızı: Çift basışta sorunsuz çıkış, 577 KB LiveKit chunk’ının açılıştan ayrılması, kullanılmayan 3.5 MB fontun kaldırılması, GPU katman ve dvh/WebView düzen koruması',
+            'Konferans Canlı Oda, Sabit Sohbet Medyası, Tam Konum Geri Dönüşü, Hesap Kaldırma Onayı & Avatar Ayna Modu: Konferans odası TDZ onarımı, Frame-0 sohbet medya rezervasyonu, ResizeObserver post kilidi ve statik/GIF ayna çevirme'
+        ],
+        changes: [
+            { type: 'Krom Marka & Android İkonlar', detail: 'Navbar.jsx/.css, MobileWelcomeFlow.jsx/.css, Home.jsx, ic_launcher_background.xml, 24 mipmap ikonu ve 26 splash ekranı saf siyah zemin + krom amblemle yenilendi.' },
+            { type: 'Android Bildirim Kanalları', detail: 'OxypaceMessagingService.java, MainActivity.java, notificationPreferences.js, Notification.js, pushService.js, admin.js ve Settings.jsx ile 5 grup / 10 kanal + çift yönlü cihaz tercih senkronizasyonu eklendi.' },
+            { type: 'Geri Tuşu & Düşük Model Cihaz', detail: 'nativeBackHandler.js, voiceConnectionState.js, displayScale.js, App.jsx ve index.css ile donanım geri tuşu çıkışı ve düşük donanım kararlılığı sağlandı.' },
+            { type: 'Canlı Oda, Sohbet, Akış & Avatar', detail: 'ConferenceChannel.jsx, chatReturnContext.js, feedReturnContext.js, Inbox.jsx, Portal.jsx, ImageCropper.jsx ve routes/media.js güncellendi.' }
+        ],
+        filesModified: 54
+    },
+    {
+        version: 'v2.6.8',
+        versionCode: 269,
+        releaseDate: '12 Aralık 2026',
+        commitHash: '062eccd',
+        status: 'stable',
+        title: 'YouTube Tarzı Video Oynatıcı, Hızlı Medya Önizleme & Frame-0 Çerçeveleme, Kompakt Profil Menüsü & 13 UX/İndirme Düzeltmesi',
+        summary: 'Mobil dosya indirmelerinde anlık iptal, video oynatıcıda alt sınır süre çizgisi, çift dokunuşla ileri/geri sarma, otomatik yatay tam ekran ve 120fps sürükleme tepkisi devreye alındı. Ses ve video oynatıcıların çakışması giderildi; R2 immutable önbellek ve WebP önizlemeleriyle medya yükleme hızı katlandı. Profil menüsü kompaktlaştırılıp tema anahtarı çıkış butonunun yanına taşındı; portal duyuru kanalı yetkileri, rozet bilgi etiketleri ve sıkıştırılmış özel ikonlar iyileştirildi.',
+        category: 'feature',
+        apkSize: '20.1 MB',
+        targetSdk: 'Android 14+ (API 34-36)',
+        architecture: 'arm64-v8a / universal',
+        highlights: [
+            'Yenilenen Mobil & Masaüstü Video Oynatıcı: Alt çizgi zaman barı, çift dokunuşla sarma, akıcı otomatik yatay tam ekran, 120fps sürükleme ve ses/video çakışma engeli',
+            'Hızlı Medya Yükleme & Akıllı Çerçeveleme: WebP önizleme üretimi, Frame-0 boyut rezervasyonu, R2 immutable CDN önbellekleme ve dikey/yatay orantılı medya çerçevesi',
+            'Anlık İndirme İptali & Kompakt Header Menüsü: Native DownloaderPlugin anlık iptal, çıkış onay penceresi, simetrik aydınlık/karanlık tema anahtarı ve üst üste kayıtlı hesap avatarları',
+            'Portal & Rozet İyileştirmeleri: Duyuru kanallarında yalnızca portal yöneticisi/portal botu paylaşımı, portal avatar/banner kaldırma ve sıkıştırılmış özel ikon rozetleri'
+        ],
+        changes: [
+            { type: 'Video & Ses Oynatıcı', detail: 'VideoPlayer.jsx/.css ve audioPlaybackManager.js üzerinde YouTube tarzı mobil kontroller, masaüstü hover uyumu ve karşılıklı ses/video kilidi eklendi.' },
+            { type: 'Medya Hızı & İndirme İptali', detail: 'DownloaderPlugin.java, downloadHelper.js, routes/media.js, PostAttachments.jsx ve PostCard.jsx güncellendi.' },
+            { type: 'Header Menüsü & Portal Akışı', detail: 'Navbar.jsx/.css ve Portal.jsx/.css üzerinde dış çerçeve sadeleştirme, kompakt profil menüsü ve tema switch tasarımı uygulandı.' }
+        ],
+        filesModified: 36
+    },
+    {
+        version: 'v2.6.7',
+        versionCode: 268,
+        releaseDate: '9 Aralık 2026',
+        commitHash: 'dff4925',
+        status: 'stable',
+        title: 'Kilit Ekranı Gizliliği, Sürükleyici Tam Ekran, Yazı Boyutu Ölçekleme, Profil Yenilemesi & Canlı RAM Önbellek Mimarisi',
+        summary: 'Android kilit ekranında bildirim gizliliği (VISIBILITY_PRIVATE), sürükleyici tam ekran (immersive mode), portal üyelik isteği bildirimleri ve yönetici uyarı sistemi eklendi. Platform genelinde orantılı rem yazı boyutu ölçekleme, 60fps Yönetici Paneli Masaüstü Modu, gümüş taçlı kurucu portal kartları, kaldırılabilir profil avatar/banner, varsayılan avatarlar, konum seçici, kompakt bağlantı önizlemeleri ve sıfır-şelale canlı RAM önbellek mimarisi yayınlandı.',
+        category: 'feature',
+        apkSize: '20.4 MB',
+        targetSdk: 'Android 14+ (API 34-36)',
+        architecture: 'arm64-v8a / universal',
+        highlights: [
+            'Kilit Ekranı Gizliliği & Immersive Tam Ekran: Bildirim içeriklerinin kilit ekranında gizlenmesi ve kenarsız tam ekran sistem çubuğu yönetimi',
+            'Profil & Rozet Yenilemesi: Gümüş kurucu portal kartları, 2 sütunlu mobil arkadaşlar, 3 noktalı banner menüsü, istatistikler, konum seçici ve Twitter/X hizalı doğrulama rozetleri',
+            'Yazı Boyutu & Admin Masaüstü Modu: %85–%110 arası orantılı metin ölçekleme ve 60fps yakınlaştırılabilir yönetici paneli',
+            'Canlı RAM Önbellek & Bot Yönetimi: Eski veri parlamasının kaldırılması, kanonik CDN avatar önizlemeleri ve kullanıcı kartı tarzında Bot Yönetimi modülü'
+        ],
+        changes: [
+            { type: 'Native Gizlilik & Tam Ekran', detail: 'MainActivity.java, OxypaceMessagingService.java ve SystemBarManager üzerinde VISIBILITY_PRIVATE ve immersive fullscreen eklendi.' },
+            { type: 'Profil, Rozet & Yazı Ölçeği', detail: 'Profile.jsx/.css, displayScale.js, Settings.jsx, Badge.jsx ve AdminDashboard.jsx yenilendi.' },
+            { type: 'Canlı Önbellek & Bot Modülü', detail: 'memoryCache.js, AuthContext.jsx, routes/admin.js ve routes/users.js güncellendi.' }
+        ],
+        filesModified: 41
+    },
+    {
+        version: 'v2.6.6',
+        versionCode: 267,
+        releaseDate: '3 Aralık 2026',
+        commitHash: 'a857d4f',
+        status: 'stable',
+        title: 'Dikey Ekran Kilidi, Gelişmiş Fotoğraf Düzenleyici, Taslak Önizleme & Canlı Üye Çevrimiçi Durumu',
+        summary: 'Mobil uygulamada istemsiz ekran dönmelerini önleyen sıkı dikey ekran kilidi (tam ekran video hariç), dokunmatik metin/filtre/kırpma destekli dahili fotoğraf düzenleyici, kamera ve taslak önizleme düzenleme akışı ile portal üyeleri için gerçek zamanlı çevrimiçi durum senkronizasyonu devreye alındı.',
+        category: 'feature',
+        apkSize: '20.5 MB',
+        targetSdk: 'Android 14+ (API 34-36)',
+        architecture: 'arm64-v8a / universal',
+        highlights: [
+            'Sıkı Dikey Kilit & Akıllı Video Döndürme: Uygulama genelinde sabit dikey kullanım, yalnızca tam ekran videoda yatay dönüş izni',
+            'Dahili Fotoğraf Düzenleyici: Paylaşım öncesi dokunmatik metin ekleme, renk seçici, filtre ve kırpma araçları',
+            'Taslak Önizleme & Canlı Çevrimiçi Üye Sayacı: Medya göndermeden önce taslak düzenleme ve Redis tabanlı anlık çevrimiçi üye görünümü'
+        ],
+        changes: [
+            { type: 'Ekran Yönü & Fotoğraf Düzenleyici', detail: 'AndroidManifest.xml, ScreenOrientationManager ve kamera/fotoğraf düzenleyici bileşenleri eklendi.' },
+            { type: 'Canlı Üye Durumu', detail: 'routes/portals.js ve PortalSidebar.jsx üzerinde gerçek zamanlı çevrimiçi üye takibi uygulandı.' }
+        ],
+        filesModified: 19
+    },
+    {
+        version: 'v2.6.5',
+        versionCode: 266,
+        releaseDate: '28 Kasım 2026',
+        commitHash: '8c0bb29',
+        status: 'stable',
+        title: 'Tam Yığın Akıcılık Yenilemesi, Cloudflare Edge CDN Medya Akışı & Tek-RTT Video Başlatma',
+        summary: 'WebView yüzey performansı, GPU bulanıklık optimizasyonu, sıfır yeniden çizimli video oynatıcı, paralel portal yükleme ve veritabanı sorgu hızlandırmalarıyla 4 aşamalı mimari yenileme tamamlandı. Tüm R2 medya ve videoları doğrudan Cloudflare Edge (cdn.oxypace.com.tr) üzerinden tek-RTT Range akışı ve faststart remux ile sunulmaya başlandı; Capgo v8 için temiz POSIX OTA zip paketleyici eklendi.',
+        category: 'performance',
+        apkSize: '21.0 MB',
+        targetSdk: 'Android 14+ (API 34-36)',
+        architecture: 'arm64-v8a / universal',
+        highlights: [
+            'Cloudflare Edge CDN & Tek-RTT Video: R2 medya/videolarının doğrudan cdn.oxypace.com.tr üzerinden faststart + viewport ön-tamponlama ile anında başlaması',
+            '4 Aşamalı Performans Yenilemesi: WebView akıcılığı, hafif GPU katmanları, paralel portal sorguları ve kanal kenar çubuğu sadeleştirmesi',
+            'Temiz POSIX OTA Paketleme: Capgo v8 açma uyumluluğu için scripts/create-bundle.js iyileştirmesi'
+        ],
+        changes: [
+            { type: 'CDN & Video Akışı', detail: 'utils/mediaConfig.js, routes/media.js, VideoPlayer.jsx ve videoTranscoder.js güncellendi.' },
+            { type: 'Mimari & OTA Paketleme', detail: 'scripts/create-bundle.js, Portal.jsx, index.css ve sunucu sorgu indeksleri optimize edildi.' }
+        ],
+        filesModified: 28
+    },
     {
         version: 'v2.6.3',
         versionCode: 263,
         releaseDate: '23 Kasım 2026',
         commitHash: 'HEAD',
-        status: 'active',
+        status: 'stable',
         title: 'SHA-256 Doğrulamalı Arka Plan OTA, Görünür Sürüm Takibi, Anlık UI Senkronizasyonu, Orijinal Video Kalitesi, Sıralı Ses/MediaSession & HEIC Desteği',
         summary: 'Capgo CapacitorUpdater v8.54.2 için SHA-256 checksum desteği sunucuya ve istemciye entegre edilerek arka planda sessiz OTA indirmelerinin sorunsuz uygulanması sağlandı. Güncelleme tamamlandığında kullanıcıya görünür toast bildirimi ve Ayarlar ekranında sürüm + manuel kontrol eklendi. Portal üyelikleri/postları/profilleri için gerçek zamanlı senkronizasyon, videolarda gerçek orijinal kalite seçimi, çoklu seslerde sıralı oynatma + kilit ekranı kontrolü ve .heic/.heif görsel desteği dahil edildi.',
         category: 'feature',
@@ -1483,7 +1605,7 @@ ${v.changes.map((c) => `- [${c.type.toUpperCase()}] ${c.text}`).join('\n')}
                             </div>
                             <h1 className="mvh-title">Mobil Sürüm Günlüğü & Changelog</h1>
                             <p className="mvh-subtitle">
-                                Oxypace Android istemcisinin v2.0.0'dan v2.4.8'e kadar derlenen tüm sürümleri, APK optimizasyonları ve adım adım değişiklik kayıtları.
+                                Oxypace Android istemcisinin v2.0.0'dan {latestActive.version}'a kadar derlenen tüm sürümleri, APK optimizasyonları ve adım adım değişiklik kayıtları.
                             </p>
                         </div>
                     </div>

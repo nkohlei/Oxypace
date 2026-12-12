@@ -155,7 +155,7 @@ export default function Home() {
                     title="Oxypace Anasayfa"
                 >
                     <img
-                        src="/logo-emblem.webp?v=269"
+                        src="/logo-emblem-hd.png"
                         alt="Oxypace"
                         width="60"
                         height="45"
@@ -390,7 +390,7 @@ export default function Home() {
                             title="Oxypace"
                         >
                             <img
-                                src="/logo-emblem.webp?v=269"
+                                src="/logo-emblem-hd.png"
                                 alt="Oxypace"
                                 width="50"
                                 height="38"

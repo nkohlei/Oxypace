@@ -215,8 +215,8 @@ const MobileDesignShowcase = () => {
                 {/* Top Nav: Dual Logos (Emblem + Text logo) */}
                 <div className="onboarding-top-nav">
                     <div className="onboarding-brand-dual">
-                        <img src="/logo-emblem.webp?v=269" alt="Oxypace Emblem" className="onboarding-brand-emblem" />
-                        <img src="/oxypace-text-logo2.webp?v=269" alt="Oxypace" className="onboarding-brand-text" />
+                        <img src="/logo-emblem-hd.png" alt="Oxypace Emblem" className="onboarding-brand-emblem" />
+                        <img src="/oxypace-wordmark-hd.png" alt="Oxypace" className="onboarding-brand-text" />
                     </div>
                     <button
                         className="onboarding-skip-btn"
@@ -305,12 +305,12 @@ const MobileDesignShowcase = () => {
                 <div className="welcome-center-brand">
                     <div className="welcome-brand-lockup" key={logoAnimKey}>
                         <img
-                            src="/logo-emblem.webp?v=269"
+                            src="/logo-emblem-hd.png"
                             alt="Oxypace Emblem"
                             className="welcome-emblem-img"
                         />
                         <img
-                            src="/oxypace-text-logo2.webp?v=269"
+                            src="/oxypace-wordmark-hd.png"
                             alt="OXYPACE"
                             className="welcome-text-logo-img"
                         />
@@ -409,9 +409,9 @@ const MobileDesignShowcase = () => {
                         <Smartphone size={24} />
                     </div>
                     <div>
-                        <h2>Mobil Tasarım Barındırma</h2>
+                        <h2>Mobil Tasarım Barındırma <span style={{ fontSize: '12px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(255,255,255,0.1)', color: '#e2e8f0', marginLeft: '6px', verticalAlign: 'middle' }}>v2.6.9</span></h2>
                         <p className="mobile-showcase-subtitle">
-                            5 Özgün Tanıtım Sayfası (Onboarding) ve Asıl Karşılama Ekranı (Logo & Slogan) prototip laboratuvarı.
+                            5 Özgün Tanıtım Sayfası, Yeni Krom Marka Kimliği (v2.6.9), Siyah Kapak İkonu ve Asıl Karşılama Ekranı prototip laboratuvarı.
                         </p>
                     </div>
                 </div>
@@ -567,10 +567,10 @@ const MobileDesignShowcase = () => {
                                         <strong>Asıl Karşılama Sayfası:</strong> Tanıtım kartları bittiğinde kullanıcının oturum açmamışken karşılaştığı ilk ana ekran.
                                     </p>
                                     <p style={{ margin: '0 0 8px' }}>
-                                        <strong>Geri Çekilmeli Logo Animasyonu:</strong> Önce ana amblem görünür; hemen ardından OXYPACE yazı logosu sağdan süzülerek belirir ve ardından geri çekilerek gizlenir, ana logo ortada kalır.
+                                        <strong>Geri Çekilmeli Krom Logo Animasyonu (v2.6.9):</strong> Önce yeni metalik krom Oxypace amblemi belirir; hemen ardından krom oxypace yazı logosu sağdan açılır ve geri çekilerek gizlenir, amblem ortada kalır.
                                     </p>
                                     <p style={{ margin: 0 }}>
-                                        <strong>El Yazısı Slogan:</strong> Minimal ve zarif italik hat ile Steve Jobs alıntısı.
+                                        <strong>El Yazısı Slogan:</strong> Minimal italik hat ile "Topluluk kur. Birlikte film izle." marka mottosu.
                                     </p>
                                 </div>
                             ) : (
@@ -624,6 +624,10 @@ const MobileDesignShowcase = () => {
                                 <div className="spec-token-row">
                                     <span>Logo Animasyonu</span>
                                     <span style={{ color: '#ffffff', fontWeight: 'bold' }}>Açıl &rarr; Göster &rarr; Gizlen</span>
+                                </div>
+                                <div className="spec-token-row">
+                                    <span>Aktif Sürüm Tasarımı</span>
+                                    <span style={{ color: '#ffffff', fontWeight: 'bold' }}>v2.6.9 (Krom Marka &amp; 10 Kanal)</span>
                                 </div>
                             </div>
                         </div>
@@ -760,22 +764,57 @@ const MobileDesignShowcase = () => {
 
                     <div className="inspector-card">
                         <div className="inspector-card-header">
-                            <span className="inspector-card-title">📱 Mobil Akış Mimarisi</span>
-                            <span className="inspector-card-badge">ROUTING</span>
+                            <span className="inspector-card-title">✨ v2.6.9 Krom Marka &amp; Kapak Varlıkları</span>
+                            <span className="inspector-card-badge">V2.6.9 LIVE</span>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', marginTop: '4px' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px 12px', borderRadius: '12px', background: '#050608', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                <div style={{ width: '62px', height: '62px', borderRadius: '15px', background: '#000000', border: '1px solid rgba(255,255,255,0.16)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px' }}>
+                                    <img src="/logo-emblem-hd.png" alt="Android Kapak" style={{ width: '100%', height: 'auto', objectFit: 'contain' }} />
+                                </div>
+                                <span style={{ fontSize: '12px', color: '#cbd5e1', fontWeight: 600 }}>Android Kapak (Siyah)</span>
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '16px 12px', borderRadius: '12px', background: '#050608', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', minHeight: '62px' }}>
+                                    <img src="/logo-emblem-hd.png" alt="Amblem" style={{ height: '34px', width: 'auto', objectFit: 'contain' }} />
+                                    <span style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.25)' }} />
+                                    <img src="/oxypace-wordmark-hd.png" alt="Oxypace" style={{ height: '21px', width: 'auto', objectFit: 'contain' }} />
+                                </div>
+                                <span style={{ fontSize: '12px', color: '#cbd5e1', fontWeight: 600 }}>Header Çift Logo</span>
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '16px 12px', borderRadius: '12px', background: '#050608', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                <div style={{ minHeight: '62px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <img src="/event-horizon-logo-hd.png" alt="EVENT HORIZON" style={{ height: '30px', width: 'auto', objectFit: 'contain' }} />
+                                </div>
+                                <span style={{ fontSize: '12px', color: '#cbd5e1', fontWeight: 600 }}>EVENT HORIZON Butonu</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="inspector-card">
+                        <div className="inspector-card-header">
+                            <span className="inspector-card-title">📱 Mobil Akış Mimarisi (v2.6.9)</span>
+                            <span className="inspector-card-badge">ROUTING &amp; NATIVE</span>
                         </div>
 
                         <pre className="spec-code-block">
-{`// Mobil Uygulama Açılış Zinciri (5 Onboarding -> Welcome)
-1. Onboarding Flow (5 Detaylı & Sade Kart)
+{`// Mobil Uygulama Açılış & Sistem Mimarisi (v2.6.9 - API 34-36)
+1. Native Açılış & Siyah Splash / Launcher İkonu
+   ├── Adaptive Launcher Icon: Saf Siyah (#000000) + Krom Amblem
+   ├── 5 Grup / 10 Bildirim Kanalı + 2 Aktif Servis (Admin Toplu Duyuru İstisnası)
+   └── Merkezi Donanım Geri Tuşu: Modal -> Sohbet -> Ana Sayfa -> Çift Basış Çıkış
+2. Onboarding Flow (5 Detaylı & Sade Kart)
    ├── 01: Özgür Portallar & Tam Yetki Moderatörlük
    ├── 02: Kayıpsız Medya (Görsel/Video/PDF/GIF/YouTube/X)
    ├── 03: Canlı Oda & Eş Zamanlı Watch Party + Kesintisiz Ses
    ├── 04: Yüksek Hızlı 3D Dünya Haritası ile Küresel Keşif
-   ├── 05: Event Horizon Bilim, Fizik & Uzay Hesaplamaları
-   └── "Geç" veya "Başlayın" tıklandığında:
-2. Karşılama & İlk Giriş (Welcome Screen)
-   ├── Reversible Logo Animasyonu:
-   │   [Emblem belirir] -> [OXYPACE sağdan açılır] -> [OXYPACE geri çekilir] -> [Emblem ortada kalır]
+   └── 05: Event Horizon Bilim, Fizik & Uzay Hesaplamaları
+3. Karşılama & İlk Giriş (Welcome Screen)
+   ├── Reversible Krom Logo Animasyonu:
+   │   [Krom Amblem] -> [Krom oxypace sağdan açılır] -> [Geri çekilir] -> [Amblem ortada kalır]
    ├── Slogan: "Topluluk kur. Birlikte film izle."
    ├── "Giriş Yap" (Gümüşümsü Buton) -> Auth
    └── "Hesap Oluştur" (Gümüş Çerçeve Buton) -> Kayıt`}

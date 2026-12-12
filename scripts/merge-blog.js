@@ -38,15 +38,16 @@ if (!fs.existsSync(BLOG_OUT)) {
     process.exit(1);
 }
 
-function copyRecursive(src, dest) {
+function copyRecursive(src, dest, { overwrite = true } = {}) {
     if (!fs.existsSync(src)) return;
     const stat = fs.statSync(src);
     if (stat.isDirectory()) {
         fs.mkdirSync(dest, { recursive: true });
         for (const child of fs.readdirSync(src)) {
-            copyRecursive(path.join(src, child), path.join(dest, child));
+            copyRecursive(path.join(src, child), path.join(dest, child), { overwrite });
         }
     } else {
+        if (!overwrite && fs.existsSync(dest)) return;
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.copyFileSync(src, dest);
     }
@@ -60,9 +61,22 @@ if (fs.existsSync(portalHtmlSrc)) {
     fs.copyFileSync(portalHtmlSrc, portalHtmlDest);
 }
 
-// 2. Copy Blog static files into client/dist (Blog index.html overrides root index.html)
+// 2. Copy Blog static files into client/dist (Blog index.html overrides root index.html,
+// but NEVER overwrite fresh brand/logo/static files from client/public in dist root!)
 console.log('🌐 Copying Blog static export over dist root...');
-copyRecursive(BLOG_OUT, CLIENT_DIST);
+for (const entry of fs.readdirSync(BLOG_OUT)) {
+    const srcPath = path.join(BLOG_OUT, entry);
+    const destPath = path.join(CLIENT_DIST, entry);
+    const isDir = fs.statSync(srcPath).isDirectory();
+    if (entry === 'index.html') {
+        fs.copyFileSync(srcPath, destPath);
+        continue;
+    }
+    if (!isDir && fs.existsSync(destPath)) {
+        continue;
+    }
+    copyRecursive(srcPath, destPath, { overwrite: isDir });
+}
 
 // 3. Mirror complete build into root dist/ for Netlify publish directory
 const ROOT_DIST = path.join(ROOT, 'dist');

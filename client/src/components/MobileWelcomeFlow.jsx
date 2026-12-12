@@ -185,8 +185,8 @@ const MobileWelcomeFlow = () => {
                 {/* Top Nav: Dual Logos (Emblem + Text logo) */}
                 <div className="onboarding-top-nav">
                     <div className="onboarding-brand-dual">
-                        <img src="/logo-emblem.webp?v=269" alt="Oxypace Emblem" className="onboarding-brand-emblem" />
-                        <img src="/oxypace-text-logo2.webp?v=269" alt="Oxypace" className="onboarding-brand-text" />
+                        <img src="/logo-emblem-hd.png" alt="Oxypace Emblem" className="onboarding-brand-emblem" />
+                        <img src="/oxypace-wordmark-hd.png" alt="Oxypace" className="onboarding-brand-text" />
                     </div>
                     <button
                         className="onboarding-skip-btn"
@@ -269,12 +269,12 @@ const MobileWelcomeFlow = () => {
                 <div className="welcome-center-brand">
                     <div className="welcome-brand-lockup" key={logoAnimKey}>
                         <img
-                            src="/logo-emblem.webp?v=269"
+                            src="/logo-emblem-hd.png"
                             alt="Oxypace Emblem"
                             className="welcome-emblem-img"
                         />
                         <img
-                            src="/oxypace-text-logo2.webp?v=269"
+                            src="/oxypace-wordmark-hd.png"
                             alt="OXYPACE"
                             className="welcome-text-logo-img"
                         />

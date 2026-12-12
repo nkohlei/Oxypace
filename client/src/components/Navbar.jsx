@@ -305,13 +305,15 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                     <div className="nav-left">
                         {isNativeOrMobileLogo ? (
                             <div className="brand-logo brand-logo--static" aria-label="Oxypace">
-                                <img src="/logo-emblem.webp?v=269" alt="Oxypace Logo" className="logo-image" width="46" height="34" decoding="async" />
-                                <img src="/oxypace-text-logo2.webp?v=269" alt="oxypace" className="logo-text" width="106" height="24" decoding="async" />
+                                <img src="/logo-emblem-hd.png" alt="Oxypace Logo" className="logo-image" width="46" height="35" decoding="async" />
+                                <span className="brand-logo-divider" aria-hidden="true" />
+                                <img src="/oxypace-wordmark-hd.png" alt="oxypace" className="logo-text" width="104" height="24" decoding="async" />
                             </div>
                         ) : (
                             <Link to="/" className="brand-logo" onClick={handleLogoClick}>
-                                <img src="/logo-emblem.webp?v=269" alt="Oxypace Logo" className="logo-image" width="46" height="34" decoding="async" />
-                                <img src="/oxypace-text-logo2.webp?v=269" alt="oxypace" className="logo-text" width="106" height="24" decoding="async" />
+                                <img src="/logo-emblem-hd.png" alt="Oxypace Logo" className="logo-image" width="46" height="35" decoding="async" />
+                                <span className="brand-logo-divider" aria-hidden="true" />
+                                <img src="/oxypace-wordmark-hd.png" alt="oxypace" className="logo-text" width="104" height="24" decoding="async" />
                             </Link>
                         )}
 
@@ -391,11 +393,11 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                 }}
                             >
                                 <img
-                                    src="/event-horizon-logo.webp?v=269"
+                                    src="/event-horizon-logo-hd.png"
                                     alt="EVENT HORIZON"
                                     className="event-horizon-logo-img"
-                                    width="68"
-                                    height="26"
+                                    width="74"
+                                    height="29"
                                     decoding="async"
                                 />
                             </button>
