@@ -15,10 +15,11 @@ import { optimizeChatImage, optimizeChatVideo } from '../utils/feedMediaOptimize
 const CONCURRENCY = 4;
 
 async function main() {
-    if (!process.env.MONGO_URI) {
-        throw new Error('MONGO_URI is required');
+    const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
+    if (!mongoUri) {
+        throw new Error('MONGODB_URI or MONGO_URI is required');
     }
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(mongoUri);
     console.log('✅ Connected to MongoDB');
 
     const docs = await Message.find({
