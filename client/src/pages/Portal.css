@@ -606,20 +606,24 @@
         -webkit-tap-highlight-color: transparent;
     }
 
-    /* Channel top bar: modern glass style on mobile */
+    /* Channel top bar: standalone framed card matching post cards on mobile */
     .channel-top-bar {
         width: 100% !important;
         min-width: unset !important;
-        border-radius: 14px 14px 0 0 !important;
+        border-radius: 12px !important;
         margin: 0 !important;
-        background: var(--glass-bg) !important;
-        backdrop-filter: blur(20px) saturate(160%) !important;
-        -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
-        border: none !important;
-        border-bottom: 1px solid var(--border-subtle) !important;
+        background: #0c0c0c !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border: 1px solid var(--border-subtle) !important;
         box-shadow: none !important;
         height: 50px !important;
         box-sizing: border-box !important;
+    }
+
+    [data-theme='light'] .channel-top-bar {
+        background: #ffffff !important;
+        border-color: rgba(0, 0, 0, 0.08) !important;
     }
 
     /* Message input wrapper full bottom */
@@ -1153,15 +1157,15 @@
         display: none !important;
     }
 
-    /* Standardized solid neutral feed card on mobile */
+    /* Frameless mobile feed column — keeps exact outer alignment without nested box clutter */
     .mobile-feed-active .discord-main-content {
         width: calc(100% - 12px) !important;
         max-width: calc(100% - 12px) !important;
-        margin: 6px auto 6px auto !important;
-        height: calc(100% - 12px) !important;
-        border-radius: 14px !important;
-        border: 1px solid var(--border-subtle) !important;
-        background: #080808 !important;
+        margin: 6px auto 0 auto !important;
+        height: calc(100% - 6px) !important;
+        border-radius: 0 !important;
+        border: none !important;
+        background: transparent !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
         box-shadow: none !important;
@@ -1174,13 +1178,13 @@
     }
 
     [data-theme='light'] .mobile-feed-active .discord-main-content {
-        background: #ffffff !important;
-        border-color: rgba(0, 0, 0, 0.08) !important;
+        background: transparent !important;
+        border: none !important;
     }
 
     html.has-3button-nav .mobile-feed-active .discord-main-content:not(.voice-channel-active) {
-        margin-bottom: calc(6px + var(--safe-area-bottom, 48px)) !important;
-        height: calc(100% - 12px - var(--safe-area-bottom, 48px)) !important;
+        margin-bottom: var(--safe-area-bottom, 48px) !important;
+        height: calc(100% - 6px - var(--safe-area-bottom, 48px)) !important;
     }
 
     .channel-sidebar:not(.mobile-hidden) {
@@ -1236,6 +1240,8 @@
 
     .voice-channel-active .channel-top-bar {
         border-radius: 0 !important;
+        border: none !important;
+        border-bottom: 1px solid var(--border-subtle) !important;
     }
 
     /* Channel Back Button in channel-top-bar (Aligned with Inbox mobile header) */
@@ -1268,37 +1274,46 @@
         transform: scale(0.9);
     }
 
-    /* Edge-to-edge header matching Mesajlar, equalized compose bar spacing */
+    /* Standalone framed header + flush-aligned composer & post cards at outer frame edge */
     .channel-messages-area {
         padding: 0 !important;
     }
 
     .channel-top-bar {
-        height: 52px !important;
-        padding: 0 14px !important;
+        height: 50px !important;
+        padding: 0 12px !important;
         gap: 10px !important;
         width: 100% !important;
         min-width: 100% !important;
         margin: 0 !important;
-        background: transparent !important;
+        background: #0c0c0c !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-        border-radius: 0 !important;
-        border: none !important;
-        border-bottom: 1px solid var(--border-subtle) !important;
+        border-radius: 12px !important;
+        border: 1px solid var(--border-subtle) !important;
         box-shadow: none !important;
         box-sizing: border-box !important;
     }
 
+    [data-theme='light'] .channel-top-bar {
+        background: #ffffff !important;
+        border-color: rgba(0, 0, 0, 0.08) !important;
+    }
+
     .discord-feed,
     .portal-feed-container {
-        padding: 0 10px 16px 10px !important;
+        padding: 0 0 16px 0 !important;
         width: 100% !important;
         box-sizing: border-box !important;
     }
 
+    .discord-feed.no-composer-gap,
+    .portal-feed-container.no-composer-gap {
+        padding-top: 10px !important;
+    }
+
     .channel-input-area {
-        padding: 0 10px !important;
+        padding: 0 !important;
         margin: 10px 0 !important;
         width: 100% !important;
         box-sizing: border-box !important;
@@ -1334,18 +1349,25 @@
     }
 
     .channel-top-bar {
-        height: 52px !important;
-        padding: 0 14px !important;
+        height: 50px !important;
+        padding: 0 12px !important;
         gap: 10px !important;
-        background: transparent !important;
+        background: #0c0c0c !important;
+        border: 1px solid var(--border-subtle) !important;
+        border-radius: 12px !important;
         width: 100% !important;
         margin: 0 !important;
         box-sizing: border-box !important;
     }
 
+    [data-theme='light'] .channel-top-bar {
+        background: #ffffff !important;
+        border-color: rgba(0, 0, 0, 0.08) !important;
+    }
+
     .discord-feed,
     .portal-feed-container {
-        padding: 0 10px 12px 10px !important;
+        padding: 0 0 12px 0 !important;
         width: 100% !important;
         box-sizing: border-box !important;
     }
@@ -1356,7 +1378,7 @@
     }
 
     .channel-input-area {
-        padding: 0 10px !important;
+        padding: 0 !important;
         margin: 10px 0 !important;
         width: 100% !important;
         box-sizing: border-box !important;
