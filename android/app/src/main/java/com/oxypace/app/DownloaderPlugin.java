@@ -282,7 +282,7 @@ public class DownloaderPlugin extends Plugin {
                         conn.setInstanceFollowRedirects(true);
                         conn.setConnectTimeout(25000);
                         conn.setReadTimeout(60000);
-                        conn.setRequestProperty("User-Agent", "Oxypace/2.6.8 (Android)");
+                        conn.setRequestProperty("User-Agent", "Oxypace/2.6.9 (Android)");
                         conn.connect();
 
                         int status = conn.getResponseCode();

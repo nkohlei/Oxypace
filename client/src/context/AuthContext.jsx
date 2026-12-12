@@ -235,8 +235,8 @@ export const AuthProvider = ({ children }) => {
                             getActiveOtaVersion().catch(() => null),
                         ]).then(([info, otaVersion]) => {
                             axios.post('/api/users/sync-version', {
-                                appVersion: info?.version || '2.6.8',
-                                versionCode: info?.build ? parseInt(info.build, 10) : 269,
+                                appVersion: info?.version || '2.6.9',
+                                versionCode: info?.build ? parseInt(info.build, 10) : 270,
                                 platform: 'android',
                                 ...(otaVersion ? { otaVersion } : {}),
                             }, { headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
