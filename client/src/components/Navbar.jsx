@@ -594,7 +594,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                             <button
                                                 type="button"
                                                 role="switch"
-                                                aria-checked={!isDark}
+                                                aria-checked={isDark}
                                                 className={`dropdown-theme-switch ${isDark ? 'is-dark' : 'is-light'}`}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
@@ -603,17 +603,29 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                                 title={isDark ? 'Aydınlık Tema' : 'Karanlık Tema'}
                                                 aria-label={isDark ? 'Aydınlık Temaya Geç' : 'Karanlık Temaya Geç'}
                                             >
-                                                <span className="dts-track-icons" aria-hidden="true">
-                                                    <Moon size={11} strokeWidth={2.2} className="dts-bg-icon dts-bg-moon" />
-                                                    <Sun size={11} strokeWidth={2.2} className="dts-bg-icon dts-bg-sun" />
-                                                </span>
-                                                <span className="dts-thumb">
-                                                    {isDark ? (
-                                                        <Moon size={12} strokeWidth={2.4} />
-                                                    ) : (
-                                                        <Sun size={12} strokeWidth={2.4} />
-                                                    )}
-                                                </span>
+                                                {/* Dark mode icon on left side (crescent moon + 4 four-point stars) */}
+                                                <svg className="dts-icon dts-icon-moon" viewBox="0 0 28 24" fill="none" aria-hidden="true">
+                                                    <path
+                                                        d="M15.8 5.2C14.7 4.9 13.5 4.9 12.3 5.2C8.9 6.1 6.8 9.6 7.7 13.1C8.6 16.5 12.1 18.6 15.6 17.7C16.2 17.5 16.8 17.2 17.3 16.8C14.5 16.5 12.3 14.1 12.3 11.2C12.3 8.5 13.8 6.3 15.8 5.2Z"
+                                                        fill="currentColor"
+                                                    />
+                                                    <path d="M19.8 8.2L20.5 10.2L22.5 10.9L20.5 11.6L19.8 13.6L19.1 11.6L17.1 10.9L19.1 10.2L19.8 8.2Z" fill="currentColor" />
+                                                    <path d="M10.8 1.5L11.2 2.7L12.4 3.1L11.2 3.5L10.8 4.7L10.4 3.5L9.2 3.1L10.4 2.7L10.8 1.5Z" fill="currentColor" />
+                                                    <path d="M4.2 10.2L4.6 11.2L5.6 11.6L4.6 12L4.2 13L3.8 12L2.8 11.6L3.8 11.2L4.2 10.2Z" fill="currentColor" />
+                                                    <path d="M11.2 19.3L11.6 20.5L12.8 20.9L11.6 21.3L11.2 22.5L10.8 21.3L9.6 20.9L10.8 20.5L11.2 19.3Z" fill="currentColor" />
+                                                    <path d="M23.2 14.8L23.5 15.7L24.4 16L23.5 16.3L23.2 17.2L22.9 16.3L22 16L22.9 15.7L23.2 14.8Z" fill="currentColor" />
+                                                </svg>
+
+                                                {/* Light mode icon on right side (clean geometric sun ring with triangular rays) */}
+                                                <svg className="dts-icon dts-icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                    <circle cx="12" cy="12" r="4.6" stroke="currentColor" strokeWidth="1.9" />
+                                                    <path
+                                                        d="M12 2.4L13.3 5.2H10.7L12 2.4ZM12 21.6L10.7 18.8H13.3L12 21.6ZM2.4 12L5.2 10.7V13.3L2.4 12ZM21.6 12L18.8 13.3V10.7L21.6 12ZM5.2 5.2L8.1 6.3L6.3 8.1L5.2 5.2ZM18.8 18.8L15.9 17.7L17.7 15.9L18.8 18.8ZM18.8 5.2L17.7 8.1L15.9 6.3L18.8 5.2ZM5.2 18.8L6.3 15.9L8.1 17.7L5.2 18.8Z"
+                                                        fill="currentColor"
+                                                    />
+                                                </svg>
+
+                                                <span className="dts-thumb" aria-hidden="true" />
                                             </button>
                                         )}
                                     </div>
