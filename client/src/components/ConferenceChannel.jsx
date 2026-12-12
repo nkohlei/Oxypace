@@ -195,6 +195,12 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
         setScreenVolume
     } = useVoice();
 
+    const isActiveRoom = activeRoom?.channelId === channelId;
+    const isConnected = isActiveRoom && connectionState === ConnectionState.Connected;
+    const isConnecting = isActiveRoom && connectionState === ConnectionState.Connecting;
+    const userRole = activeRoom?.userRole || 'member';
+    const isAdmin = userRole === 'owner' || userRole === 'admin';
+
     const handleSendMessage = (text) => {
         if (text.startsWith('/watch ')) {
             const url = text.substring(7).trim();
@@ -353,12 +359,6 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
         }
     }, [startWatchParty]);
 
-    const isActiveRoom = activeRoom?.channelId === channelId;
-    const isConnected = isActiveRoom && connectionState === ConnectionState.Connected;
-    const isConnecting = isActiveRoom && connectionState === ConnectionState.Connecting;
-    const userRole = activeRoom?.userRole || 'member';
-    const isAdmin = userRole === 'owner' || userRole === 'admin';
-
     const [isIdle, setIsIdle] = useState(false);
     const idleTimerRef = useRef(null);
     const hasOpenOverlay = Boolean(
@@ -468,8 +468,8 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
         const newState = !handRaised; setHandRaised(newState);
         if (socket && activeRoom) socket.emit('voice:raise-hand', { roomName: activeRoom.roomName, userId: user?._id, username: user?.username, avatar: user?.profile?.avatar || '', raised: newState });
     };
-    const handleGrant = async (id) => { try { await grantSpeak(portalId, channelId, id); setRaisedHands(prev => prev.filter(h => String(h.userId) !== String(id))); } catch (e) { console.error(e); } };
-    const handleRevoke = async (id) => { try { await revokeSpeak(portalId, channelId, id); setRaisedHands(prev => prev.filter(h => String(h.userId) !== String(id))); } catch (e) { console.error(e); } };
+    const handleGrant = async (id) => { try { await grantSpeak(id); setRaisedHands(prev => prev.filter(h => String(h.userId) !== String(id))); } catch (e) { console.error(e); } };
+    const handleRevoke = async (id) => { try { await revokeSpeak(id); setRaisedHands(prev => prev.filter(h => String(h.userId) !== String(id))); } catch (e) { console.error(e); } };
 
     useEffect(() => {
         const queryParams = new URLSearchParams(window.location.search);
@@ -543,7 +543,7 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                         <VideoRenderer className="vc-card-video" track={trackToRender} isLocal={p.isLocal} />
                     ) : (
                         <div className="vc-card-avatar-area" style={getCardBackground(p.identity)}>
-                            <img className="vc-card-avatar" src={getImageUrl(p.avatar) || `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name)}&background=transparent&color=fff&size=120`} alt="" />
+                            <img className="vc-card-avatar" src={getImageUrl(p.avatar) || `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name || 'Kullanıcı')}&background=transparent&color=fff&size=120`} alt="" />
                         </div>
                     )}
                 </div>
@@ -570,9 +570,12 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
     };
 
     const getCardBackground = (id) => {
+        const safeId = String(id || 'user');
         let hash = 0;
-        for (let i = 0; i < id.length; i++) hash = id.charCodeAt(i) + ((hash << 5) - hash);
-        return { background: `linear-gradient(135deg, hsl(${hash % 360}, 50%, 20%), hsl((hash * 13) % 360, 40%, 15%))` };
+        for (let i = 0; i < safeId.length; i++) hash = safeId.charCodeAt(i) + ((hash << 5) - hash);
+        const h1 = Math.abs(hash) % 360;
+        const h2 = Math.abs(hash * 13) % 360;
+        return { background: `linear-gradient(135deg, hsl(${h1}, 50%, 20%), hsl(${h2}, 40%, 15%))` };
     };
 
     if (!isActiveRoom) {
@@ -595,9 +598,15 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                     {/* Room Title */}
                     <h2 className="vc-lobby-title">{channelName || 'Seminer Odası'}</h2>
 
+                    {errorMsg && (
+                        <p style={{ color: '#ef4444', fontSize: '13px', margin: '8px 0', textAlign: 'center' }}>
+                            {errorMsg}
+                        </p>
+                    )}
+
                     {/* Minimalist Silver Dark Join CTA */}
-                    <button className="vc-lobby-join-btn" onClick={handleJoin}>
-                        <span>Salona Geçiş Yap</span>
+                    <button className="vc-lobby-join-btn" onClick={handleJoin} disabled={isConnecting}>
+                        <span>{isConnecting ? 'Bağlanılıyor...' : 'Salona Geçiş Yap'}</span>
                     </button>
                 </div>
             </div>
@@ -605,6 +614,18 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
     }
 
     if (isConnecting) return <div className="vc-container glass-container"><div className="vc-lobby glass-panel"><div className="vc-connecting-spinner loader" /><h2 className="vc-lobby-title">Bağlanılıyor...</h2></div></div>;
+
+    if (connectionState === ConnectionState.Disconnected && errorMsg) {
+        return (
+            <div className="vc-container glass-container">
+                <div className="vc-lobby glass-panel">
+                    <h2 className="vc-lobby-title" style={{ color: '#ef4444' }}>Hata</h2>
+                    <p>{errorMsg}</p>
+                    <button className="vc-join-btn action-btn-large" onClick={handleJoin}>Tekrar Dene</button>
+                </div>
+            </div>
+        );
+    }
 
     const localUserObject = { identity: user?._id, name: user?.profile?.displayName || user?.username, avatar: user?.profile?.avatar || '', isLocal: true, role: userRole, isMuted: localState.isMuted, isCameraOn: localState.isCameraOn, isSpeaking: participants.find(p => p.isLocal && !p.isScreenSharing)?.isSpeaking, videoTrack: participants.find(p => p.isLocal && !p.isScreenSharing)?.videoTrack };
     const adminSpeakers = participants.filter(p => !p.isLocal && !p.isScreenSharing && !String(p.identity).endsWith('-screen') && (p.role === 'owner' || p.role === 'admin'));

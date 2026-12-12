@@ -230,13 +230,16 @@ router.post('/rooms/:portalId/:channelId/permissions', protect, async (req, res)
 
         const roomName = getRoomName(portalId, channelId);
         const { LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_HTTP_URL } = getLiveKitConfig();
-        const roomService = new RoomServiceClient(LIVEKIT_HTTP_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET);
-
-        await roomService.updateParticipant(roomName, targetUserId, undefined, {
-            canPublish: canPublish,
-            canSubscribe: true,
-            canPublishData: true,
-        });
+        try {
+            const roomService = new RoomServiceClient(LIVEKIT_HTTP_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET);
+            await roomService.updateParticipant(roomName, targetUserId, undefined, {
+                canPublish: canPublish,
+                canSubscribe: true,
+                canPublishData: true,
+            });
+        } catch (lkErr) {
+            console.warn('[Livekit updateParticipant fallback to socket]:', lkErr.message);
+        }
 
         // Notify via Socket.IO
         const io = req.app.get('io');
