@@ -1074,15 +1074,16 @@
 /* Larger text logo (38px height) with full roundtrip sequence:
    Hidden -> Slides out from emblem to right -> Holds visible for 1.8s -> Slides back into emblem and hides -> Only emblem remains centered! */
 .welcome-text-logo-img {
-    height: 38px;
+    height: 44px;
     width: auto;
     object-fit: contain;
     overflow: hidden;
+    flex-shrink: 0;
     animation: textLogoRoundtrip 4.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .theme-light .welcome-text-logo-img {
-    filter: invert(1);
+    filter: none;
 }
 
 @keyframes textLogoRoundtrip {
@@ -1094,13 +1095,13 @@
     }
     26% {
         opacity: 1;
-        max-width: 160px;
+        max-width: 220px;
         transform: translateX(0);
         margin-left: 14px;
     }
     62% {
         opacity: 1;
-        max-width: 160px;
+        max-width: 220px;
         transform: translateX(0);
         margin-left: 14px;
     }

@@ -21,21 +21,24 @@ if (!fs.existsSync(BLOG_OUT)) {
     process.exit(1);
 }
 
-function copyRecursive(src, dest) {
+function copyRecursive(src, dest, { overwrite = true } = {}) {
     if (!fs.existsSync(src)) return;
     const stat = fs.statSync(src);
     if (stat.isDirectory()) {
         fs.mkdirSync(dest, { recursive: true });
         for (const child of fs.readdirSync(src)) {
-            copyRecursive(path.join(src, child), path.join(dest, child));
+            copyRecursive(path.join(src, child), path.join(dest, child), { overwrite });
         }
     } else {
+        if (!overwrite && fs.existsSync(dest)) return;
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.copyFileSync(src, dest);
     }
 }
 
 // 1. Copy original blog static output into dist-mobile EXCEPT root index.html (to keep React App as mobile root)
+// Root-level static files already produced by Vite (`client/public/*`, logos, icons, manifest, etc.)
+// MUST NOT be overwritten by stale copies from blog/out!
 const blogEntries = fs.readdirSync(BLOG_OUT);
 for (const entry of blogEntries) {
     const srcPath = path.join(BLOG_OUT, entry);
@@ -43,9 +46,13 @@ for (const entry of blogEntries) {
     if (entry === 'index.html') {
         // Skip root index.html because MOBILE_DIST has the React Single Page App index.html
         continue;
-    } else {
-        copyRecursive(srcPath, destPath);
     }
+    const isDir = fs.statSync(srcPath).isDirectory();
+    if (!isDir && fs.existsSync(destPath)) {
+        // Preserve fresher React/client public asset (e.g. logo.png, oxypace-text-logo2.webp)
+        continue;
+    }
+    copyRecursive(srcPath, destPath, { overwrite: isDir });
 }
 
 // Ensure dist-mobile/blog/index.html is explicitly the real blog listing page from blog/out/blog/index.html
