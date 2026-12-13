@@ -382,10 +382,30 @@ export default function OxypaceHomePage() {
             </Link>
           </div>
 
-          {/* Right: Only Policies (compact/refined) and Theme-matching Icon Social Links */}
+          {/* Right: Sleek Sitelink Navigation, Policies & Theme-matching Icon Social Links */}
           <div className="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-4 sm:gap-5 text-slate-400">
-            {/* Policies - Sleek & Refined */}
-            <div className="flex items-center gap-3 sm:gap-4 font-medium text-[11px] sm:text-xs tracking-wide">
+            {/* Core Sitelinks & Policies - Sleek & Refined */}
+            <nav aria-label="Oxypace Hızlı Bağlantılar" className="flex flex-wrap items-center gap-3 sm:gap-4 font-medium text-[11px] sm:text-xs tracking-wide">
+              <Link href="/register" className="hover:text-white transition-colors">
+                Hesap Oluştur
+              </Link>
+              <span className="w-1 h-1 rounded-full bg-slate-700" />
+              <Link href="/search" className="hover:text-white transition-colors">
+                Keşfet
+              </Link>
+              <span className="w-1 h-1 rounded-full bg-slate-700" />
+              <Link href="/blog" className="hover:text-white transition-colors">
+                EVENT HORIZON
+              </Link>
+              <span className="w-1 h-1 rounded-full bg-slate-700" />
+              <Link href="/calculations" className="hover:text-white transition-colors">
+                Simülatörler
+              </Link>
+              <span className="w-1 h-1 rounded-full bg-slate-700" />
+              <Link href="/contact" className="hover:text-white transition-colors">
+                İletişim
+              </Link>
+              <span className="w-1 h-1 rounded-full bg-slate-700" />
               <Link href="/privacy" className="hover:text-white transition-colors">
                 Gizlilik
               </Link>
@@ -393,7 +413,7 @@ export default function OxypaceHomePage() {
               <Link href="/terms" className="hover:text-white transition-colors">
                 Şartlar
               </Link>
-            </div>
+            </nav>
 
             <div className="hidden sm:block h-3.5 w-px bg-white/10" />
 

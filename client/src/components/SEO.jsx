@@ -35,11 +35,11 @@ export default function SEO({
     noindex = false
 }) {
     const siteUrl = 'https://oxypace.com.tr';
-    const defaultImage = `${siteUrl}/logo.png`;
+    const defaultImage = `${siteUrl}/og-cover.png?v=3`;
     const metaImage = image || defaultImage;
     const metaUrl = url || (typeof window !== 'undefined' ? window.location.href : siteUrl);
-    const metaDescription = description || "Oxypace - Yeni Nesil Sosyal Medya Platformu. Topluluklara katılın, arkadaşlarınızla iletişim kurun.";
-    const metaTitle = title ? `${title} | ${name}` : `${name} - Sosyal Medya Platformu`;
+    const metaDescription = description || "Oxypace ile kendi topluluk portalını oluştur, sesli/görüntülü canlı odalarda arkadaşlarınla birlikte film izle ve sohbet et.";
+    const metaTitle = title ? `${title} | ${name}` : `${name} — Topluluk Kur & Birlikte Film İzle`;
 
     // Video gönderisi için og:type'ı video.other olarak ayarla
     const ogType = videoUrl ? 'video.other' : type;

@@ -1,0 +1,45 @@
+{
+    "short_name": "Oxypace",
+    "name": "Oxypace — Topluluk Kur & Birlikte Film İzle",
+    "description": "Kendi topluluk portalını oluştur, sesli ve görüntülü canlı odalarda 0ms senkronize birlikte film izle ve anlık sohbet et.",
+    "icons": [
+        {
+            "src": "/favicon-48x48.png?v=3",
+            "type": "image/png",
+            "sizes": "48x48"
+        },
+        {
+            "src": "/favicon-96x96.png?v=3",
+            "type": "image/png",
+            "sizes": "96x96"
+        },
+        {
+            "src": "/favicon-144x144.png?v=3",
+            "type": "image/png",
+            "sizes": "144x144"
+        },
+        {
+            "src": "/logo192.png?v=3",
+            "type": "image/png",
+            "sizes": "192x192",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "/logo512.png?v=3",
+            "type": "image/png",
+            "sizes": "512x512",
+            "purpose": "any maskable"
+        }
+    ],
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#000000",
+    "background_color": "#000000",
+    "categories": [
+        "social",
+        "communication",
+        "entertainment"
+    ],
+    "lang": "tr"
+}

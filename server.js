@@ -51,6 +51,7 @@ initFirebase();
 import Portal from './models/Portal.js';
 import User from './models/User.js';
 import Post from './models/Post.js';
+import BlogPost from './models/BlogPost.js';
 
 // Security middleware imports
 import helmetConfig from './middleware/helmet-config.js';
@@ -619,23 +620,55 @@ app.use('/api/feedback', feedbackRoutes);
 
 // DIRECT SITEMAP ROUTE
 app.get(['/sitemap.xml', '/api/sitemap.xml'], async (req, res) => {
-    res.header('Content-Type', 'application/xml');
+    res.header('Content-Type', 'application/xml; charset=utf-8');
+    res.header('Cache-Control', 'public, max-age=1800');
     try {
-        const baseUrl = process.env.CLIENT_URL || 'https://oxypace.netlify.app';
+        const baseUrl = (process.env.CLIENT_URL || 'https://oxypace.com.tr').replace(/\/+$/, '');
+        const today = new Date().toISOString().split('T')[0];
         let xml = '<?xml version="1.0" encoding="UTF-8"?>';
         xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
 
-        // Static Pages
+        // Core Static & Sitelink Pages
         const staticPages = [
-            { url: '/', priority: '1.0', freq: 'daily' },
-            { url: '/login', priority: '0.5', freq: 'monthly' },
-            { url: '/register', priority: '0.5', freq: 'monthly' },
-            { url: '/search', priority: '0.8', freq: 'weekly' }
+            { url: '/', priority: '1.0', freq: 'daily', lastmod: today },
+            { url: '/login', priority: '0.9', freq: 'weekly', lastmod: today },
+            { url: '/register', priority: '0.9', freq: 'weekly', lastmod: today },
+            { url: '/search', priority: '0.85', freq: 'daily', lastmod: today },
+            { url: '/blog', priority: '0.9', freq: 'daily', lastmod: today },
+            { url: '/calculations', priority: '0.85', freq: 'weekly', lastmod: today },
+            { url: '/calculations/hypoxia', priority: '0.75', freq: 'monthly', lastmod: today },
+            { url: '/calculations/time-dilation', priority: '0.75', freq: 'monthly', lastmod: today },
+            { url: '/calculations/lorentz-factor', priority: '0.75', freq: 'monthly', lastmod: today },
+            { url: '/calculations/wormhole', priority: '0.75', freq: 'monthly', lastmod: today },
+            { url: '/contact', priority: '0.6', freq: 'monthly', lastmod: today },
+            { url: '/privacy', priority: '0.4', freq: 'monthly', lastmod: today },
+            { url: '/terms', priority: '0.4', freq: 'monthly', lastmod: today },
+            { url: '/blog/zamanin-yonu-entropi-ve-termodinamigin-ikinci-yasasi', priority: '0.8', freq: 'monthly', lastmod: '2026-07-14' },
+            { url: '/blog/8000-metrenin-ustu-ekstrem-dagcilikta-hipoksi', priority: '0.8', freq: 'monthly', lastmod: '2026-07-12' },
+            { url: '/blog/kozmik-bosluklar-ve-galaktik-iplikcikler', priority: '0.8', freq: 'monthly', lastmod: '2026-07-10' },
+            { url: '/blog/karanlik-madde-haleleri-galaktik-donme-egrisi', priority: '0.8', freq: 'monthly', lastmod: '2026-07-08' },
+            { url: '/blog/k2-daginda-oksijensiz-solunum-fizigi', priority: '0.8', freq: 'monthly', lastmod: '2026-07-06' },
+            { url: '/blog/kuantum-tunelleme-biyolojik-mutasyon', priority: '0.8', freq: 'monthly', lastmod: '2026-07-04' }
         ];
 
+        const seenBlogSlugs = new Set(staticPages.filter(p => p.url.startsWith('/blog/')).map(p => p.url.replace('/blog/', '')));
+
         staticPages.forEach(p => {
-            xml += `<url><loc>${baseUrl}${p.url}</loc><changefreq>${p.freq}</changefreq><priority>${p.priority}</priority></url>`;
+            xml += `<url><loc>${baseUrl}${p.url}</loc><lastmod>${p.lastmod}</lastmod><changefreq>${p.freq}</changefreq><priority>${p.priority}</priority></url>`;
         });
+
+        // Dynamic EVENT HORIZON Blog Articles from MongoDB
+        try {
+            const articles = await BlogPost.find({ published: { $ne: false } }, 'slug updatedAt createdAt').limit(300).sort({ createdAt: -1 }).lean();
+            if (articles) {
+                articles.forEach(a => {
+                    if (!a.slug || seenBlogSlugs.has(a.slug)) return;
+                    seenBlogSlugs.add(a.slug);
+                    const lastmod = (a.updatedAt || a.createdAt) ? new Date(a.updatedAt || a.createdAt).toISOString().split('T')[0] : today;
+                    xml += `<url><loc>${baseUrl}/blog/${encodeURIComponent(a.slug)}</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>0.85</priority></url>`;
+                });
+            }
+        } catch (e) { console.error('Sitemap Blog Error', e); }
 
         // Portals (including channels)
         let publicPortalIds = [];
@@ -644,7 +677,8 @@ app.get(['/sitemap.xml', '/api/sitemap.xml'], async (req, res) => {
             if (portals) {
                 publicPortalIds = portals.map(p => p._id);
                 portals.forEach(p => {
-                    xml += `<url><loc>${baseUrl}/portal/${p._id}</loc><changefreq>daily</changefreq><priority>0.9</priority></url>`;
+                    const lastmod = p.updatedAt ? new Date(p.updatedAt).toISOString().split('T')[0] : today;
+                    xml += `<url><loc>${baseUrl}/portal/${p._id}</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>`;
                     if (p.channels && p.channels.length > 0) {
                         p.channels.forEach(ch => {
                             xml += `<url><loc>${baseUrl}/portal/${p._id}?channel=${ch._id}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`;
@@ -657,24 +691,26 @@ app.get(['/sitemap.xml', '/api/sitemap.xml'], async (req, res) => {
         // Posts of Public Portals
         try {
             if (publicPortalIds.length > 0) {
-                const posts = await Post.find({ portal: { $in: publicPortalIds }, isArchived: { $ne: true } })
+                const posts = await Post.find({ portal: { $in: publicPortalIds }, isArchived: { $ne: true } }, '_id portal channel updatedAt createdAt')
                     .limit(1000)
                     .sort({ createdAt: -1 })
                     .lean();
                 if (posts) {
                     posts.forEach(post => {
                         const channelId = post.channel ? (post.channel._id || post.channel) : 'general';
-                        xml += `<url><loc>${baseUrl}/portal/${post.portal}?channel=${channelId}&amp;post=${post._id}</loc><changefreq>weekly</changefreq><priority>0.65</priority></url>`;
+                        const lastmod = (post.updatedAt || post.createdAt) ? new Date(post.updatedAt || post.createdAt).toISOString().split('T')[0] : today;
+                        xml += `<url><loc>${baseUrl}/portal/${post.portal}?channel=${channelId}&amp;post=${post._id}</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>0.65</priority></url>`;
                     });
                 }
             }
         } catch (e) { console.error('Sitemap Post Error', e); }
 
-        // Users
+        // Users (exclude bots)
         try {
-            const users = await User.find({}, 'username createdAt').limit(500).sort({ createdAt: -1 }).lean();
+            const users = await User.find({ isBot: { $ne: true } }, 'username createdAt').limit(500).sort({ createdAt: -1 }).lean();
             if (users) users.forEach(u => {
-                xml += `<url><loc>${baseUrl}/profile/${u.username}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`;
+                if (!u.username) return;
+                xml += `<url><loc>${baseUrl}/profile/${encodeURIComponent(u.username)}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`;
             });
         } catch (e) { console.error('Sitemap User Error', e); }
 

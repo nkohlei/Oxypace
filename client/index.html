@@ -4,10 +4,14 @@
 <head>
   <meta charset="UTF-8" />
 
-  <!-- Favicon & App Icons -->
-  <link rel="icon" type="image/png" sizes="32x32" href="/logo.png?v=269" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/logo.png?v=269" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/logo192.png?v=269" />
+  <!-- Favicon & App Icons (Google Search 48px-multiple compliant + multi-size ICO) -->
+  <link rel="icon" href="/favicon.ico?v=3" sizes="any" />
+  <link rel="shortcut icon" href="/favicon.ico?v=3" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=3" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=3" />
+  <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=3" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/logo192.png?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="manifest" href="/manifest.json" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -21,13 +25,13 @@
   <link rel="preconnect" href="https://oxypace.com.tr" />
 
   <!-- Primary Title -->
-  <title>Oxypace - Topluluk Kur ve Birlikte Film İzle</title>
+  <title>Oxypace — Topluluk Kur, Canlı Odalarda Birlikte Film İzle &amp; Sohbet Et</title>
   <link rel="canonical" href="https://oxypace.com.tr/" />
 
   <!-- SEO Meta Tags -->
   <meta name="description"
-    content="Oxypace - Yeni nesil portal ve topluluk platformu. Kendi portalını oluştur, sesli odalarda arkadaşlarınla birlikte film izle, sohbet et ve dünyayla bağlantı kur." />
-  <meta name="keywords" content="Oxypace, birlikte film izle, topluluk kur, portal, sesli sohbet, canlı oda, sosyal medya" />
+    content="Oxypace ile kendi topluluk portalını oluştur, düşük gecikmeli sesli ve görüntülü canlı odalarda arkadaşlarınla 0ms senkronize birlikte film izle, anlık mesajlaş ve EVENT HORIZON bilim arşivini keşfet. Web ve Android'de ücretsiz." />
+  <meta name="keywords" content="Oxypace, birlikte film izle, watch party, topluluk kur, portal, sesli sohbet, canlı görüntülü oda, EVENT HORIZON, sosyal medya" />
   <meta name="author" content="Oxypace" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
 
@@ -38,101 +42,110 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Oxypace" />
   <meta property="og:url" content="https://oxypace.com.tr/" />
-  <meta property="og:title" content="Oxypace - Topluluk Kur ve Birlikte Film İzle" />
+  <meta property="og:title" content="Oxypace — Topluluk Kur, Canlı Odalarda Birlikte Film İzle &amp; Sohbet Et" />
   <meta property="og:description"
-    content="Oxypace - Yeni nesil portal ve topluluk platformu. Kendi portalını oluştur, sesli odalarda arkadaşlarınla birlikte film izle, sohbet et ve dünyayla bağlantı kur." />
-  <meta property="og:image" content="https://oxypace.com.tr/logo.png" />
-  <meta property="og:image:width" content="512" />
-  <meta property="og:image:height" content="512" />
-  <meta property="og:image:alt" content="Oxypace Logo" />
+    content="Kendi topluluk portalını oluştur, 0ms senkronize Birlikte Film İzle (Watch Party) ve WebRTC sesli/görüntülü canlı odalarda arkadaşlarınla buluş. Web ve Android'de ücretsiz." />
+  <meta property="og:image" content="https://oxypace.com.tr/og-cover.png?v=3" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Oxypace — Topluluk Kur, Birlikte Film İzle, Canlı Odalar" />
   <meta property="og:locale" content="tr_TR" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:site" content="@oxypace" />
   <meta name="twitter:url" content="https://oxypace.com.tr/" />
-  <meta name="twitter:title" content="Oxypace - Topluluk Kur ve Birlikte Film İzle" />
+  <meta name="twitter:title" content="Oxypace — Topluluk Kur, Canlı Odalarda Birlikte Film İzle &amp; Sohbet Et" />
   <meta name="twitter:description"
-    content="Oxypace - Yeni nesil portal ve topluluk platformu. Kendi portalını oluştur, sesli odalarda arkadaşlarınla birlikte film izle, sohbet et ve dünyayla bağlantı kur." />
-  <meta name="twitter:image" content="https://oxypace.com.tr/logo.png" />
-  <meta name="twitter:image:alt" content="Oxypace Logo" />
+    content="Kendi topluluk portalını oluştur, 0ms senkronize Birlikte Film İzle ve düşük gecikmeli sesli/görüntülü canlı odalarda arkadaşlarınla buluş." />
+  <meta name="twitter:image" content="https://oxypace.com.tr/og-cover.png?v=3" />
+  <meta name="twitter:image:alt" content="Oxypace — Topluluk Kur, Birlikte Film İzle, Canlı Odalar" />
 
   <!-- Theme Color -->
-  <meta name="theme-color" content="#060913" />
-  <meta name="msapplication-TileColor" content="#060913" />
-  <meta name="msapplication-TileImage" content="/logo192.png" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="msapplication-TileColor" content="#000000" />
+  <meta name="msapplication-TileImage" content="/logo192.png?v=3" />
 
-  <!-- Structured Data: WebSite (enables sitelinks + search box) -->
+  <!-- Structured Data: Rich Graph (WebSite + Organization + SoftwareApplication + Sitelinks) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "Oxypace",
-    "alternateName": ["Oxypace Sosyal Medya", "Oxypace Global Message"],
-    "url": "https://oxypace.com.tr",
-    "potentialAction": {
-      "@type": "SearchAction",
-      "target": {
-        "@type": "EntryPoint",
-        "urlTemplate": "https://oxypace.com.tr/search?q={search_term_string}"
-      },
-      "query-input": "required name=search_term_string"
-    }
-  }
-  </script>
-
-  <!-- Structured Data: Organization (enables logo in search) -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "Oxypace",
-    "url": "https://oxypace.com.tr",
-    "logo": {
-      "@type": "ImageObject",
-      "url": "https://oxypace.com.tr/logo.png",
-      "width": 512,
-      "height": 512
-    },
-    "description": "Yeni nesil global mesajlaşma ve topluluk platformu.",
-    "foundingDate": "2024",
-    "contactPoint": {
-      "@type": "ContactPoint",
-      "contactType": "customer support",
-      "url": "https://oxypace.com.tr"
-    }
-  }
-  </script>
-
-  <!-- Structured Data: SiteNavigationElement (helps with sitelinks) -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    "itemListElement": [
+    "@graph": [
       {
-        "@type": "SiteNavigationElement",
-        "position": 1,
-        "name": "Ana Sayfa",
-        "url": "https://oxypace.com.tr/"
+        "@type": "WebSite",
+        "@id": "https://oxypace.com.tr/#website",
+        "name": "Oxypace",
+        "alternateName": ["Oxypace Platformu", "Oxypace Portal", "Oxypace Watch Party"],
+        "url": "https://oxypace.com.tr/",
+        "publisher": { "@id": "https://oxypace.com.tr/#organization" },
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": {
+            "@type": "EntryPoint",
+            "urlTemplate": "https://oxypace.com.tr/search?q={search_term_string}"
+          },
+          "query-input": "required name=search_term_string"
+        },
+        "inLanguage": "tr-TR"
       },
       {
-        "@type": "SiteNavigationElement",
-        "position": 2,
-        "name": "Keşfet",
-        "url": "https://oxypace.com.tr/search"
+        "@type": "Organization",
+        "@id": "https://oxypace.com.tr/#organization",
+        "name": "Oxypace",
+        "url": "https://oxypace.com.tr/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://oxypace.com.tr/oxypace-logo-512.png",
+          "width": 512,
+          "height": 512,
+          "caption": "Oxypace Resmi Logosu"
+        },
+        "image": [
+          "https://oxypace.com.tr/oxypace-logo-512.png",
+          "https://oxypace.com.tr/og-cover.png?v=3"
+        ],
+        "description": "Yeni nesil topluluk portalları, 0ms senkronize Birlikte Film İzle odaları, düşük gecikmeli WebRTC canlı iletişim ve EVENT HORIZON bilim arşivi platformu.",
+        "foundingDate": "2024",
+        "sameAs": [
+          "https://x.com/oxypace",
+          "https://instagram.com/oxypace",
+          "https://github.com/nkohlei/Oxypace"
+        ],
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "customer support",
+          "email": "support@oxypace.com.tr",
+          "url": "https://oxypace.com.tr/contact",
+          "availableLanguage": ["Turkish", "English"]
+        }
       },
       {
-        "@type": "SiteNavigationElement",
-        "position": 3,
-        "name": "Giriş Yap",
-        "url": "https://oxypace.com.tr/login"
+        "@type": "SoftwareApplication",
+        "@id": "https://oxypace.com.tr/#app",
+        "name": "Oxypace",
+        "operatingSystem": "Web, Android 10+",
+        "applicationCategory": "SocialNetworkingApplication",
+        "softwareVersion": "2.6.9",
+        "url": "https://oxypace.com.tr/",
+        "downloadUrl": "https://api.oxypace.com.tr/downloads/oxypace.apk",
+        "image": "https://oxypace.com.tr/oxypace-logo-512.png",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "TRY"
+        }
       },
       {
-        "@type": "SiteNavigationElement",
-        "position": 4,
-        "name": "Kaydol",
-        "url": "https://oxypace.com.tr/register"
+        "@type": "ItemList",
+        "@id": "https://oxypace.com.tr/#sitelinks",
+        "itemListElement": [
+          { "@type": "SiteNavigationElement", "position": 1, "name": "Giriş Yap", "url": "https://oxypace.com.tr/login" },
+          { "@type": "SiteNavigationElement", "position": 2, "name": "Hesap Oluştur", "url": "https://oxypace.com.tr/register" },
+          { "@type": "SiteNavigationElement", "position": 3, "name": "Portalları Keşfet", "url": "https://oxypace.com.tr/search" },
+          { "@type": "SiteNavigationElement", "position": 4, "name": "EVENT HORIZON Bilim Arşivi", "url": "https://oxypace.com.tr/blog" },
+          { "@type": "SiteNavigationElement", "position": 5, "name": "Fizik & Uzay Simülatörleri", "url": "https://oxypace.com.tr/calculations" },
+          { "@type": "SiteNavigationElement", "position": 6, "name": "İletişim & Künye", "url": "https://oxypace.com.tr/contact" }
+        ]
       }
     ]
   }
