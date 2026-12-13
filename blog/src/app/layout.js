@@ -28,15 +28,15 @@ export const metadata = {
   manifest: "/manifest.json",
   icons: {
     icon: [
-      { url: "/favicon.ico?v=3", sizes: "any" },
-      { url: "/favicon-48x48.png?v=3", sizes: "48x48", type: "image/png" },
-      { url: "/favicon-96x96.png?v=3", sizes: "96x96", type: "image/png" },
-      { url: "/favicon-144x144.png?v=3", sizes: "144x144", type: "image/png" },
-      { url: "/logo192.png?v=3", sizes: "192x192", type: "image/png" },
+      { url: "/favicon.ico?v=4", sizes: "any" },
+      { url: "/favicon-48x48.png?v=4", sizes: "48x48", type: "image/png" },
+      { url: "/favicon-96x96.png?v=4", sizes: "96x96", type: "image/png" },
+      { url: "/favicon-144x144.png?v=4", sizes: "144x144", type: "image/png" },
+      { url: "/logo192.png?v=4", sizes: "192x192", type: "image/png" },
     ],
-    shortcut: ["/favicon.ico?v=3"],
+    shortcut: ["/favicon.ico?v=4"],
     apple: [
-      { url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" },
+      { url: "/apple-touch-icon.png?v=4", sizes: "180x180", type: "image/png" },
     ],
   },
   openGraph: {
@@ -144,13 +144,13 @@ export default function RootLayout({ children }) {
           href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Geist:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Syne:wght@700;800&display=swap"
           rel="stylesheet"
         />
-        <link rel="icon" href="/favicon.ico?v=3" sizes="any" />
-        <link rel="shortcut icon" href="/favicon.ico?v=3" />
-        <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=3" />
-        <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=3" />
-        <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=3" />
-        <link rel="icon" type="image/png" sizes="192x192" href="/logo192.png?v=3" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
+        <link rel="icon" href="/favicon.ico?v=4" sizes="any" />
+        <link rel="shortcut icon" href="/favicon.ico?v=4" />
+        <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=4" />
+        <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=4" />
+        <link rel="icon" type="image/png" sizes="144x144" href="/favicon-144x144.png?v=4" />
+        <link rel="icon" type="image/png" sizes="192x192" href="/logo192.png?v=4" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#000000" />
         <meta name="google-site-verification" content="rwtbjVtSL--DZHB5gQfbwyj-x2CV8m6sBTakYbn78uc" />
