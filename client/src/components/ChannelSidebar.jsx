@@ -327,10 +327,10 @@ const ChannelSidebar = ({
                     {/* Portal Quick Info */}
                     <div className="portal-quick-info">
                         <div className="portal-info-main" onClick={() => onShowPortalInfo && onShowPortalInfo()}>
-                            <h2 className="portal-title-text">
+                            <h1 className="portal-title-text">
                                 <FadeTruncateText className="portal-title-name">{portal.name}</FadeTruncateText>
                                 <PortalBadges portal={portal} size={17.5} />
-                            </h2>
+                            </h1>
                             <div className="portal-stats-row">
                                 <div
                                     className={`stat-item ${activeStatTooltip === 'members' ? 'stat-tooltip-active' : ''}`}

@@ -2420,8 +2420,11 @@ const Portal = () => {
                                                             <div className="channel-title-wrapper">
                                                                 {isMobileView && (
                                                                     <button
+                                                                        type="button"
                                                                         className="mobile-back-btn-inline"
                                                                         onClick={handleMobileBackToPortalMenu}
+                                                                        aria-label="Portal menüsüne dön"
+                                                                        title="Portal menüsüne dön"
                                                                     >
                                                                         <svg
                                                                             viewBox="0 0 24 24"
@@ -2440,9 +2443,15 @@ const Portal = () => {
                                                                 <span className="hashtag">
                                                                     {channelType === 'image' ? '🖼️' : '#'}
                                                                 </span>
-                                                                <h3 className="channel-name">
-                                                                    {channelName}
-                                                                </h3>
+                                                                {user ? (
+                                                                    <h2 className="channel-name">
+                                                                        {channelName}
+                                                                    </h2>
+                                                                ) : (
+                                                                    <h1 className="channel-name">
+                                                                        {channelName}
+                                                                    </h1>
+                                                                )}
                                                                 {(() => {
                                                                     const currentChannelKey = String(currentChannelObj?._id || currentChannel || '');
                                                                     const count = channelPostCounts[currentChannelKey] !== undefined
@@ -2464,9 +2473,11 @@ const Portal = () => {
                                                                 {/* Toggle Members Button - Visible only to Members */}
                                                                 {isMember && (
                                                                     <button
+                                                                        type="button"
                                                                         className={`icon-btn ${showMembers ? 'active' : ''}`}
                                                                         onClick={() => setShowMembers(!showMembers)}
                                                                         title={showMembers ? 'Üyeleri Gizle' : 'Üyeleri Göster'}
+                                                                        aria-label={showMembers ? 'Üyeleri Gizle' : 'Üyeleri Göster'}
                                                                         style={{
                                                                             background: 'none',
                                                                             border: 'none',
@@ -2691,8 +2702,11 @@ const Portal = () => {
                                                                                     <span className="quoted-preview-username">@{quotedPost.author?.username}</span>
                                                                                 </div>
                                                                                 <button
+                                                                                    type="button"
                                                                                     className="remove-quote-btn"
                                                                                     onClick={() => setQuotedPost(null)}
+                                                                                    aria-label="Alıntıyı kaldır"
+                                                                                    title="Alıntıyı kaldır"
                                                                                 >
                                                                                     <X size={16} />
                                                                                 </button>
@@ -2976,8 +2990,11 @@ const Portal = () => {
                         onClick={(e) => e.stopPropagation()}
                     >
                         <button
+                            type="button"
                             className="close-notifications-btn"
                             onClick={() => setEditing(false)}
+                            aria-label="Portal ayarlarını kapat"
+                            title="Kapat"
                         >
                             <svg
                                 width="24"

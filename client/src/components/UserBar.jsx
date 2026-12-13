@@ -312,8 +312,10 @@ const UserBar = ({ currentChannelId }) => {
                 {/* Controls */}
                 <div style={{ display: 'flex', alignItems: 'center' }}>
                     <button
+                        type="button"
                         className={`neumorphic-icon-btn ${isConnected && !localState.isMuted ? 'active' : ''} ${isConnected && localState.isMuted ? 'danger' : ''}`}
                         title={isConnected ? (localState.isMuted ? "Mikrofonu Aç" : "Mikrofonu Kapat") : "Bağlı Değil"}
+                        aria-label={isConnected ? (localState.isMuted ? "Mikrofonu Aç" : "Mikrofonu Kapat") : "Mikrofon (Bağlı Değil)"}
                         onClick={() => isConnected && toggleMicrophone()}
                         style={{ opacity: isConnected ? 1 : 0.5, cursor: isConnected ? 'pointer' : 'default' }}
                     >
@@ -326,16 +328,20 @@ const UserBar = ({ currentChannelId }) => {
 
                     {isConnected ? (
                         <button
+                            type="button"
                             className="neumorphic-icon-btn danger"
                             title="Bağlantıyı Kes"
+                            aria-label="Bağlantıyı Kes"
                             onClick={disconnectFromChannel}
                         >
                             <PhoneOff size={18} strokeWidth={2.5} />
                         </button>
                     ) : (
                         <button
+                            type="button"
                             className="neumorphic-icon-btn"
                             title="Kulaklık"
+                            aria-label="Kulaklık"
                             style={{ opacity: 0.5, cursor: 'default' }}
                         >
                             <Headphones size={18} strokeWidth={2.5} />
@@ -343,8 +349,10 @@ const UserBar = ({ currentChannelId }) => {
                     )}
 
                     <button
+                        type="button"
                         className="neumorphic-icon-btn"
                         title="Ayarlar"
+                        aria-label="Ayarlar"
                         onClick={() => navigate('/settings')}
                     >
                         <Settings size={18} strokeWidth={2.5} />

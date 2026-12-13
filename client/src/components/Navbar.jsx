@@ -310,7 +310,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                 <img src="/oxypace-wordmark-hd.png" alt="oxypace" className="logo-text" width="104" height="24" decoding="async" />
                             </div>
                         ) : (
-                            <Link to="/" className="brand-logo" onClick={handleLogoClick}>
+                            <Link to="/" className="brand-logo" onClick={handleLogoClick} aria-label="Oxypace Anasayfa">
                                 <img src="/logo-emblem-hd.png" alt="Oxypace Logo" className="logo-image" width="46" height="35" decoding="async" />
                                 <span className="brand-logo-divider" aria-hidden="true" />
                                 <img src="/oxypace-wordmark-hd.png" alt="oxypace" className="logo-text" width="104" height="24" decoding="async" />
@@ -405,9 +405,11 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
 
                         {!user && !token && !hideThemeToggle && (
                             <button
+                                type="button"
                                 className="nav-theme-toggle-btn"
                                 onClick={toggleTheme}
                                 title={isDark ? "Aydınlık Tema" : "Karanlık Tema"}
+                                aria-label={isDark ? "Aydınlık Tema" : "Karanlık Tema"}
                             >
                                 {isDark ? <Sun size={20} /> : <Moon size={20} />}
                             </button>
@@ -443,6 +445,7 @@ const Navbar = ({ centerContent = null, hideThemeToggle = false, mapMode = false
                                         setShowAccountSwitcher(false);
                                     }}
                                     title="Profilim ve Menü"
+                                    aria-label="Profilim ve Menü"
                                     aria-expanded={showMenu}
                                     aria-haspopup="true"
                                 >

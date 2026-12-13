@@ -37,7 +37,8 @@ export default function SEO({
     const siteUrl = 'https://oxypace.com.tr';
     const defaultImage = `${siteUrl}/og-cover.png?v=3`;
     const metaImage = image || defaultImage;
-    const metaUrl = url || (typeof window !== 'undefined' ? window.location.href : siteUrl);
+    const rawUrl = url || (typeof window !== 'undefined' ? `${siteUrl}${window.location.pathname}` : siteUrl);
+    const metaUrl = rawUrl.startsWith('http') ? rawUrl : `${siteUrl}${rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`}`;
     const metaDescription = description || "Oxypace ile kendi topluluk portalını oluştur, sesli/görüntülü canlı odalarda arkadaşlarınla birlikte film izle ve sohbet et.";
     const metaTitle = title ? `${title} | ${name}` : `${name} — Topluluk Kur & Birlikte Film İzle`;
 

@@ -2927,7 +2927,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                       <button className="native-skip-btn" onClick={(e) => handleSeekOffset(-10, e)} title="10 Saniye Geri">
                         <RotateCcw size={16} />
                       </button>
-                      <button className="native-skip-btn" onClick={(e) => handleSeekOffset(10, e)} title="10 Saniye İleri">
+                      <button type="button" className="native-skip-btn" onClick={(e) => handleSeekOffset(10, e)} title="10 Saniye İleri" aria-label="10 Saniye İleri">
                         <RotateCw size={16} />
                       </button>
                     </>
@@ -2936,6 +2936,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                   {watchParty && (
                     <div className="native-volume-inline" onMouseLeave={() => setVolumeSliderOpen(false)}>
                       <button 
+                        type="button"
                         className="native-volume-inline-btn" 
                         onClick={(e) => {
                           e.stopPropagation();
@@ -2946,11 +2947,13 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
                           }
                         }} 
                         title={isMuted ? "Sesi Aç" : "Sesi Kapat"}
+                        aria-label={isMuted ? "Sesi Aç" : "Sesi Kapat"}
                       >
                         {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
                       </button>
                       <input
                         type="range"
+                        aria-label="Ses düzeyi"
                         min="0"
                         max="1"
                         step="0.05"

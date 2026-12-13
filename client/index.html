@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=5" />
   <link rel="manifest" href="/manifest.json" />
 
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="google-site-verification" content="rwtbjVtSL--DZHB5gQfbwyj-x2CV8m6sBTakYbn78uc" />
 
   <!-- Preconnect to Backend API & Cloudflare Edge Media CDN for zero-latency initial requests -->
@@ -24,9 +24,8 @@
   <link rel="dns-prefetch" href="https://api.oxypace.com.tr" />
   <link rel="preconnect" href="https://oxypace.com.tr" />
 
-  <!-- Primary Title -->
+  <!-- Primary Title (per-route canonical is managed dynamically by SEO.jsx to avoid duplicate canonicals) -->
   <title>Oxypace — Topluluk Kur, Canlı Odalarda Birlikte Film İzle &amp; Sohbet Et</title>
-  <link rel="canonical" href="https://oxypace.com.tr/" />
 
   <!-- SEO Meta Tags -->
   <meta name="description"
@@ -171,20 +170,42 @@
       rel="stylesheet">
   </noscript>
 
-  <!-- Google AdSense Verification & Script Auto Injection (Production Web Only — skipped on Capacitor native WebView to eliminate cold-boot freeze) -->
+  <!-- Native App Viewport Guard & Scoped AdSense (never injects third-party ad scripts on ad-free SPA app routes) -->
   <script>
     (function () {
       try {
         var h = window.location.hostname || '';
         var p = window.location.protocol || '';
-        if (p === 'capacitor:' || p === 'file:' || h === 'localhost' || h === '127.0.0.1' || window.Capacitor) {
+        var isNative = p === 'capacitor:' || p === 'file:' || !!window.Capacitor;
+        if (isNative) {
+          var vp = document.querySelector('meta[name="viewport"]');
+          if (vp) {
+            vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content');
+          }
           return;
         }
-        var s = document.createElement('script');
-        s.async = true;
-        s.crossOrigin = 'anonymous';
-        s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4028999820111107';
-        document.head.appendChild(s);
+        if (h === 'localhost' || h === '127.0.0.1') {
+          return;
+        }
+        // Only load AdSense on public content/blog routes; skip authenticated/portal SPA routes
+        // to eliminate third-party cookies, console noise, and main-thread blocking on platform pages.
+        var path = window.location.pathname || '/';
+        var isAdContentRoute = path === '/' || path.indexOf('/blog') === 0 || path.indexOf('/calculations') === 0;
+        if (!isAdContentRoute) {
+          return;
+        }
+        var loadAds = function () {
+          var s = document.createElement('script');
+          s.async = true;
+          s.crossOrigin = 'anonymous';
+          s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4028999820111107';
+          document.head.appendChild(s);
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(loadAds, { timeout: 3500 });
+        } else {
+          setTimeout(loadAds, 2000);
+        }
       } catch (_) {}
     })();
   </script>
