@@ -205,7 +205,7 @@ export const getImageUrl = (path, sizeType = 'original') => {
                         const isLegacyAvatar = /av\.+\d+/.test(pathWithoutExt) || pathWithoutExt.includes('default') || pathWithoutExt.includes('ui-avatars');
 
                         // Request pre-generated WebP variant (UserAvatar falls back cleanly to original on 404)
-                        if (!isLegacyAvatar && !mainPath.includes('-thumbnail') && !mainPath.includes('-medium') && !mainPath.includes('-lowres') && !mainPath.includes('-banner')) {
+                        if (!isLegacyAvatar && !mainPath.includes('-thumbnail') && !mainPath.includes('-medium') && !mainPath.includes('-lowres') && !mainPath.includes('-banner') && !mainPath.includes('-anim')) {
                             relativePath = `${pathWithoutExt}-${sizeType}.webp${query}`;
                         }
                     }

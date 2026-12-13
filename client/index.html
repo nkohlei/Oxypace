@@ -17,12 +17,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="google-site-verification" content="rwtbjVtSL--DZHB5gQfbwyj-x2CV8m6sBTakYbn78uc" />
 
-  <!-- Preconnect to Backend API & Cloudflare Edge Media CDN for zero-latency initial requests -->
+  <!-- Preconnect to top 3 critical origins (kept <= 4 per Lighthouse best practice) -->
   <link rel="preconnect" href="https://cdn.oxypace.com.tr" crossorigin />
-  <link rel="dns-prefetch" href="https://cdn.oxypace.com.tr" />
   <link rel="preconnect" href="https://api.oxypace.com.tr" crossorigin />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="dns-prefetch" href="https://cdn.oxypace.com.tr" />
   <link rel="dns-prefetch" href="https://api.oxypace.com.tr" />
-  <link rel="preconnect" href="https://oxypace.com.tr" />
 
   <!-- Primary Title (per-route canonical is managed dynamically by SEO.jsx to avoid duplicate canonicals) -->
   <title>Oxypace — Topluluk Kur, Canlı Odalarda Birlikte Film İzle &amp; Sohbet Et</title>
@@ -150,15 +150,8 @@
   }
   </script>
 
-  <!-- Performance & Preconnect Optimization -->
-  <link rel="preconnect" href="https://api.oxypace.com.tr" crossorigin />
-  <link rel="preconnect" href="https://pub-094a78010abf4ebf9726834268946cb8.r2.dev" crossorigin />
-  <link rel="dns-prefetch" href="https://api.oxypace.com.tr" />
-  <link rel="dns-prefetch" href="https://pub-094a78010abf4ebf9726834268946cb8.r2.dev" />
-
   <!-- Google Fonts (non-render-blocking) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
   <link rel="preload" as="style"
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     crossorigin="anonymous">

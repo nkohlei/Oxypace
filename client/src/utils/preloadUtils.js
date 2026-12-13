@@ -68,95 +68,75 @@ export const preloadImages = (urls = [], sizeType = 'original', priority = 'low'
 };
 
 /**
- * Preload portal avatars and banners into memory cache.
+ * Preload lightweight portal avatar thumbnails only (never eagerly preload full banners or GIFs,
+ * so native loading="lazy" protects LCP and keeps network payload lean).
  */
 export const preloadPortals = (portals = []) => {
     if (!Array.isArray(portals) || typeof window === 'undefined' || isPerfLiteActive()) return;
-    portals.slice(0, 16).forEach((p) => {
+    portals.slice(0, 8).forEach((p) => {
         if (!p) return;
         const avatar = p.avatar;
-        if (avatar && !avatar.startsWith('/defaults/')) {
-            preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail');
-        }
-        const banner = p.coverImage || p.banner;
-        if (banner) {
-            preloadImage(banner, 'medium');
+        if (avatar && !avatar.startsWith('/defaults/') && !/\.gif($|\?)/i.test(avatar)) {
+            preloadImage(avatar, 'thumbnail', 'low');
         }
     });
 };
 
 /**
- * Preload user avatars and custom badge icons.
+ * Preload user avatar thumbnails (skip oversized animated GIFs).
  */
 export const preloadUsers = (users = []) => {
     if (!Array.isArray(users) || typeof window === 'undefined' || isPerfLiteActive()) return;
-    users.slice(0, 20).forEach((u) => {
+    users.slice(0, 12).forEach((u) => {
         if (!u) return;
         const avatar = u.profile?.avatar || u.avatar;
-        if (avatar && !avatar.startsWith('/defaults/')) {
-            preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail');
-        }
-        if (u.customBadge?.url) {
-            preloadImage(u.customBadge.url, 'original');
+        if (avatar && !avatar.startsWith('/defaults/') && !/\.gif($|\?)/i.test(avatar)) {
+            preloadImage(avatar, 'thumbnail', 'low');
         }
     });
 };
 
 /**
- * Preload post feeds (Author avatar, badge, and first post image) in desktop/full mode.
+ * Preload ONLY lightweight WebP feed previews & avatar thumbnails for the top 4 visible posts.
+ * Never eagerly prefetch full-resolution original post images or below-the-fold carousels.
  */
 export const preloadPosts = (posts = []) => {
     if (!Array.isArray(posts) || typeof window === 'undefined' || isPerfLiteActive()) return;
 
-    posts.slice(0, 12).forEach((post, idx) => {
+    posts.slice(0, 4).forEach((post, idx) => {
         if (!post) return;
-        const priority = idx < 4 ? 'high' : 'low';
+        const priority = idx < 2 ? 'high' : 'low';
         const author = post.author;
         if (author) {
             const avatar = author.profile?.avatar || author.avatar;
-            if (avatar && !avatar.startsWith('/defaults/')) {
-                preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail', priority);
-            }
-            if (author.customBadge?.url) {
-                preloadImage(author.customBadge.url, 'original', priority);
+            if (avatar && !avatar.startsWith('/defaults/') && !/\.gif($|\?)/i.test(avatar)) {
+                preloadImage(avatar, 'thumbnail', 'low');
             }
         }
-        // Images in post (using feed size ?w=720 for instant load)
-        const media = post.media || (Array.isArray(post.mediaUrls) ? post.mediaUrls[0] : null);
-        if (media && typeof media === 'string') {
-            const clean = media.split('?')[0].split('#')[0].toLowerCase();
-            const isImage = /\.(jpg|jpeg|png|webp|gif|svg|avif)$/i.test(clean);
-            if (isImage) {
-                preloadImage(media, 'feed', priority);
-            }
-        }
-        if (Array.isArray(post.mediaUrls) && post.mediaUrls.length > 1) {
-            post.mediaUrls.slice(1, 3).forEach(m => {
-                if (typeof m === 'string') preloadImage(m, 'feed', 'low');
-            });
+        // Only preload lightweight pre-generated WebP feed preview (never full-res 4K original)
+        const preview = (Array.isArray(post.mediaPreviews) && post.mediaPreviews[0]) || post.mediaPreview || null;
+        if (preview && typeof preview === 'string') {
+            preloadImage(preview, 'feed', priority);
         }
     });
 };
 
 /**
- * Preload message conversations (Sender avatars and embedded images)
+ * Preload lightweight message avatars & WebP previews only (never full original chat media).
  */
 export const preloadMessages = (messages = []) => {
-    if (!Array.isArray(messages) || typeof window === 'undefined') return;
-    messages.slice(0, 30).forEach((msg) => {
+    if (!Array.isArray(messages) || typeof window === 'undefined' || isPerfLiteActive()) return;
+    messages.slice(-10).forEach((msg) => {
         if (!msg) return;
         const sender = msg.sender;
         if (sender) {
             const avatar = sender.profile?.avatar || sender.avatar;
-            if (avatar && !avatar.startsWith('/defaults/')) {
-                preloadImage(avatar, /\.gif($|\?)/i.test(avatar) ? 'original' : 'thumbnail');
+            if (avatar && !avatar.startsWith('/defaults/') && !/\.gif($|\?)/i.test(avatar)) {
+                preloadImage(avatar, 'thumbnail', 'low');
             }
         }
-        if (msg.mediaUrl && typeof msg.mediaUrl === 'string') {
-            const clean = msg.mediaUrl.split('?')[0].toLowerCase();
-            if (/\.(jpg|jpeg|png|webp|gif|svg)$/i.test(clean)) {
-                preloadImage(msg.mediaUrl, 'original');
-            }
+        if (msg.mediaPreview && typeof msg.mediaPreview === 'string') {
+            preloadImage(msg.mediaPreview, 'feed', 'low');
         }
     });
 };

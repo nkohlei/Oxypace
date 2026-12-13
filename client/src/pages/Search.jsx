@@ -24,7 +24,7 @@ const getTitleLengthTier = (name = '') => {
     return 'xlarge';
 };
 
-const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, onJoin }) => {
+const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, onJoin, isAboveFold = false, isLcp = false }) => {
     const titleTier = getTitleLengthTier(portal.name);
     const avatarSrc = getAvatarUrl(portal.avatar, DEFAULT_PORTAL_AVATAR);
 
@@ -35,7 +35,7 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
             onMouseEnter={() => prefetchPortal(portal._id)}
             onPointerDown={() => prefetchPortal(portal._id)}
         >
-            {/* Slim Banner with native lazy <img> + Overlaid Avatar, Title & Corner Badges */}
+            {/* Slim Banner with eager LCP priority for above-the-fold cards, lazy for the rest */}
             <div
                 className="card-banner"
                 style={!portal.banner ? { background: defaultBanner } : undefined}
@@ -45,7 +45,10 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
                         src={getImageUrl(portal.banner)}
                         alt=""
                         className="card-banner-img"
-                        loading="lazy"
+                        width="400"
+                        height="140"
+                        loading={isAboveFold ? 'eager' : 'lazy'}
+                        fetchPriority={isLcp ? 'high' : 'auto'}
                         decoding="async"
                     />
                 )}
@@ -91,7 +94,7 @@ const PortalExploreCard = memo(({ portal, isMember, defaultBanner, onCardClick, 
                             src={avatarSrc || DEFAULT_PORTAL_AVATAR}
                             alt={portal.name}
                             className="card-icon-img"
-                            loading="lazy"
+                            loading={isAboveFold ? 'eager' : 'lazy'}
                             decoding="async"
                             width="36"
                             height="36"
@@ -382,14 +385,17 @@ const Search = () => {
             <main className="app-content search-main-content">
                 <div className="search-container">
                     {/* Search Header */}
+                    <h1 className="search-sr-only-heading">Portalları ve Kişileri Keşfet</h1>
                     <div className={`search-header${isHeaderHidden ? ' is-hidden' : ''}`}>
                         <div className="search-controls-row">
                             <div className="search-input-group">
                                 <div className="title-with-back">
                                     <button 
+                                        type="button"
                                         className="mobile-back-btn-inline" 
                                         onClick={() => navigate(-1)}
                                         title="Geri"
+                                        aria-label="Geri"
                                     >
                                         <svg
                                             viewBox="0 0 24 24"
@@ -421,11 +427,13 @@ const Search = () => {
                                         type="text"
                                         className="oxypace-search-input"
                                         placeholder={activeTab === 'portals' ? 'Portal ara (isim veya açıklama)...' : 'Kişi ara (isim veya kullanıcı adı)...'}
+                                        aria-label={activeTab === 'portals' ? 'Portal ara' : 'Kişi ara'}
                                         value={query}
                                         onChange={handleInputChange}
                                     />
                                     {query && (
                                         <button
+                                            type="button"
                                             className="clear-btn"
                                             onClick={() => {
                                                 setQuery('');
@@ -433,6 +441,7 @@ const Search = () => {
                                                 fetchPortals();
                                             }}
                                             title="Temizle"
+                                            aria-label="Aramayı temizle"
                                         >
                                             <svg
                                                 viewBox="0 0 24 24"
@@ -491,10 +500,19 @@ const Search = () => {
                         )}
                     </div>
 
-                    {/* Loading */}
+                    {/* Loading Skeletons (fixed card heights prevent CLS jump on Explore load) */}
                     {loading && (
-                        <div className="spinner-container">
-                            <div className="spinner"></div>
+                        <div className="search-content" aria-busy="true">
+                            <div className="modern-portals-grid">
+                                {Array.from({ length: 8 }).map((_, skIdx) => (
+                                    <div key={skIdx} className="modern-portal-card modern-portal-card--skeleton" aria-hidden="true">
+                                        <div className="card-banner skeleton-banner-shimmer" />
+                                        <div className="card-body">
+                                            <div className="skeleton-desc-line" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
                     )}
 
@@ -509,7 +527,7 @@ const Search = () => {
                                             <p>Portal bulunamadı.</p>
                                         </div>
                                     ) : (
-                                        portalResults.map((portal) => (
+                                        portalResults.map((portal, idx) => (
                                             <PortalExploreCard
                                                 key={portal._id}
                                                 portal={portal}
@@ -517,6 +535,8 @@ const Search = () => {
                                                 defaultBanner={getDefaultBanner(portal)}
                                                 onCardClick={handlePortalCardClick}
                                                 onJoin={handleJoinPortal}
+                                                isAboveFold={idx < 4}
+                                                isLcp={idx === 0}
                                             />
                                         ))
                                     )}
