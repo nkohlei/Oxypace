@@ -55,7 +55,8 @@ export const MOBILE_VERSIONS_DATA = [
             { type: 'fix', text: 'Konferans Canlı Oda, Sabit Sohbet Medyası, Derin Kaydırma Dönüşü, Hesap Onayı & Avatar Ayna: ConferenceChannel.jsx, chatReturnContext.js, feedReturnContext.js, Inbox.jsx, Portal.jsx, ImageCropper.jsx ve routes/media.js güncellendi.' }
         ],
         otaUpdates: [
-            { version: '2.6.9-ota.2', date: '13 Aralık 2026', commit: 'HEAD', summary: 'EVENT HORIZON logosu netleştirildi (backdrop-filter kaldırıldı + 4x Lanczos3 PNG), yalnızca tıklandığında beliren hafif yumuşak köşeli dikdörtgen çerçeve onarıldı ve header logo hizalaması ile ayırıcı çizgi dengelendi.' },
+            { version: '2.6.9-ota.3', date: '14 Aralık 2026', commit: '39b2002', summary: 'Animasyonlu WebP (-anim) portal avatar desteği, gereksiz Twitter widgets.js enjeksiyonunun kaldırılması, hafif medya ön-yükleme (preloadUtils) ve Keşfet iskelet kart + LCP hızlandırmaları.' },
+            { version: '2.6.9-ota.2', date: '13 Aralık 2026', commit: '79cbc01', summary: 'EVENT HORIZON logosu netleştirildi (backdrop-filter kaldırıldı + 4x Lanczos3 PNG), yalnızca tıklandığında beliren hafif yumuşak köşeli dikdörtgen çerçeve onarıldı ve header logo hizalaması ile ayırıcı çizgi dengelendi.' },
             { version: '2.6.9-ota.1', date: '13 Aralık 2026', commit: '6166a46', summary: 'v2.6.9 (versionCode 270) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
         ],
         affectedFiles: [
