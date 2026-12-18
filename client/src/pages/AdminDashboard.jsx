@@ -15,6 +15,7 @@ import ImageCropper from '../components/ImageCropper';
 import MobileDesignShowcase from '../components/MobileDesignShowcase';
 import MobileVersionHistory from '../components/MobileVersionHistory';
 import MobileAppAdoptionPanel from '../components/MobileAppAdoptionPanel';
+import AdminR2MediaExplorer from '../components/AdminR2MediaExplorer';
 import { uploadFile } from '../utils/uploadUtils';
 import './AdminDashboard.css';
 
@@ -7206,6 +7207,16 @@ const AdminDashboard = () => {
                             <span className="snav-icon"><History size={18} /></span>
                             <span className="snav-label">Mobil Sürüm Günlüğü</span>
                         </button>
+
+                        {!isTouristAdmin && (
+                            <button
+                                className={`sidebar-nav-item ${activeTab === 'r2-media' ? 'active' : ''}`}
+                                onClick={() => handleNavTabClick('r2-media', 'R2 Medya Depolama')}
+                            >
+                                <span className="snav-icon"><HardDrive size={18} /></span>
+                                <span className="snav-label">R2 Medya Depolama</span>
+                            </button>
+                        )}
                     </div>
 
                     {/* Category 4: Özel Görünürlük Şartı (Süper Admin) */}
@@ -7248,6 +7259,13 @@ const AdminDashboard = () => {
                             />
                             <MobileVersionHistory />
                         </>
+                    )
+                )}
+                {activeTab === 'r2-media' && (
+                    !getModuleAccess('r2-media').canView ? (
+                        renderAccessDenied('R2 Medya Depolama')
+                    ) : (
+                        <AdminR2MediaExplorer />
                     )
                 )}
                 {activeTab === 'tourist-admin' && isOxypace && (

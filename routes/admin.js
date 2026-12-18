@@ -11,8 +11,10 @@ import BannedIP from '../models/BannedIP.js';
 import jwt from 'jsonwebtoken';
 import transporter from '../config/email.js';
 import CustomBadge from '../models/CustomBadge.js';
-import { DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import r2 from '../config/r2.js';
+import DeletedMediaRecord from '../models/DeletedMediaRecord.js';
+import { getFullR2MediaInventory, invalidateR2InventoryCache } from '../utils/r2MediaArchive.js';
 import { processAndUploadMultiResAvatars, resolveAvatarAndLowRes } from '../utils/avatarOptimizer.js';
 import { escapeRegex } from '../utils/security.js';
 import Post from '../models/Post.js';
@@ -3629,6 +3631,209 @@ router.post('/bots/discover-feed', protect, requirePermission('canManageBots'), 
         res.json({ success: true, ...result });
     } catch (error) {
         res.status(400).json({ success: false, message: error.message || 'RSS beslemesi bulunamadı.' });
+    }
+});
+
+// @route   GET /api/admin/r2-media
+// @desc    List ALL Cloudflare R2 stored files (active & platform-deleted) with date/type/status filters
+// @access  Private/Admin
+router.get('/r2-media', protect, admin, async (req, res) => {
+    try {
+        const bucketName = process.env.R2_BUCKET_NAME || 'oxypace';
+        const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+        const inventory = await getFullR2MediaInventory(r2, bucketName, forceRefresh);
+
+        const statusFilter = String(req.query.status || 'all').toLowerCase(); // all | active | deleted
+        const categoryFilter = String(req.query.category || 'all').toLowerCase(); // all | image | video | audio | pdf | file | avatar | banner | badge
+        const sourceFilter = String(req.query.source || 'all').toLowerCase(); // all | post | message | user | portal | badge
+        const search = String(req.query.search || '').trim().toLowerCase();
+        const dateFrom = String(req.query.dateFrom || '').trim();
+        const dateTo = String(req.query.dateTo || '').trim();
+        const sort = String(req.query.sort || 'date_desc').toLowerCase();
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.max(12, Math.min(200, parseInt(req.query.limit, 10) || 60));
+
+        let filtered = inventory.items;
+
+        if (statusFilter === 'active' || statusFilter === 'deleted') {
+            filtered = filtered.filter((it) => it.status === statusFilter);
+        }
+        if (categoryFilter !== 'all') {
+            if (categoryFilter === 'avatar_banner') {
+                filtered = filtered.filter((it) => it.category === 'avatar' || it.category === 'banner');
+            } else {
+                filtered = filtered.filter((it) => it.category === categoryFilter);
+            }
+        }
+        if (sourceFilter !== 'all') {
+            if (sourceFilter === 'user') {
+                filtered = filtered.filter((it) => it.sourceType === 'user_avatar' || it.sourceType === 'user_banner');
+            } else if (sourceFilter === 'portal') {
+                filtered = filtered.filter((it) => it.sourceType === 'portal_avatar' || it.sourceType === 'portal_banner');
+            } else {
+                filtered = filtered.filter((it) => it.sourceType === sourceFilter);
+            }
+        }
+        if (dateFrom) {
+            filtered = filtered.filter((it) => it.dateKey >= dateFrom);
+        }
+        if (dateTo) {
+            filtered = filtered.filter((it) => it.dateKey <= dateTo);
+        }
+        if (search) {
+            filtered = filtered.filter((it) =>
+                (it.fileName && it.fileName.toLowerCase().includes(search)) ||
+                (it.key && it.key.toLowerCase().includes(search)) ||
+                (it.ownerUsername && it.ownerUsername.toLowerCase().includes(search)) ||
+                (it.portalName && it.portalName.toLowerCase().includes(search)) ||
+                (it.contextSnippet && it.contextSnippet.toLowerCase().includes(search))
+            );
+        }
+
+        // Copy before sorting so cached array order is never mutated
+        const sorted = [...filtered];
+        if (sort === 'date_asc') {
+            sorted.sort((a, b) => new Date(a.lastModified) - new Date(b.lastModified));
+        } else if (sort === 'size_desc') {
+            sorted.sort((a, b) => (b.size || 0) - (a.size || 0));
+        } else if (sort === 'size_asc') {
+            sorted.sort((a, b) => (a.size || 0) - (b.size || 0));
+        } else {
+            sorted.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));
+        }
+
+        const totalFiltered = sorted.length;
+        const filteredBytes = sorted.reduce((acc, it) => acc + (it.size || 0), 0);
+        const totalPages = Math.max(1, Math.ceil(totalFiltered / limit));
+        const safePage = Math.min(page, totalPages);
+        const startIdx = (safePage - 1) * limit;
+        const pageItems = sorted.slice(startIdx, startIdx + limit);
+
+        res.json({
+            bucketName: inventory.bucketName,
+            generatedAt: inventory.generatedAt,
+            summary: inventory.summary,
+            filteredSummary: {
+                count: totalFiltered,
+                bytes: filteredBytes,
+            },
+            pagination: {
+                page: safePage,
+                limit,
+                totalPages,
+                totalItems: totalFiltered,
+            },
+            items: pageItems,
+        });
+    } catch (error) {
+        console.error('Admin R2 media list error:', error);
+        res.status(500).json({ message: 'Cloudflare R2 medya listesi alınamadı: ' + (error?.message || 'Sunucu hatası') });
+    }
+});
+
+// @route   DELETE /api/admin/r2-media
+// @desc    Permanently purge selected file(s) from Cloudflare R2 and DeletedMediaRecord
+// @access  Private/Admin
+router.delete('/r2-media', protect, admin, async (req, res) => {
+    try {
+        const rawKeys = Array.isArray(req.body?.keys)
+            ? req.body.keys
+            : (req.body?.key ? [req.body.key] : []);
+        const allowActiveDelete = Boolean(req.body?.allowActiveDelete);
+
+        const uniqueKeys = Array.from(
+            new Set(
+                rawKeys
+                    .map((k) => (typeof k === 'string' ? k.trim() : ''))
+                    .filter((k) => k.length > 0 && !k.includes('..'))
+            )
+        );
+
+        if (uniqueKeys.length === 0) {
+            return res.status(400).json({ message: 'Silinecek en az bir R2 dosya anahtarı seçmelisiniz.' });
+        }
+
+        const bucketName = process.env.R2_BUCKET_NAME || 'oxypace';
+        const inventory = await getFullR2MediaInventory(r2, bucketName, false);
+        const itemMap = new Map(inventory.items.map((it) => [it.key, it]));
+
+        const blockedActiveKeys = [];
+        const keysToDelete = [];
+        let freedBytes = 0;
+
+        for (const k of uniqueKeys) {
+            const info = itemMap.get(k);
+            if (info && info.status === 'active' && !allowActiveDelete) {
+                blockedActiveKeys.push(k);
+                continue;
+            }
+            keysToDelete.push(k);
+            if (info?.size) freedBytes += info.size;
+        }
+
+        if (keysToDelete.length === 0) {
+            return res.status(400).json({
+                message: 'Seçilen dosyalar platformda hâlâ aktif kullanımda olduğu için güvenlik amacıyla silinmedi.',
+                blockedActiveKeys,
+            });
+        }
+
+        // Batch delete in chunks of 1000 (S3/R2 DeleteObjects limit)
+        let deletedCount = 0;
+        const errors = [];
+        for (let i = 0; i < keysToDelete.length; i += 1000) {
+            const batch = keysToDelete.slice(i, i + 1000);
+            if (batch.length === 1) {
+                await r2.send(new DeleteObjectCommand({
+                    Bucket: bucketName,
+                    Key: batch[0],
+                }));
+                deletedCount += 1;
+            } else {
+                const resp = await r2.send(new DeleteObjectsCommand({
+                    Bucket: bucketName,
+                    Delete: {
+                        Objects: batch.map((Key) => ({ Key })),
+                        Quiet: false,
+                    },
+                }));
+                deletedCount += (resp.Deleted?.length || 0);
+                if (Array.isArray(resp.Errors) && resp.Errors.length > 0) {
+                    errors.push(...resp.Errors.map((e) => `${e.Key}: ${e.Message}`));
+                }
+            }
+        }
+
+        // Remove matching archive metadata records
+        await DeletedMediaRecord.deleteMany({ r2Key: { $in: keysToDelete } }).catch(() => {});
+        invalidateR2InventoryCache();
+
+        logActivity({
+            user: req.user._id,
+            username: req.user.username,
+            action: 'R2_MEDIA_PURGE',
+            category: 'admin',
+            severity: 'warning',
+            req,
+            details: {
+                deletedCount,
+                freedBytes,
+                sampleKeys: keysToDelete.slice(0, 10),
+                blockedActiveCount: blockedActiveKeys.length,
+            },
+        });
+
+        res.json({
+            success: true,
+            deletedCount,
+            freedBytes,
+            blockedActiveKeys,
+            errors,
+            message: `${deletedCount} dosya Cloudflare R2 depolamasından kalıcı olarak silindi.`,
+        });
+    } catch (error) {
+        console.error('Admin R2 media purge error:', error);
+        res.status(500).json({ message: 'Cloudflare R2 kalıcı silme işlemi başarısız: ' + (error?.message || 'Sunucu hatası') });
     }
 });
 

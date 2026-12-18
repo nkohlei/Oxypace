@@ -17,6 +17,7 @@ import { generateFeedVariantsForPost } from '../utils/feedMediaOptimizer.js';
 import path from 'path';
 import logActivity from '../utils/auditLogger.js';
 import { pubClient } from '../sockets/redisAdapter.js';
+import { extractPostR2Keys, recordDeletedMediaKeys } from '../utils/r2MediaArchive.js';
 
 // Cluster-safe active download aborter registry (allows instant cancellation across all PM2 workers)
 const DL_CANCEL_CHANNEL = 'oxypace:dl:cancel';
@@ -1616,6 +1617,24 @@ router.delete('/:id', protect, mongoIdValidation('id'), async (req, res) => {
             commentsCount: post.commentCount || 0,
             isDeleted: true
         };
+
+        // Archive deleted post's R2 media keys for Admin R2 Explorer (files stay safely in R2 until manual purge)
+        const postMediaKeys = extractPostR2Keys(post);
+        if (postMediaKeys.length > 0) {
+            recordDeletedMediaKeys({
+                keys: postMediaKeys,
+                sourceType: 'post',
+                sourceId: String(post._id),
+                ownerId: post.author || null,
+                ownerUsername: authorSnapshot?.username || '',
+                portalId: post.portal || null,
+                portalName: portalName || '',
+                contextSnippet: post.content || post.pdfName || '',
+                deletedBy: req.user._id,
+                deletedByUsername: req.user.username || '',
+                originalCreatedAt: post.createdAt || null,
+            }).catch(() => {});
+        }
 
         await post.deleteOne();
 

@@ -16,6 +16,7 @@ import { generatePdfThumbnail } from '../utils/pdfHelper.js';
 import { generateChatMediaMetadata } from '../utils/feedMediaOptimizer.js';
 import logActivity from '../utils/auditLogger.js';
 import { computeDmAccess } from '../utils/dmPrivacy.js';
+import { extractMessageR2Keys, recordDeletedMediaKeys } from '../utils/r2MediaArchive.js';
 
 const router = express.Router();
 
@@ -190,6 +191,21 @@ router.post('/bulk-delete', protect, async (req, res) => {
             const isSender = String(msg.sender) === userIdStr;
             if (scope === 'everyone' && isSender) {
                 const recipientId = String(msg.recipient);
+                const msgKeys = extractMessageR2Keys(msg);
+                if (msgKeys.length > 0) {
+                    recordDeletedMediaKeys({
+                        keys: msgKeys,
+                        sourceType: 'message',
+                        sourceId: String(msg._id),
+                        ownerId: msg.sender || null,
+                        ownerUsername: req.user?.username || '',
+                        portalName: 'Özel Mesaj',
+                        contextSnippet: msg.content || '',
+                        deletedBy: req.user._id,
+                        deletedByUsername: req.user?.username || '',
+                        originalCreatedAt: msg.createdAt || null,
+                    }).catch(() => {});
+                }
                 await msg.deleteOne();
                 deletedIds.push(String(msg._id));
                 if (io) {
@@ -1023,6 +1039,22 @@ router.delete('/:id', protect, mongoIdValidation('id'), async (req, res) => {
         }
 
         const recipientId = message.recipient.toString();
+
+        const msgKeys = extractMessageR2Keys(message);
+        if (msgKeys.length > 0) {
+            recordDeletedMediaKeys({
+                keys: msgKeys,
+                sourceType: 'message',
+                sourceId: String(message._id),
+                ownerId: message.sender || null,
+                ownerUsername: req.user?.username || '',
+                portalName: 'Özel Mesaj',
+                contextSnippet: message.content || '',
+                deletedBy: req.user._id,
+                deletedByUsername: req.user?.username || '',
+                originalCreatedAt: message.createdAt || null,
+            }).catch(() => {});
+        }
 
         await message.deleteOne();
 
