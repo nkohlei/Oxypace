@@ -7,6 +7,9 @@ import User from '../models/User.js';
 import Portal from '../models/Portal.js';
 import Comment from '../models/Comment.js';
 import CustomBadge from '../models/CustomBadge.js';
+import BlogPost from '../models/BlogPost.js';
+import BlogAuthor from '../models/BlogAuthor.js';
+import Feedback from '../models/Feedback.js';
 import ActivityLog from '../models/ActivityLog.js';
 
 const LEGACY_R2_DEV = 'https://pub-094a78010abf4ebf9726834268946cb8.r2.dev';
@@ -31,48 +34,55 @@ export function normalizeR2Key(raw) {
     if (!s || s.startsWith('data:') || s.startsWith('blob:')) return '';
     if (s.startsWith('/defaults/') || s.startsWith('defaults/')) return '';
 
-    // Strip query string / fragment first
-    const qIdx = s.indexOf('?');
-    if (qIdx >= 0) s = s.slice(0, qIdx);
-    const hIdx = s.indexOf('#');
-    if (hIdx >= 0) s = s.slice(0, hIdx);
+    // Decode/unwrap nested proxy URLs (including legacy koyeb /api/media/https%3A%2F%2F...)
+    for (let pass = 0; pass < 3; pass += 1) {
+        const qIdx = s.indexOf('?');
+        if (qIdx >= 0) s = s.slice(0, qIdx);
+        const hIdx = s.indexOf('#');
+        if (hIdx >= 0) s = s.slice(0, hIdx);
 
-    let matchedOwnOrigin = false;
-    for (const prefix of KNOWN_CDN_HOSTS) {
-        if (prefix && s.startsWith(prefix)) {
-            s = s.slice(prefix.length);
-            matchedOwnOrigin = true;
-            break;
-        }
-    }
-
-    if (!matchedOwnOrigin) {
-        if (s.includes('/api/media/')) {
-            s = s.slice(s.indexOf('/api/media/') + 11);
-            matchedOwnOrigin = true;
-        } else if (s.includes('/r2-media/')) {
-            s = s.slice(s.indexOf('/r2-media/') + 10);
-            matchedOwnOrigin = true;
-        } else if (/^https?:\/\//i.test(s)) {
-            // Check generic *.r2.dev or *.r2.cloudflarestorage.com URLs
-            try {
-                const parsed = new URL(s);
-                const host = (parsed.hostname || '').toLowerCase();
-                if (host.endsWith('.r2.dev') || host.endsWith('.r2.cloudflarestorage.com') || host === 'cdn.oxypace.com.tr') {
-                    s = parsed.pathname || '';
-                    matchedOwnOrigin = true;
-                } else {
-                    return ''; // External third-party URL (not in our R2 bucket)
-                }
-            } catch (_) {
-                return '';
+        let matched = false;
+        for (const prefix of KNOWN_CDN_HOSTS) {
+            if (prefix && s.startsWith(prefix)) {
+                s = s.slice(prefix.length);
+                matched = true;
+                break;
             }
         }
-    }
 
-    try {
-        s = decodeURIComponent(s);
-    } catch (_) {}
+        if (!matched) {
+            if (s.includes('/api/media/')) {
+                s = s.slice(s.indexOf('/api/media/') + 11);
+                matched = true;
+            } else if (s.includes('/r2-media/')) {
+                s = s.slice(s.indexOf('/r2-media/') + 10);
+                matched = true;
+            } else if (/^https?:\/\//i.test(s)) {
+                try {
+                    const parsed = new URL(s);
+                    const host = (parsed.hostname || '').toLowerCase();
+                    if (host.endsWith('.r2.dev') || host.endsWith('.r2.cloudflarestorage.com') || host === 'cdn.oxypace.com.tr') {
+                        s = parsed.pathname || '';
+                        matched = true;
+                    } else {
+                        return ''; // External third-party URL (not in our R2 bucket)
+                    }
+                } catch (_) {
+                    return '';
+                }
+            }
+        }
+
+        try {
+            const decoded = decodeURIComponent(s);
+            if (decoded !== s) {
+                s = decoded;
+                continue;
+            }
+        } catch (_) {}
+
+        if (!matched) break;
+    }
 
     s = s.replace(/^\/+/, '').replace(/\/{2,}/g, '/').trim();
     if (!s || s.startsWith('defaults/')) return '';
@@ -93,11 +103,18 @@ export function extractPostR2Keys(post) {
         add(post.media);
     }
 
+    if (Array.isArray(post.feedMedia)) {
+        post.feedMedia.forEach(add);
+    } else if (typeof post.feedMedia === 'string') {
+        add(post.feedMedia);
+    }
+
     add(post.pdfUrl);
     add(post.pdfThumbnailUrl);
     add(post.videoThumbnail);
     add(post.gifUrl);
     add(post.videoUrl);
+    add(post.lowVideoUrl);
     add(post.video144);
     add(post.video360);
     add(post.video720);
@@ -113,6 +130,7 @@ export function extractPostR2Keys(post) {
         for (const att of post.attachments) {
             if (!att) continue;
             add(att.url);
+            add(att.key);
             add(att.thumbnailUrl);
             add(att.coverUrl);
             add(att.lowResUrl);
@@ -134,6 +152,7 @@ export function extractMessageR2Keys(msg) {
     };
     add(msg.media);
     add(msg.mediaUrl);
+    add(msg.mediaThumbnail);
     add(msg.thumbnailUrl);
     if (Array.isArray(msg.attachments)) {
         for (const att of msg.attachments) {
@@ -275,19 +294,20 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
     }
 
     // 2. Parallel lightweight cross-reference queries across MongoDB
-    const [posts, messages, users, portals, comments, customBadges, deletedRecords, deleteLogs] = await Promise.all([
+    const [posts, messages, users, portals, comments, customBadges, blogPosts, blogAuthors, feedbacks, deletedRecords, deleteLogs] = await Promise.all([
         Post.find({})
-            .select('_id content author portal media mediaType attachments pdfUrl pdfThumbnailUrl videoThumbnail gifUrl videoUrl video144 video360 video720 video1080 video1440 video2160 videoQualities isArchived createdAt')
+            .select('_id content author portal media feedMedia mediaType attachments pdfUrl pdfThumbnailUrl videoThumbnail gifUrl videoUrl lowVideoUrl video144 video360 video720 video1080 video1440 video2160 videoQualities isArchived createdAt')
             .populate('author', 'username profile.displayName')
             .populate('portal', 'name')
             .lean(),
         Message.find({
             $or: [
                 { media: { $nin: [null, ''] } },
+                { mediaThumbnail: { $nin: [null, ''] } },
                 { 'attachments.0': { $exists: true } },
             ],
         })
-            .select('_id content sender recipient media attachments createdAt')
+            .select('_id content sender recipient media mediaThumbnail attachments createdAt')
             .populate('sender', 'username')
             .populate('recipient', 'username')
             .lean(),
@@ -307,6 +327,20 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
             .select('_id name key imageUrl createdAt')
             .lean()
             .catch(() => []),
+        BlogPost.find({})
+            .select('_id title image content author createdAt')
+            .populate('author', 'username')
+            .lean()
+            .catch(() => []),
+        BlogAuthor.find({})
+            .select('_id name avatar createdAt')
+            .lean()
+            .catch(() => []),
+        Feedback.find({ 'files.0': { $exists: true } })
+            .select('_id subject files user createdAt')
+            .populate('user', 'username')
+            .lean()
+            .catch(() => []),
         DeletedMediaRecord.find({}).lean().catch(() => []),
         ActivityLog.find({
             action: { $in: ['POST_DELETE', 'POST_CREATE', 'MEDIA_UPLOAD', 'ADMIN_DELETE_POST'] },
@@ -324,11 +358,38 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
     const deletedRecordMap = new Map();
     const logHintMap = new Map();
 
+    // Index all R2 keys by stem for avatar sibling variant matching (-medium, -thumbnail, -lowres, -anim)
+    const r2KeysByAvatarStem = new Map();
+    const extractAvatarStem = (key) => {
+        if (!key || !key.startsWith('avatars/')) return '';
+        const noExt = key.replace(/\.[^/.]+$/, '');
+        return noExt.replace(/-(medium|thumbnail|lowres|anim|static)$/i, '');
+    };
+    for (const obj of allR2Objects) {
+        const stem = extractAvatarStem(obj.key);
+        if (stem) {
+            if (!r2KeysByAvatarStem.has(stem)) r2KeysByAvatarStem.set(stem, []);
+            r2KeysByAvatarStem.get(stem).push(obj.key);
+        }
+    }
+
     const setActive = (rawUrl, meta) => {
         const k = normalizeR2Key(rawUrl);
         if (!k) return;
         if (!activeMap.has(k)) {
             activeMap.set(k, meta);
+        }
+        // Protect multi-resolution sibling variants of active avatars (medium/thumbnail/lowres/anim)
+        const stem = extractAvatarStem(k);
+        if (stem) {
+            const siblings = r2KeysByAvatarStem.get(stem);
+            if (siblings) {
+                for (const sibKey of siblings) {
+                    if (!activeMap.has(sibKey)) {
+                        activeMap.set(sibKey, { ...meta, contextSnippet: `${meta.contextSnippet || 'Aktif avatar'} (optimize varyant)` });
+                    }
+                }
+            }
         }
     };
 
@@ -517,6 +578,48 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
             contextSnippet: b.name || 'Özel Rozet',
             originalCreatedAt: b.createdAt || null,
         });
+    }
+
+    const r2InlineUrlRegex = /(?:https?:\/\/[^\s"'<>)]+(?:\.r2\.dev|cdn\.oxypace\.com\.tr|\/api\/media\/|\/r2-media\/)[^\s"'<>)]*|(?:posts|uploads|avatars|banners|badges|feedback)\/[a-zA-Z0-9._\-/]+)/g;
+    for (const bp of blogPosts) {
+        const bpMeta = {
+            sourceType: 'blog',
+            sourceId: String(bp._id),
+            ownerUsername: bp.author?.username || 'Oxypace Blog',
+            portalName: 'Oxypace Blog',
+            contextSnippet: String(bp.title || '').trim().slice(0, 140),
+            originalCreatedAt: bp.createdAt || null,
+        };
+        setActive(bp.image, bpMeta);
+        if (typeof bp.content === 'string' && bp.content.length > 0) {
+            const matches = bp.content.match(r2InlineUrlRegex);
+            if (matches) matches.forEach((m) => setActive(m, bpMeta));
+        }
+    }
+
+    for (const ba of blogAuthors) {
+        setActive(ba.avatar, {
+            sourceType: 'blog',
+            sourceId: String(ba._id),
+            ownerUsername: ba.name || 'Blog Yazarı',
+            portalName: 'Oxypace Blog Yazarı',
+            contextSnippet: 'Blog yazar avatarı',
+            originalCreatedAt: ba.createdAt || null,
+        });
+    }
+
+    for (const fb of feedbacks) {
+        if (Array.isArray(fb.files)) {
+            const fbMeta = {
+                sourceType: 'feedback',
+                sourceId: String(fb._id),
+                ownerUsername: fb.user?.username || '',
+                portalName: 'Talep / Geri Bildirim',
+                contextSnippet: String(fb.subject || '').trim().slice(0, 140),
+                originalCreatedAt: fb.createdAt || null,
+            };
+            fb.files.forEach((f) => setActive(f, fbMeta));
+        }
     }
 
     for (const dr of deletedRecords) {

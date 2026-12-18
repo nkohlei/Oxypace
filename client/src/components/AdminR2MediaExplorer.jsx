@@ -95,6 +95,8 @@ const SOURCE_LABELS = {
     portal_avatar: 'Portal Avatarı',
     portal_banner: 'Portal Kapağı',
     badge: 'Özel Rozet',
+    blog: 'Oxypace Blog',
+    feedback: 'Talep / Bildirim',
     other: 'Diğer',
 };
 
@@ -560,6 +562,8 @@ const AdminR2MediaExplorer = () => {
                         <option value="message">Özel Mesajlar</option>
                         <option value="user">Kullanıcı Profilleri</option>
                         <option value="portal">Portallar</option>
+                        <option value="blog">Blog</option>
+                        <option value="feedback">Talepler</option>
                         <option value="badge">Rozetler</option>
                     </select>
                 </div>
