@@ -833,7 +833,7 @@ public class MainActivity extends BridgeActivity {
 
     @CapacitorPlugin(name = "ShareTargetManager")
     public static class ShareTargetManager extends com.getcapacitor.Plugin {
-        public static com.getcapacitor.JSObject sLatestPayload = null;
+        public static volatile com.getcapacitor.JSObject sLatestPayload = null;
 
         @PluginMethod
         public void getSharedData(PluginCall call) {
@@ -850,6 +850,73 @@ public class MainActivity extends BridgeActivity {
         public void clearSharedData(PluginCall call) {
             sLatestPayload = null;
             call.resolve();
+        }
+
+        /**
+         * Streams a chunk of a cached shared file as Base64 for arbitrarily large videos/files
+         * when direct WebView _capacitor_file_ fetch is unavailable or hits memory limits.
+         */
+        @PluginMethod
+        public void readSharedFileChunk(PluginCall call) {
+            final String rawPath = call.getString("path", "");
+            final long offset = Math.max(0L, call.getLong("offset", 0L));
+            final int length = Math.max(65536, Math.min(4 * 1024 * 1024, call.getInt("length", 2 * 1024 * 1024)));
+
+            if (rawPath == null || rawPath.trim().isEmpty()) {
+                call.reject("path is required");
+                return;
+            }
+
+            new Thread(() -> {
+                try {
+                    android.content.Context ctx = getContext();
+                    if (ctx == null) {
+                        call.reject("Context unavailable");
+                        return;
+                    }
+                    java.io.File allowedDir = new java.io.File(ctx.getCacheDir(), "shared_uploads").getCanonicalFile();
+                    java.io.File targetFile = new java.io.File(rawPath).getCanonicalFile();
+                    if (!targetFile.getPath().startsWith(allowedDir.getPath() + java.io.File.separator) || !targetFile.exists()) {
+                        call.reject("Shared file not found or outside cache");
+                        return;
+                    }
+
+                    long totalSize = targetFile.length();
+                    if (offset >= totalSize) {
+                        com.getcapacitor.JSObject done = new com.getcapacitor.JSObject();
+                        done.put("data", "");
+                        done.put("bytesRead", 0);
+                        done.put("totalSize", totalSize);
+                        done.put("eof", true);
+                        call.resolve(done);
+                        return;
+                    }
+
+                    int toRead = (int) Math.min((long) length, totalSize - offset);
+                    byte[] buf = new byte[toRead];
+                    int readCount = 0;
+                    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(targetFile, "r")) {
+                        raf.seek(offset);
+                        while (readCount < toRead) {
+                            int r = raf.read(buf, readCount, toRead - readCount);
+                            if (r <= 0) break;
+                            readCount += r;
+                        }
+                    }
+
+                    String b64 = readCount > 0
+                        ? android.util.Base64.encodeToString(buf, 0, readCount, android.util.Base64.NO_WRAP)
+                        : "";
+                    com.getcapacitor.JSObject res = new com.getcapacitor.JSObject();
+                    res.put("data", b64);
+                    res.put("bytesRead", readCount);
+                    res.put("totalSize", totalSize);
+                    res.put("eof", (offset + readCount) >= totalSize);
+                    call.resolve(res);
+                } catch (Exception e) {
+                    call.reject("Chunk read failed: " + e.getMessage());
+                }
+            }).start();
         }
     }
 
@@ -2368,18 +2435,10 @@ public class MainActivity extends BridgeActivity {
             return;
         }
 
+        final String sharedText = intent.getStringExtra(android.content.Intent.EXTRA_TEXT);
+        final String sharedSubject = intent.getStringExtra(android.content.Intent.EXTRA_SUBJECT);
+        final java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
         try {
-            com.getcapacitor.JSObject payload = new com.getcapacitor.JSObject();
-            payload.put("hasData", true);
-
-            String sharedText = intent.getStringExtra(android.content.Intent.EXTRA_TEXT);
-            String sharedSubject = intent.getStringExtra(android.content.Intent.EXTRA_SUBJECT);
-            payload.put("text", sharedText != null ? sharedText : "");
-            payload.put("subject", sharedSubject != null ? sharedSubject : "");
-
-            com.getcapacitor.JSArray filesArray = new com.getcapacitor.JSArray();
-
-            java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
             if (android.content.Intent.ACTION_SEND.equals(action)) {
                 android.net.Uri uri = intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
                 if (uri != null)
@@ -2390,20 +2449,57 @@ public class MainActivity extends BridgeActivity {
                 if (list != null)
                     uris.addAll(list);
             }
+        } catch (Exception e) {
+            android.util.Log.e("ShareTarget", "Error reading shared intent extras", e);
+        }
 
-            java.io.File cacheDir = new java.io.File(getCacheDir(), "shared_uploads");
-            if (!cacheDir.exists())
-                cacheDir.mkdirs();
+        // Clear intent action immediately so rotations never re-trigger the same share
+        intent.setAction("");
 
-            for (android.net.Uri uri : uris) {
+        // Process & stream-copy shared URIs off the UI main thread so arbitrarily large/long
+        // videos or files from Gallery / other apps never freeze or fail with ANR/OOM.
+        new Thread(() -> {
+            try {
+                com.getcapacitor.JSObject payload = new com.getcapacitor.JSObject();
+                payload.put("hasData", true);
+                payload.put("text", sharedText != null ? sharedText : "");
+                payload.put("subject", sharedSubject != null ? sharedSubject : "");
+
+                com.getcapacitor.JSArray filesArray = new com.getcapacitor.JSArray();
+                java.io.File cacheDir = new java.io.File(getCacheDir(), "shared_uploads");
+                if (!cacheDir.exists())
+                    cacheDir.mkdirs();
+
+                // Prune stale shared cache files (> 24 hours old) to prevent storage exhaustion
                 try {
-                    String displayName = "share_" + System.currentTimeMillis();
-                    String mimeType = getContentResolver().getType(uri);
+                    long cutoff = System.currentTimeMillis() - (24L * 60L * 60L * 1000L);
+                    java.io.File[] existing = cacheDir.listFiles();
+                    if (existing != null) {
+                        for (java.io.File old : existing) {
+                            if (old != null && old.isFile() && old.lastModified() < cutoff) {
+                                //noinspection ResultOfMethodCallIgnored
+                                old.delete();
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
 
-                    android.database.Cursor cursor = getContentResolver().query(uri, null, null, null, null);
-                    if (cursor != null) {
+                String bridgeLocalUrl = "https://localhost";
+                try {
+                    if (getBridge() != null && getBridge().getLocalUrl() != null && !getBridge().getLocalUrl().isEmpty()) {
+                        bridgeLocalUrl = getBridge().getLocalUrl();
+                    }
+                } catch (Exception ignored) {}
+
+                for (android.net.Uri uri : uris) {
+                    try {
+                        String displayName = "share_" + System.currentTimeMillis();
+                        String mimeType = getContentResolver().getType(uri);
+
+                        android.database.Cursor cursor = null;
                         try {
-                            if (cursor.moveToFirst()) {
+                            cursor = getContentResolver().query(uri, null, null, null, null);
+                            if (cursor != null && cursor.moveToFirst()) {
                                 int nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
                                 if (nameIndex >= 0) {
                                     String n = cursor.getString(nameIndex);
@@ -2411,86 +2507,106 @@ public class MainActivity extends BridgeActivity {
                                         displayName = n.trim();
                                 }
                             }
-                        } finally {
-                            cursor.close();
-                        }
-                    }
-
-                    if (mimeType == null) {
-                        mimeType = getMimeTypeFromFileName(displayName);
-                    }
-
-                    java.io.File destFile = new java.io.File(cacheDir, System.currentTimeMillis() + "_" + displayName);
-                    try (java.io.InputStream in = getContentResolver().openInputStream(uri);
-                            java.io.FileOutputStream out = new java.io.FileOutputStream(destFile)) {
-                        byte[] buffer = new byte[16384];
-                        int bytesRead;
-                        while ((bytesRead = in.read(buffer)) != -1) {
-                            out.write(buffer, 0, bytesRead);
-                        }
-                        out.flush();
-                    }
-
-                    long fileSize = destFile.length();
-                    String base64 = "";
-                    // If file is reasonably sized (<= 15MB), also provide base64 for direct
-                    // in-memory File constructor
-                    if (fileSize > 0 && fileSize <= 15 * 1024 * 1024) {
-                        try (java.io.FileInputStream fis = new java.io.FileInputStream(destFile)) {
-                            byte[] fileBytes = new byte[(int) fileSize];
-                            int totalRead = 0;
-                            while (totalRead < fileSize) {
-                                int r = fis.read(fileBytes, totalRead, (int) fileSize - totalRead);
-                                if (r < 0)
-                                    break;
-                                totalRead += r;
-                            }
-                            base64 = android.util.Base64.encodeToString(fileBytes, android.util.Base64.NO_WRAP);
                         } catch (Exception ignored) {
+                        } finally {
+                            if (cursor != null) {
+                                try { cursor.close(); } catch (Exception ignored) {}
+                            }
                         }
-                    }
 
-                    com.getcapacitor.JSObject fileObj = new com.getcapacitor.JSObject();
-                    fileObj.put("name", displayName);
-                    fileObj.put("mimeType", mimeType != null ? mimeType : "application/octet-stream");
-                    fileObj.put("size", fileSize);
-                    fileObj.put("path", destFile.getAbsolutePath());
-                    if (!base64.isEmpty()) {
-                        fileObj.put("base64", base64);
+                        if (mimeType == null || mimeType.trim().isEmpty()) {
+                            mimeType = getMimeTypeFromFileName(displayName);
+                        }
+
+                        // Strictly sanitize disk cache filename so Capacitor _capacitor_file_ URLs never break on spaces/#/%/?/Turkish chars
+                        String safeDiskName = displayName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                        if (safeDiskName.isEmpty() || safeDiskName.startsWith(".")) {
+                            safeDiskName = "file_" + safeDiskName;
+                        }
+                        if (safeDiskName.length() > 90) {
+                            int dot = safeDiskName.lastIndexOf('.');
+                            String extPart = (dot > 0 && dot > safeDiskName.length() - 12) ? safeDiskName.substring(dot) : "";
+                            safeDiskName = safeDiskName.substring(0, 72) + extPart;
+                        }
+
+                        java.io.File destFile = new java.io.File(cacheDir, System.currentTimeMillis() + "_" + safeDiskName);
+                        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+                                java.io.FileOutputStream out = new java.io.FileOutputStream(destFile)) {
+                            if (in == null) continue;
+                            byte[] buffer = new byte[131072]; // 128KB streaming buffer for large videos/files
+                            int bytesRead;
+                            while ((bytesRead = in.read(buffer)) != -1) {
+                                out.write(buffer, 0, bytesRead);
+                            }
+                            out.flush();
+                        }
+
+                        long fileSize = destFile.length();
+                        if (fileSize <= 0) continue;
+
+                        String base64 = "";
+                        // Only inline base64 for very small files (<= 1.5MB) so evaluateJavascript & bridge never overflow on large videos
+                        if (fileSize <= (long) (1.5 * 1024 * 1024)) {
+                            try (java.io.FileInputStream fis = new java.io.FileInputStream(destFile)) {
+                                byte[] fileBytes = new byte[(int) fileSize];
+                                int totalRead = 0;
+                                while (totalRead < fileSize) {
+                                    int r = fis.read(fileBytes, totalRead, (int) fileSize - totalRead);
+                                    if (r < 0)
+                                        break;
+                                    totalRead += r;
+                                }
+                                base64 = android.util.Base64.encodeToString(fileBytes, 0, totalRead, android.util.Base64.NO_WRAP);
+                            } catch (Exception ignored) {
+                            }
+                        }
+
+                        String absPath = destFile.getAbsolutePath();
+                        String webPath = bridgeLocalUrl + "/_capacitor_file_" + absPath;
+
+                        com.getcapacitor.JSObject fileObj = new com.getcapacitor.JSObject();
+                        fileObj.put("name", displayName);
+                        fileObj.put("mimeType", mimeType != null ? mimeType : "application/octet-stream");
+                        fileObj.put("size", fileSize);
+                        fileObj.put("path", absPath);
+                        fileObj.put("webPath", webPath);
+                        if (!base64.isEmpty()) {
+                            fileObj.put("base64", base64);
+                        }
+                        filesArray.put(fileObj);
+                    } catch (Exception fileEx) {
+                        android.util.Log.e("ShareTarget", "Error processing shared uri: " + uri, fileEx);
                     }
-                    filesArray.put(fileObj);
-                } catch (Exception fileEx) {
-                    android.util.Log.e("ShareTarget", "Error processing shared uri: " + uri, fileEx);
                 }
+
+                payload.put("files", filesArray);
+                ShareTargetManager.sLatestPayload = payload;
+
+                // Dispatch lightweight event to WebView (never embed huge base64 strings twice inside evaluateJavascript)
+                final String payloadJson = payload.toString();
+                android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+                Runnable notifyWebView = () -> {
+                    try {
+                        android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                        if (webView != null && ShareTargetManager.sLatestPayload != null) {
+                            String script = "(function(){ " +
+                                    "try { " +
+                                    "  var p = " + payloadJson + "; " +
+                                    "  window.__oxypaceSharedData = p; " +
+                                    "  window.dispatchEvent(new CustomEvent('oxypace:shared_content', { detail: p })); " +
+                                    "} catch(e) {} " +
+                                    "})();";
+                            webView.evaluateJavascript(script, null);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                };
+                h.postDelayed(notifyWebView, 250);
+                h.postDelayed(notifyWebView, 1200);
+            } catch (Exception e) {
+                android.util.Log.e("ShareTarget", "Error handling share intent", e);
             }
-
-            payload.put("files", filesArray);
-            ShareTargetManager.sLatestPayload = payload;
-
-            final String payloadJson = payload.toString();
-            android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-            h.postDelayed(() -> {
-                try {
-                    android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                    if (webView != null) {
-                        String script = "(function(){ " +
-                                "try { " +
-                                "  window.__oxypaceSharedData = " + payloadJson + "; " +
-                                "  window.dispatchEvent(new CustomEvent('oxypace:shared_content', { detail: "
-                                + payloadJson + " })); " +
-                                "} catch(e) {} " +
-                                "})();";
-                        webView.evaluateJavascript(script, null);
-                    }
-                } catch (Exception ignored) {
-                }
-            }, 300);
-
-            // Clear intent action so it doesn't re-trigger on subsequent rotations
-            intent.setAction("");
-        } catch (Exception e) {
-            android.util.Log.e("ShareTarget", "Error handling share intent", e);
-        }
+        }).start();
     }
 
     private static String getMimeTypeFromFileName(String fileName) {
@@ -2750,6 +2866,7 @@ public class MainActivity extends BridgeActivity {
                 intent.putExtra("album", call.getString("album", "Oxypace Ses"));
                 intent.putExtra("artworkUrl", call.getString("artworkUrl", ""));
                 intent.putExtra("isPlaying", Boolean.TRUE.equals(call.getBoolean("isPlaying", true)));
+                intent.putExtra("isEnded", Boolean.TRUE.equals(call.getBoolean("isEnded", false)));
                 intent.putExtra("hasNext", Boolean.TRUE.equals(call.getBoolean("hasNext", false)));
                 intent.putExtra("hasPrev", Boolean.TRUE.equals(call.getBoolean("hasPrev", false)));
                 Long dur = call.getLong("durationMs", 0L);

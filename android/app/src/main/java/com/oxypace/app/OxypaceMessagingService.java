@@ -1590,6 +1590,22 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
         String authorUsername = getOrDefault(data, "authorUsername", "").trim();
         String authorAvatar = getOrDefault(data, "authorAvatar", "").trim();
         String postText = getOrDefault(data, "postText", "").trim();
+        String postLinkUrl = getOrDefault(data, "postLinkUrl", "").trim();
+        // Extract & strip raw http(s) URLs from postText so notifications show clean text + "Bağlantıyı Aç" action button instead of ugly URLs
+        try {
+            java.util.regex.Matcher urlMatcher = java.util.regex.Pattern
+                .compile("https?://[^\\s<>\"'\\)\\]]+", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(postText);
+            if (postLinkUrl.isEmpty() && urlMatcher.find()) {
+                postLinkUrl = urlMatcher.group(0).replaceAll("[.,!?;:]+$", "").trim();
+            }
+            if (!postText.isEmpty() && !postLinkUrl.isEmpty()) {
+                postText = postText
+                    .replaceAll("https?://[^\\s<>\"'\\)\\]]+", "")
+                    .replaceAll("\\s{2,}", " ")
+                    .trim();
+            }
+        } catch (Exception ignored) {}
         String mediaType = getOrDefault(data, "mediaType", "none").trim();
         String postMedia = getOrDefault(data, "postMedia", "").trim();
         String pdfName = getOrDefault(data, "pdfName", "").trim();
@@ -1729,6 +1745,8 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
                     fallbackText = "👾 GIF paylaştı";
                 } else if (!item.postMedia.isEmpty() || "image".equalsIgnoreCase(item.mediaType)) {
                     fallbackText = "🖼️ Görsel paylaştı";
+                } else if (!postLinkUrl.isEmpty()) {
+                    fallbackText = "🔗 Bağlantı paylaştı";
                 } else {
                     fallbackText = "Yeni bir paylaşım yaptı";
                 }
@@ -1895,6 +1913,43 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
 
         if (portalAvatarBitmap != null) {
             builder.setLargeIcon(portalAvatarBitmap);
+        }
+
+        // If this post contains a link, attach a clean "Bağlantıyı Aç" action button
+        if (!postLinkUrl.isEmpty() && (postLinkUrl.startsWith("http://") || postLinkUrl.startsWith("https://"))) {
+            try {
+                PendingIntent openLinkPi = null;
+                Uri parsedLink = Uri.parse(postLinkUrl);
+                String host = parsedLink.getHost() != null ? parsedLink.getHost().toLowerCase() : "";
+                String path = parsedLink.getPath() != null ? parsedLink.getPath() : "/";
+                if ((host.equals("oxypace.com.tr") || host.equals("www.oxypace.com.tr")) && !path.startsWith("/blog")) {
+                    String internalRoute = path + (parsedLink.getQuery() != null ? ("?" + parsedLink.getQuery()) : "");
+                    Intent inAppIntent = new Intent(this, MainActivity.class);
+                    inAppIntent.setAction("OPEN_ROUTE");
+                    inAppIntent.putExtra("route", internalRoute);
+                    inAppIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    openLinkPi = PendingIntent.getActivity(
+                        this,
+                        notifId + 300000,
+                        inAppIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                    );
+                } else {
+                    Intent viewLinkIntent = new Intent(Intent.ACTION_VIEW, parsedLink);
+                    viewLinkIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    openLinkPi = PendingIntent.getActivity(
+                        this,
+                        notifId + 300000,
+                        viewLinkIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                    );
+                }
+                if (openLinkPi != null) {
+                    builder.addAction(0, "Bağlantıyı Aç", openLinkPi);
+                }
+            } catch (Exception linkEx) {
+                android.util.Log.w("OxypaceMessaging", "Open link action skipped: " + linkEx.getMessage());
+            }
         }
 
         try {

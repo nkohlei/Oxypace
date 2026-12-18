@@ -236,8 +236,8 @@ export const AuthProvider = ({ children }) => {
                             import('../utils/deviceHelper').then(({ getDeviceInfo }) => getDeviceInfo()).catch(() => null),
                         ]).then(([info, otaVersion, devInfo]) => {
                             const payload = {
-                                appVersion: info?.version || '2.6.9',
-                                versionCode: info?.build ? parseInt(info.build, 10) : 270,
+                                appVersion: info?.version || '2.7.0',
+                                versionCode: info?.build ? parseInt(info.build, 10) : 271,
                                 platform: Capacitor.getPlatform?.() === 'ios' ? 'ios' : 'android',
                                 ...(otaVersion ? { otaVersion } : {}),
                                 ...(devInfo?.deviceId ? { deviceId: devInfo.deviceId } : {}),

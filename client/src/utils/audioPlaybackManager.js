@@ -21,7 +21,24 @@ class AudioPlaybackManager {
             const action = detail.action;
             if (!action) return;
 
-            if (action === 'play') {
+            if (action === 'replay') {
+                if (this.activeElement) {
+                    try {
+                        this.activeElement.currentTime = 0;
+                    } catch (_) {}
+                }
+                if (typeof this.activeControls?.onPlay === 'function') {
+                    this.activeControls.onPlay();
+                } else if (this.activeElement) {
+                    this.activeElement.play().catch(() => {});
+                }
+                this._syncNativeControls(true, true, false);
+            } else if (action === 'play') {
+                if (this.activeElement && this.activeElement.ended) {
+                    try {
+                        this.activeElement.currentTime = 0;
+                    } catch (_) {}
+                }
                 if (typeof this.activeControls?.onPlay === 'function') {
                     this.activeControls.onPlay();
                 } else if (this.activeElement) {
@@ -34,9 +51,12 @@ class AudioPlaybackManager {
                     this.activeElement.pause();
                 }
             } else if (action === 'toggle') {
-                if (this.activeElement && !this.activeElement.paused) {
+                if (this.activeElement && !this.activeElement.paused && !this.activeElement.ended) {
                     this.activeControls?.onPause?.() || this.activeElement.pause();
                 } else {
+                    if (this.activeElement?.ended) {
+                        try { this.activeElement.currentTime = 0; } catch (_) {}
+                    }
                     this.activeControls?.onPlay?.() || this.activeElement?.play()?.catch(() => {});
                 }
             } else if (action === 'next') {
@@ -46,8 +66,10 @@ class AudioPlaybackManager {
             } else if (action === 'seek') {
                 const pos = Number(detail.position);
                 if (this.activeElement && Number.isFinite(pos) && pos >= 0) {
-                    this.activeElement.currentTime = pos;
+                    const dur = Number.isFinite(this.activeElement.duration) ? this.activeElement.duration : pos;
+                    this.activeElement.currentTime = Math.min(pos, dur);
                     this.updatePositionState(this.activeElement);
+                    this._syncNativeControls(!this.activeElement.paused && !this.activeElement.ended, true, false);
                 }
             } else if (action === 'stop') {
                 if (typeof this.activeControls?.onPause === 'function') {
@@ -76,7 +98,7 @@ class AudioPlaybackManager {
         });
     }
 
-    _syncNativeControls(isPlayingNow, force = false) {
+    _syncNativeControls(isPlayingNow, force = false, isEndedNow = false) {
         if (!Capacitor.isNativePlatform()) return;
         const now = Date.now();
         if (!force && now - this.lastNativeSyncAt < 950) return;
@@ -86,7 +108,8 @@ class AudioPlaybackManager {
         const controls = this.activeControls || {};
         const metadata = controls.metadata || {};
         const durationSec = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
-        const posSec = el && Number.isFinite(el.currentTime) && el.currentTime >= 0 ? el.currentTime : 0;
+        const rawPosSec = el && Number.isFinite(el.currentTime) && el.currentTime >= 0 ? el.currentTime : 0;
+        const posSec = isEndedNow && durationSec > 0 ? durationSec : rawPosSec;
 
         try {
             MediaControls.update({
@@ -94,7 +117,8 @@ class AudioPlaybackManager {
                 artist: metadata.artist || 'Oxypace',
                 album: metadata.album || 'Oxypace Ses',
                 artworkUrl: metadata.artwork || '',
-                isPlaying: Boolean(isPlayingNow),
+                isPlaying: Boolean(isPlayingNow) && !isEndedNow,
+                isEnded: Boolean(isEndedNow),
                 hasNext: typeof controls.onNext === 'function',
                 hasPrev: typeof controls.onPrev === 'function',
                 durationMs: Math.round(durationSec * 1000),
@@ -210,30 +234,41 @@ class AudioPlaybackManager {
         this.activeControls = controls;
         this._syncMediaSession(controls.metadata || {}, 'playing');
         this.updatePositionState(el);
-        this._syncNativeControls(true, true);
+        this._syncNativeControls(true, true, false);
         this._notifyListeners();
+    }
+
+    updateDuration(id, el) {
+        if (!el) return;
+        if (this.activeElement === el || this.activeId === id) {
+            this.updatePositionState(el);
+            this._syncNativeControls(!el.paused && !el.ended, true, Boolean(el.ended));
+        }
     }
 
     notifyPause(id, el) {
         if (this.activeElement === el || this.activeId === id) {
+            if (el?.ended) return; // Ended state is handled by notifyEnded (keeps Replay button visible)
             this._setMediaPlaybackState('paused');
-            this._syncNativeControls(false, true);
+            this._syncNativeControls(false, true, false);
             this._notifyListeners();
         }
     }
 
     notifyEnded(id, el) {
         if (this.activeElement === el || this.activeId === id) {
-            this._setMediaPlaybackState('none');
+            this._setMediaPlaybackState('paused');
             this._notifyListeners();
             if (this.clearTimer) clearTimeout(this.clearTimer);
-            // Delay slightly so sequential multi-audio auto-next keeps the foreground service alive seamlessly
+            // Wait briefly so multi-audio auto-next can start seamlessly; otherwise KEEP the notification
+            // visible in the Android shade with a "Başa Sar" (Replay) button instead of dismissing it.
             this.clearTimer = setTimeout(() => {
                 this.clearTimer = null;
-                if (!this.activeElement || this.activeElement.paused || this.activeElement.ended) {
-                    this._clearNativeControls();
+                if (this.activeElement === el && (el.ended || el.paused)) {
+                    this.updatePositionState(el);
+                    this._syncNativeControls(false, true, true);
                 }
-            }, 400);
+            }, 250);
         }
     }
 

@@ -239,6 +239,12 @@ const AudioAttachmentCard = ({
                 onLoadedMetadata={(e) => {
                     const d = e.currentTarget.duration;
                     if (Number.isFinite(d) && d > 0) setDuration(d);
+                    audioPlaybackManager.updateDuration(trackId, e.currentTarget);
+                }}
+                onDurationChange={(e) => {
+                    const d = e.currentTarget.duration;
+                    if (Number.isFinite(d) && d > 0) setDuration(d);
+                    audioPlaybackManager.updateDuration(trackId, e.currentTarget);
                 }}
                 onPlay={(e) => {
                     const el = e.currentTarget;

@@ -90,7 +90,8 @@ function extractPostNotificationDetails(p) {
             audioDuration: '',
             audioSize: '',
             isVoiceRecording: false,
-            audioColor: ''
+            audioColor: '',
+            postLinkUrl: ''
         };
     }
 
@@ -98,7 +99,25 @@ function extractPostNotificationDetails(p) {
         .replace(/\*\*([^*\n]+)\*\*/g, '$1')
         .replace(/\s+/g, ' ')
         .trim();
-    const text = rawContent.length > 360 ? rawContent.substring(0, 357) + '...' : rawContent;
+
+    // Extract primary link URL (from content, linkPreview, or youtubeUrl) and strip raw ugly URL from notification body
+    let postLinkUrl = '';
+    const urlMatch = rawContent.match(/https?:\/\/[^\s<>"')\]]+/i);
+    if (urlMatch && urlMatch[0]) {
+        postLinkUrl = urlMatch[0].replace(/[.,!?;:]+$/, '').trim();
+    } else if (p.linkPreview?.url && /^https?:\/\//i.test(String(p.linkPreview.url).trim())) {
+        postLinkUrl = String(p.linkPreview.url).trim();
+    } else if (p.youtubeUrl && /^https?:\/\//i.test(String(p.youtubeUrl).trim())) {
+        postLinkUrl = String(p.youtubeUrl).trim();
+    }
+
+    const cleanedContent = postLinkUrl
+        ? rawContent
+            .replace(/https?:\/\/[^\s<>"')\]]+/gi, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim()
+        : rawContent;
+    const text = cleanedContent.length > 360 ? cleanedContent.substring(0, 357) + '...' : cleanedContent;
 
     let mediaType = 'none';
     const attachments = Array.isArray(p.attachments) ? p.attachments : [];
@@ -251,6 +270,9 @@ function extractPostNotificationDetails(p) {
             snippet = '▶️ YouTube videosu paylaştı';
         } else if (mediaType === 'image') {
             snippet = '🖼️ Görsel paylaştı';
+        } else if (postLinkUrl) {
+            const previewTitle = String(p.linkPreview?.title || '').trim();
+            snippet = previewTitle ? `🔗 ${previewTitle}` : '🔗 Bağlantı paylaştı';
         } else {
             snippet = 'Yeni bir paylaşım yaptı';
         }
@@ -271,7 +293,8 @@ function extractPostNotificationDetails(p) {
         audioDuration,
         audioSize,
         isVoiceRecording,
-        audioColor
+        audioColor,
+        postLinkUrl
     };
 }
 
@@ -608,6 +631,7 @@ export async function sendPortalPostNotifications({ post, portal, channelId, aut
                     portalAvatar: portalAvatar,
                     avatar: portalAvatar,
                     postText: currentPostDetails.text,
+                    postLinkUrl: currentPostDetails.postLinkUrl || '',
                     mediaType: currentPostDetails.mediaType,
                     postMedia: currentPostDetails.postMedia,
                     pdfName: currentPostDetails.pdfName,

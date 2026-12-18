@@ -7,7 +7,7 @@ import axios from 'axios';
 // @capgo/capacitor-updater (which remains in root package.json for Android).
 const CapacitorUpdater = registerPlugin('CapacitorUpdater');
 
-export const CURRENT_OTA_VERSION = '2.6.9-ota.8';
+export const CURRENT_OTA_VERSION = '2.7.0-ota.1';
 
 let otaInitialized = false;
 let otaDownloadInFlight = false;
@@ -59,7 +59,7 @@ export async function getVersionSummary() {
     if (!Capacitor.isNativePlatform()) {
         return {
             platform: 'web',
-            appVersion: '2.6.9',
+            appVersion: '2.7.0',
             versionCode: 0,
             otaVersion: CURRENT_OTA_VERSION,
             isOtaBundle: false,
@@ -71,8 +71,8 @@ export async function getVersionSummary() {
     ]);
     return {
         platform: 'android',
-        appVersion: appInfo?.version || '2.6.9',
-        versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 270,
+        appVersion: appInfo?.version || '2.7.0',
+        versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 271,
         otaVersion: bundleInfo.version,
         isOtaBundle: bundleInfo.isOtaBundle,
     };
@@ -181,8 +181,8 @@ async function reportOtaVersionToServer(otaVersion) {
         await axios.post(
             '/api/users/sync-version',
             {
-                appVersion: appInfo?.version || '2.6.9',
-                versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 270,
+                appVersion: appInfo?.version || '2.7.0',
+                versionCode: appInfo?.build ? parseInt(appInfo.build, 10) : 271,
                 platform: 'android',
                 otaVersion: String(otaVersion),
             },

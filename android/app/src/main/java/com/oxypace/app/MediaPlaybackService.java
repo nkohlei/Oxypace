@@ -18,6 +18,7 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.webkit.WebView;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -38,6 +39,7 @@ public class MediaPlaybackService extends Service {
     public static final String ACTION_TOGGLE = "com.oxypace.app.MEDIA_TOGGLE";
     public static final String ACTION_NEXT = "com.oxypace.app.MEDIA_NEXT";
     public static final String ACTION_PREV = "com.oxypace.app.MEDIA_PREV";
+    public static final String ACTION_REPLAY = "com.oxypace.app.MEDIA_REPLAY";
     public static final String ACTION_STOP = "com.oxypace.app.MEDIA_STOP";
 
     public static volatile boolean isActive = false;
@@ -53,6 +55,8 @@ public class MediaPlaybackService extends Service {
     private String currentArtworkUrl = "";
     private Bitmap cachedArtworkBmp = null;
     private boolean currentIsPlaying = false;
+    private boolean currentIsEnded = false;
+    private boolean hasPostedNotification = false;
     private boolean hasNext = false;
     private boolean hasPrev = false;
     private long durationMs = 0L;
@@ -72,11 +76,16 @@ public class MediaPlaybackService extends Service {
         mediaSession.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
+                boolean wasEnded = currentIsEnded;
+                if (wasEnded) {
+                    positionMs = 0L;
+                }
+                currentIsEnded = false;
                 currentIsPlaying = true;
                 isPlaying = true;
                 updateMediaSessionState();
                 postNotification();
-                dispatchActionToWebView("play", -1);
+                dispatchActionToWebView(wasEnded ? "replay" : "play", wasEnded ? 0 : -1);
             }
 
             @Override
@@ -100,9 +109,14 @@ public class MediaPlaybackService extends Service {
 
             @Override
             public void onSeekTo(long pos) {
-                positionMs = Math.max(0L, pos);
+                long clamped = durationMs > 0 ? Math.min(Math.max(0L, pos), durationMs) : Math.max(0L, pos);
+                positionMs = clamped;
+                if (currentIsEnded && (durationMs <= 0 || clamped < durationMs - 250)) {
+                    currentIsEnded = false;
+                    postNotification();
+                }
                 updateMediaSessionState();
-                dispatchActionToWebView("seek", pos / 1000.0);
+                dispatchActionToWebView("seek", clamped / 1000.0);
             }
 
             @Override
@@ -140,11 +154,26 @@ public class MediaPlaybackService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_PLAY.equals(action)) {
+            boolean wasEnded = currentIsEnded;
+            if (wasEnded) {
+                positionMs = 0L;
+            }
+            currentIsEnded = false;
             currentIsPlaying = true;
             isPlaying = true;
             updateMediaSessionState();
             postNotification();
-            dispatchActionToWebView("play", -1);
+            dispatchActionToWebView(wasEnded ? "replay" : "play", wasEnded ? 0 : -1);
+            return START_STICKY;
+        }
+        if (ACTION_REPLAY.equals(action)) {
+            positionMs = 0L;
+            currentIsEnded = false;
+            currentIsPlaying = true;
+            isPlaying = true;
+            updateMediaSessionState();
+            postNotification();
+            dispatchActionToWebView("replay", 0);
             return START_STICKY;
         }
         if (ACTION_PAUSE.equals(action)) {
@@ -156,6 +185,16 @@ public class MediaPlaybackService extends Service {
             return START_STICKY;
         }
         if (ACTION_TOGGLE.equals(action)) {
+            if (currentIsEnded) {
+                positionMs = 0L;
+                currentIsEnded = false;
+                currentIsPlaying = true;
+                isPlaying = true;
+                updateMediaSessionState();
+                postNotification();
+                dispatchActionToWebView("replay", 0);
+                return START_STICKY;
+            }
             currentIsPlaying = !currentIsPlaying;
             isPlaying = currentIsPlaying;
             updateMediaSessionState();
@@ -178,15 +217,43 @@ public class MediaPlaybackService extends Service {
         String album = intent.getStringExtra("album");
         String artUrl = intent.getStringExtra("artworkUrl");
         boolean nextPlaying = intent.getBooleanExtra("isPlaying", true);
+        boolean nextEnded = intent.getBooleanExtra("isEnded", false);
+        boolean nextHasNext = intent.getBooleanExtra("hasNext", false);
+        boolean nextHasPrev = intent.getBooleanExtra("hasPrev", false);
+        long nextDurationMs = Math.max(0L, intent.getLongExtra("durationMs", 0L));
+        long nextPositionMs = Math.max(0L, intent.getLongExtra("positionMs", 0L));
 
-        if (title != null && !title.trim().isEmpty()) currentTitle = title.trim();
-        if (artist != null && !artist.trim().isEmpty()) currentArtist = artist.trim();
-        if (album != null && !album.trim().isEmpty()) currentAlbum = album.trim();
-        currentIsPlaying = nextPlaying;
-        hasNext = intent.getBooleanExtra("hasNext", false);
-        hasPrev = intent.getBooleanExtra("hasPrev", false);
-        durationMs = Math.max(0L, intent.getLongExtra("durationMs", 0L));
-        positionMs = Math.max(0L, intent.getLongExtra("positionMs", 0L));
+        String trimmedTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : currentTitle;
+        String trimmedArtist = (artist != null && !artist.trim().isEmpty()) ? artist.trim() : currentArtist;
+        String trimmedAlbum = (album != null && !album.trim().isEmpty()) ? album.trim() : currentAlbum;
+
+        boolean metadataChanged =
+            !trimmedTitle.equals(currentTitle) ||
+            !trimmedArtist.equals(currentArtist) ||
+            !trimmedAlbum.equals(currentAlbum) ||
+            (nextDurationMs > 0 && nextDurationMs != durationMs);
+
+        boolean notifStructureChanged =
+            !hasPostedNotification ||
+            !trimmedTitle.equals(currentTitle) ||
+            !trimmedArtist.equals(currentArtist) ||
+            !trimmedAlbum.equals(currentAlbum) ||
+            nextPlaying != currentIsPlaying ||
+            nextEnded != currentIsEnded ||
+            nextHasNext != hasNext ||
+            nextHasPrev != hasPrev;
+
+        currentTitle = trimmedTitle;
+        currentArtist = trimmedArtist;
+        currentAlbum = trimmedAlbum;
+        currentIsPlaying = nextPlaying && !nextEnded;
+        currentIsEnded = nextEnded;
+        hasNext = nextHasNext;
+        hasPrev = nextHasPrev;
+        if (nextDurationMs > 0) {
+            durationMs = nextDurationMs;
+        }
+        positionMs = nextEnded && durationMs > 0 ? durationMs : nextPositionMs;
 
         isActive = true;
         isPlaying = currentIsPlaying;
@@ -195,14 +262,24 @@ public class MediaPlaybackService extends Service {
         if (!normalizedArt.equals(currentArtworkUrl)) {
             currentArtworkUrl = normalizedArt;
             cachedArtworkBmp = null;
+            metadataChanged = true;
+            notifStructureChanged = true;
             if (!normalizedArt.isEmpty()) {
                 loadArtworkAsync(normalizedArt);
             }
         }
 
-        updateMediaMetadata();
+        if (metadataChanged || !hasPostedNotification) {
+            updateMediaMetadata();
+        }
         updateMediaSessionState();
-        postNotification();
+
+        // Only re-post notification when visual state/metadata changes (never on routine 1s ticks)
+        // so Android's native seekbar scrub interaction is never interrupted or reset.
+        if (notifStructureChanged) {
+            postNotification();
+            hasPostedNotification = true;
+        }
         return START_STICKY;
     }
 
@@ -265,9 +342,10 @@ public class MediaPlaybackService extends Service {
             if (hasPrev) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
 
             int state = currentIsPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
+            long clampedPos = durationMs > 0 ? Math.min(Math.max(0L, positionMs), durationMs) : Math.max(0L, positionMs);
             PlaybackState.Builder pb = new PlaybackState.Builder()
                 .setActions(actions)
-                .setState(state, positionMs, currentIsPlaying ? 1.0f : 0f);
+                .setState(state, clampedPos, currentIsPlaying ? 1.0f : 0f, SystemClock.elapsedRealtime());
             mediaSession.setPlaybackState(pb.build());
         } catch (Exception ignored) {}
     }
@@ -341,12 +419,23 @@ public class MediaPlaybackService extends Service {
             actionIdx++;
         }
 
-        PendingIntent togglePi = createServiceActionPi(currentIsPlaying ? ACTION_PAUSE : ACTION_PLAY, 90023);
-        builder.addAction(new Notification.Action.Builder(
-            currentIsPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
-            currentIsPlaying ? "Duraklat" : "Oynat",
-            togglePi
-        ).build());
+        if (currentIsEnded) {
+            PendingIntent replayPi = createServiceActionPi(ACTION_REPLAY, 90025);
+            int replayIcon = getResources().getIdentifier("ic_media_replay", "drawable", getPackageName());
+            if (replayIcon == 0) replayIcon = android.R.drawable.ic_menu_revert;
+            builder.addAction(new Notification.Action.Builder(
+                replayIcon,
+                "Başa Sar",
+                replayPi
+            ).build());
+        } else {
+            PendingIntent togglePi = createServiceActionPi(currentIsPlaying ? ACTION_PAUSE : ACTION_PLAY, 90023);
+            builder.addAction(new Notification.Action.Builder(
+                currentIsPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                currentIsPlaying ? "Duraklat" : "Oynat",
+                togglePi
+            ).build());
+        }
         compactIndices.add(actionIdx);
         actionIdx++;
 
@@ -431,6 +520,8 @@ public class MediaPlaybackService extends Service {
         isActive = false;
         isPlaying = false;
         currentIsPlaying = false;
+        currentIsEnded = false;
+        hasPostedNotification = false;
         if (notifyJs) {
             dispatchActionToWebView("stop", -1);
         }

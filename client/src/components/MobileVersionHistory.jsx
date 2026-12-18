@@ -27,15 +27,56 @@ import {
 import './MobileVersionHistory.css';
 
 // --------------------------------------------------------------------------
-// TÜM MOBİL DERLEME VE SÜRÜM GEÇMİŞİ VERİTABANI (v2.0.0 -> v2.6.9)
+// TÜM MOBİL DERLEME VE SÜRÜM GEÇMİŞİ VERİTABANI (v2.0.0 -> v2.7.0)
 // --------------------------------------------------------------------------
 export const MOBILE_VERSIONS_DATA = [
+    {
+        version: 'v2.7.0',
+        versionCode: 271,
+        releaseDate: '19 Aralık 2026',
+        commitHash: 'HEAD',
+        status: 'active',
+        title: 'Bağlantıyı Aç Bildirim Aksiyonu, Arka Plan Ses Süre Çizgisi & Başa Sar, Büyük Harici Dosya Paylaşımı, Gizli Portal Kartı & Dış Erişim Kontrolü',
+        summary: 'Oxypace Android 2.7.0 ile cihaz bildirimleri ve harici paylaşım altyapısı baştan güçlendirildi. Bağlantılı portal post bildirimlerinde ham URL yerine doğrudan "Bağlantıyı Aç" aksiyon butonu eklendi. Arka planda sesli post dinlerken Android bildirim panelindeki süre çizgisi (seekbar) akıcı şekilde ilerleyip sürüklenebilir hale getirildi ve ses bittiğinde bildirim gizlenmeden "Başa Sar" tekrar oynatma butonuyla erişilebilir kaldı. Galeri veya diğer uygulamalardan paylaşılan büyük/uzun videolar ve dosyalar arka plan akışı ve parçalı okuma ile sorunsuz aktarılıyor. Ayrıca güvenlik soruları & eski adım adım tanıtım kaldırıldı; hareketli "Portalları Keşfet!" etiketi, hoşgeldin e-postası, silinmeyen mobil sürüm & canlı IP cihaz yüklülük takibi, kanal varsayılan bildirim ayarları, üye olunmayan gizli portalların her yerden kart penceresi olarak açılması ve gizli portal gönderilerinde sahip kontrollü dış erişim izni eklendi.',
+        category: 'feature',
+        apkSize: '21.0 MB',
+        targetSdk: 'Android 14+ (API 34-36)',
+        architecture: 'arm64-v8a / universal',
+        highlights: [
+            'Bağlantılı Post Bildirimlerinde "Bağlantıyı Aç" Butonu: Ham URL metni temizlenir, doğrudan tarayıcıda veya uygulama içinde bağlantıyı açan native aksiyon butonu sunulur',
+            'Arka Plan Ses Oynatıcı Süre Çizgisi & Başa Sar: Android bildirim panelinde akıcı seekbar kontrolü + ses bittiğinde bildirimin kapanmaması ve "Başa Sar" ikonu ile tek dokunuşta tekrar oynatma',
+            'Büyük/Uzun Harici Paylaşım Desteği: Arka plan 128 KB akış kopyalama, güvenli dosya adı temizliği ve 2 MB parçalı native okuma ile uzun video ve büyük dosyalar sorunsuz aktarılır',
+            'Gizli Portal Koruması, Dış Erişim İzni, Kanal Varsayılan Bildirimleri & Canlı Mobil Sürüm Takibi: Gizli portallarda asla hata ekranına yönlendirilmeden kart penceresi açılır; gönderi sahibi dilerse dış alıntı/bağlantı erişimini açabilir'
+        ],
+        changes: [
+            { type: 'feat', text: 'Native Bağlantı Aksiyonu: OxypaceMessagingService.java ve portalNotificationService.js ile URL ayıklama + "Bağlantıyı Aç" bildirim butonu eklendi.' },
+            { type: 'feat', text: 'Arka Plan Ses Bildirimi: MediaPlaybackService.java, MainActivity.java, ic_media_replay.xml, audioPlaybackManager.js ve PostAttachments.jsx ile akıcı seekbar ve bitişte "Başa Sar" butonu eklendi.' },
+            { type: 'fix', text: 'Büyük Harici Dosya Paylaşımı: MainActivity.java (ShareTargetManager arka plan akış + readSharedFileChunk) ve Portal.jsx ile büyük/uzun video ve dosyaların eklenememe sorunu giderildi.' },
+            { type: 'feat', text: 'Platform İyileştirmeleri: Güvenlik soruları ve eski tanıtım kaldırıldı; "Portalları Keşfet!" etiketi, hoşgeldin e-postası, silinmeyen mobil sürüm & canlı IP cihaz takibi, kanal varsayılan bildirimleri, gizli portal kartı modalı ve dış erişim izni eklendi.' }
+        ],
+        otaUpdates: [
+            { version: '2.7.0-ota.1', date: '19 Aralık 2026', commit: 'HEAD', summary: 'v2.7.0 (versionCode 271) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
+        ],
+        affectedFiles: [
+            'android/app/build.gradle',
+            'android/app/src/main/java/com/oxypace/app/MainActivity.java',
+            'android/app/src/main/java/com/oxypace/app/MediaPlaybackService.java',
+            'android/app/src/main/java/com/oxypace/app/OxypaceMessagingService.java',
+            'android/app/src/main/res/drawable/ic_media_replay.xml',
+            'services/portalNotificationService.js',
+            'client/src/utils/audioPlaybackManager.js',
+            'client/src/components/PostAttachments.jsx',
+            'client/src/pages/Portal.jsx',
+            'client/src/utils/portalNavigation.js'
+        ],
+        filesModified: 39
+    },
     {
         version: 'v2.6.9',
         versionCode: 270,
         releaseDate: '13 Aralık 2026',
         commitHash: '6166a46',
-        status: 'active',
+        status: 'stable',
         title: 'Yeni Krom Marka & Siyah Kapak İkonu, 10 Kategorili Android Bildirim Kanalları, Cihaz Geri Tuşu Çıkışı, Düşük Model Cihaz Optimizasyonu & Kusursuz Akış/Sohbet Dönüşü',
         summary: 'Oxypace Android istemcisinin en kararlı ve kapsamlı sürümü yayınlandı. Yeni metalik krom Oxypace amblemi, yazı logosu, çerçevesiz EVENT HORIZON butonu ve saf siyah arka planlı Android kapak/açılış ikonları eklendi. Android Cihaz Ayarları → Bildirimler alanına 5 grup altında 10 bildirim kategorisi ve 2 aktif servis kanalı tanımlandı (Admin Toplu Sistem Bildirimleri kapatılamaz istisna olarak korundu). Donanım geri tuşuyla çift basışta uygulamadan çıkış, düşük model cihazlarda soğuk açılış donması ve arayüz bozulması giderimi, konferans canlı oda onarımı, anlık sabit sohbet medyaları, derin kaydırmada tam gönderi/sohbet konumuna dönüş, kayıtlı hesap silme onayı ve avatar ayna çevirme özelliği tek bir 19.7 MB optimize APK altında toplandı.',
         category: 'feature',
@@ -55,7 +96,7 @@ export const MOBILE_VERSIONS_DATA = [
             { type: 'fix', text: 'Konferans Canlı Oda, Sabit Sohbet Medyası, Derin Kaydırma Dönüşü, Hesap Onayı & Avatar Ayna: ConferenceChannel.jsx, chatReturnContext.js, feedReturnContext.js, Inbox.jsx, Portal.jsx, ImageCropper.jsx ve routes/media.js güncellendi.' }
         ],
         otaUpdates: [
-            { version: '2.6.9-ota.8', date: '19 Aralık 2026', commit: 'HEAD', summary: 'Güvenlik soruları ve eski adım adım tanıtım kaldırıldı; yeni kullanıcılara hareketli "Portalları Keşfet!" yönlendirme etiketi, hoşgeldin/uygulama indirme e-postası, web girişiyle silinmeyen mobil sürüm & canlı IP cihaz yüklülük takibi, portal kanalları için varsayılan bildirim ayarı, üye olunmayan gizli portalların her yerden portal kartı penceresi olarak açılması ve gizli portal gönderilerinde sahip kontrollü dış erişim (alıntı/bağlantı) izni eklendi.' },
+            { version: '2.6.9-ota.8', date: '19 Aralık 2026', commit: '935c9a4', summary: 'Güvenlik soruları ve eski adım adım tanıtım kaldırıldı; yeni kullanıcılara hareketli "Portalları Keşfet!" yönlendirme etiketi, hoşgeldin/uygulama indirme e-postası, web girişiyle silinmeyen mobil sürüm & canlı IP cihaz yüklülük takibi, portal kanalları için varsayılan bildirim ayarı, üye olunmayan gizli portalların her yerden portal kartı penceresi olarak açılması ve gizli portal gönderilerinde sahip kontrollü dış erişim (alıntı/bağlantı) izni eklendi.' },
             { version: '2.6.9-ota.7', date: '18 Aralık 2026', commit: '8463dd5', summary: 'Mobilde rem ölçeklemesi ile JS sabit piksel yüksekliğinin çakışması giderildi; boş ve tek satır post barı saf 9999px kavisli 3rem kapsül ve tam ortalı +/Gönder hizalamasına kilitlendi.' },
             { version: '2.6.9-ota.6', date: '18 Aralık 2026', commit: 'ef693cd', summary: 'Mobilde boş post barının yer tutucu metin yüzünden erken büyümesi giderildi; boş ve tek satırda saf 48px kavisli görünüm korundu.' },
             { version: '2.6.9-ota.5', date: '18 Aralık 2026', commit: 'e673a1f', summary: 'Portal gönderi barı büyürken Inbox.css 9999px sızıntısı izole edilerek düz yan kenarlı 18px yumuşak köşeli dikdörtgene dönüştürüldü; + butonu sol üstte sabitlendi, Gönder butonu paragrafla aşağı iner hale getirildi ve Twitter/X genişleme dinamikleri uygulandı.' },

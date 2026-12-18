@@ -57,7 +57,9 @@ import {
     getReturnFeedPostsSnapshot,
     pinPostInFeedContainer,
 } from '../utils/feedReturnContext';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const ShareTargetManager = registerPlugin('ShareTargetManager');
 import { registerBackHandler } from '../utils/nativeBackHandler';
 import { getInAppChatReturnTarget } from '../utils/chatReturnContext';
 import './Portal.css';
@@ -359,28 +361,82 @@ const Portal = () => {
                 setMessageText((prev) => (prev ? `${prev}\n${incomingText}` : incomingText));
             }
 
-            // 2. Shared Files (Images, Videos, GIFs, PDFs)
+            // 2. Shared Files (Images, Videos, GIFs, PDFs, Large/Long Media)
             if (Array.isArray(payload.files) && payload.files.length > 0) {
+                const decodeBase64ToBytes = (b64) => {
+                    const byteChars = atob(b64);
+                    const bytes = new Uint8Array(byteChars.length);
+                    for (let i = 0; i < byteChars.length; i++) {
+                        bytes[i] = byteChars.charCodeAt(i);
+                    }
+                    return bytes;
+                };
+
+                const readLargeSharedFileInChunks = async (filePath, mime) => {
+                    const chunkParts = [];
+                    let offset = 0;
+                    const chunkLen = 2 * 1024 * 1024; // 2MB chunks
+                    for (let guard = 0; guard < 1200; guard++) {
+                        const res = await ShareTargetManager.readSharedFileChunk({
+                            path: filePath,
+                            offset,
+                            length: chunkLen,
+                        });
+                        if (res?.data && res.bytesRead > 0) {
+                            chunkParts.push(decodeBase64ToBytes(res.data));
+                            offset += res.bytesRead;
+                        }
+                        if (!res || res.eof || !res.bytesRead) {
+                            break;
+                        }
+                    }
+                    if (chunkParts.length === 0) return null;
+                    return new Blob(chunkParts, { type: mime || 'application/octet-stream' });
+                };
+
+                const hasLargeFile = payload.files.some((f) => !f.base64 && Number(f.size || 0) > 5 * 1024 * 1024);
+                if (hasLargeFile && isSubscribed) {
+                    triggerToast('Paylaşılan dosya hazırlanıyor...', 'info');
+                }
+
                 const convertedFiles = [];
                 for (const f of payload.files) {
                     try {
                         let fileBlob = null;
+                        const mime = f.mimeType || 'application/octet-stream';
                         if (f.base64) {
-                            const byteChars = atob(f.base64);
-                            const byteNums = new Array(byteChars.length);
-                            for (let i = 0; i < byteChars.length; i++) {
-                                byteNums[i] = byteChars.charCodeAt(i);
+                            fileBlob = new Blob([decodeBase64ToBytes(f.base64)], { type: mime });
+                        } else if (f.webPath || f.path) {
+                            const candidateUrls = [];
+                            if (f.webPath) candidateUrls.push(f.webPath);
+                            if (f.path && typeof Capacitor?.convertFileSrc === 'function') {
+                                const converted = Capacitor.convertFileSrc(f.path);
+                                if (converted && !candidateUrls.includes(converted)) {
+                                    candidateUrls.push(converted);
+                                }
                             }
-                            const byteArray = new Uint8Array(byteNums);
-                            fileBlob = new Blob([byteArray], { type: f.mimeType || 'application/octet-stream' });
-                        } else if (f.path && window.Capacitor) {
-                            const fileSrc = window.Capacitor.convertFileSrc(f.path);
-                            const res = await fetch(fileSrc);
-                            fileBlob = await res.blob();
+                            for (const url of candidateUrls) {
+                                try {
+                                    const res = await fetch(url);
+                                    if (res.ok) {
+                                        const blob = await res.blob();
+                                        if (blob && blob.size > 0) {
+                                            fileBlob = blob;
+                                            break;
+                                        }
+                                    }
+                                } catch (_) {
+                                    // Try next candidate URL or chunked fallback
+                                }
+                            }
+                            // Guaranteed native chunk-stream fallback for arbitrarily large/long videos & files
+                            if (!fileBlob && f.path && Capacitor.isNativePlatform()) {
+                                fileBlob = await readLargeSharedFileInChunks(f.path, mime);
+                            }
                         }
-                        if (fileBlob) {
+                        if (fileBlob && fileBlob.size > 0) {
                             const newFile = new File([fileBlob], f.name || 'shared_file', {
-                                type: f.mimeType || fileBlob.type || 'application/octet-stream'
+                                type: mime || fileBlob.type || 'application/octet-stream'
                             });
                             convertedFiles.push(newFile);
                         }

@@ -8906,7 +8906,7 @@ const AdminDashboard = () => {
                                             const mOta = user.lastMobileOtaVersion || user.otaVersion || null;
                                             const mPlatform = user.lastMobilePlatform || (user.appPlatform === 'android' || user.appPlatform === 'ios' ? user.appPlatform : null);
                                             const hasMobile = Boolean(mVer || mCode > 0 || mPlatform);
-                                            const isLatestApk = mCode >= 270;
+                                            const isLatestApk = mCode >= 271;
                                             const installs = Array.isArray(user.mobileInstallations) ? user.mobileInstallations : [];
                                             const latestInstall = installs[0] || null;
                                             const isCurrentlyWeb = user.appPlatform === 'web';
