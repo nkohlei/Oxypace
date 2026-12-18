@@ -206,31 +206,42 @@ const Portal = () => {
         if (!el) return;
         const isSmallViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
         const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-        const minHeight = 46;
         const maxHeight = isSmallViewport
             ? Math.min(240, Math.round(viewportH * 0.34))
             : Math.min(360, Math.round(viewportH * 0.45));
 
-        // Never measure wrapped placeholder text when empty — keep pure 1-line 48px pill shape
+        // Empty state: clear inline height completely so pure rem CSS locks exact 48px (3rem) pill
         if (!el.value) {
-            el.style.height = `${minHeight}px`;
+            el.style.height = '';
             el.style.overflowY = 'hidden';
             setIsComposerExpanded((prev) => (prev ? false : prev));
             return;
         }
 
+        const computed = typeof window !== 'undefined' ? window.getComputedStyle(el) : null;
+        const lineHeight = parseFloat(computed?.lineHeight || '') || 22;
+
         el.style.height = '0px';
         const scrollH = el.scrollHeight;
-        const nextHeight = Math.max(minHeight, Math.min(scrollH, maxHeight));
+        const isMultiLine = el.value.includes('\n') || scrollH > lineHeight * 1.45;
+
+        if (!isMultiLine) {
+            el.style.height = '';
+            el.style.overflowY = 'hidden';
+            setIsComposerExpanded((prev) => (prev ? false : prev));
+            return;
+        }
+
+        const minExpandedHeight = Math.ceil(lineHeight * 2);
+        const nextHeight = Math.max(minExpandedHeight, Math.min(scrollH, maxHeight));
         el.style.height = `${nextHeight}px`;
         el.style.overflowY = scrollH > maxHeight ? 'auto' : 'hidden';
-        const expanded = nextHeight > minHeight + 6;
-        setIsComposerExpanded((prev) => (prev === expanded ? prev : expanded));
+        setIsComposerExpanded((prev) => (prev ? prev : true));
     }, []);
 
     useLayoutEffect(() => {
         resizeComposerTextarea();
-    }, [messageText, currentChannel, canCreatePostInPortal, isMobileView, resizeComposerTextarea]);
+    }, [messageText, currentChannel, canCreatePostInPortal, isMobileView, loading, portal?._id, resizeComposerTextarea]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return undefined;
