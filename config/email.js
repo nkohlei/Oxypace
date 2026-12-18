@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import APP_VERSION_CONFIG from './appVersion.js';
+import { isInternalTestEmail } from '../utils/emailVerifier.js';
 
 const transporter = nodemailer.createTransport({
     host: process.env.EMAIL_HOST,
@@ -12,6 +13,7 @@ const transporter = nodemailer.createTransport({
 });
 
 export const sendVerificationEmail = async (email, username, token) => {
+    if (isInternalTestEmail(email)) return;
     const verificationUrl = `${process.env.CLIENT_URL}/verify-email?token=${token}`;
 
     const mailOptions = {
@@ -53,6 +55,7 @@ export const sendVerificationEmail = async (email, username, token) => {
 };
 
 export const sendPasswordResetEmail = async (email, username, code) => {
+    if (isInternalTestEmail(email)) return;
     const mailOptions = {
         from: process.env.EMAIL_FROM,
         to: email,
@@ -94,7 +97,7 @@ export const sendPasswordResetEmail = async (email, username, code) => {
 };
 
 export const sendWelcomeEmail = async (email, username) => {
-    if (!email || !process.env.EMAIL_HOST || !process.env.EMAIL_USER) {
+    if (!email || isInternalTestEmail(email) || !process.env.EMAIL_HOST || !process.env.EMAIL_USER) {
         return;
     }
 

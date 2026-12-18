@@ -16,7 +16,7 @@ import {
     passwordResetValidation,
     newPasswordValidation,
 } from '../middleware/validation.js';
-import { verifyEmailDomain } from '../utils/emailVerifier.js';
+import { verifyEmailDomain, isInternalTestEmail } from '../utils/emailVerifier.js';
 import { enrollInTanitimPortal } from '../utils/portalAutoEnroll.js';
 import logActivity from '../utils/auditLogger.js';
 
@@ -129,39 +129,39 @@ router.post('/register', registerLimiter, registerValidation, async (req, res) =
             return res.status(400).json({ message: 'Bu kullanıcı adı zaten kullanılıyor' });
         }
 
-        // Create verification token
-        const verificationToken = crypto.randomBytes(32).toString('hex');
+        const isTestEmail = isInternalTestEmail(trimmedEmail);
+
+        // Create verification token (skipped for internal @oxypace.com test accounts)
+        const verificationToken = isTestEmail ? undefined : crypto.randomBytes(32).toString('hex');
 
         // Create user
         const user = await User.create({
-            email,
-            username,
+            email: trimmedEmail,
+            username: trimmedUsername,
             password,
+            isVerified: isTestEmail,
             verificationToken,
             profile: {
-                displayName: username,
+                displayName: trimmedUsername,
             },
         });
 
         // Auto-enroll new user in Oxypace Tanıtım portal
         await enrollInTanitimPortal(user._id);
 
-        // Send welcome & quick-guide email with mobile app download button (non-blocking)
-        if (!user.isBot && user.email) {
-            sendWelcomeEmail(user.email, user.username).catch(() => {});
-        }
-
-        // Send verification email
+        // Send verification email (never send any email to @oxypace.com test addresses)
         let emailSent = false;
-        try {
-            await sendVerificationEmail(email, username, verificationToken);
-            emailSent = true;
-        } catch (emailError) {
-            console.error('⚠️  Email sending failed (auto-verifying user):', emailError.message);
-            // Auto-verify user if email service is not configured
-            user.isVerified = true;
-            user.verificationToken = undefined;
-            await user.save();
+        if (!isTestEmail) {
+            try {
+                await sendVerificationEmail(trimmedEmail, trimmedUsername, verificationToken);
+                emailSent = true;
+            } catch (emailError) {
+                console.error('⚠️  Email sending failed (auto-verifying user):', emailError.message);
+                // Auto-verify user if email service is not configured
+                user.isVerified = true;
+                user.verificationToken = undefined;
+                await user.save();
+            }
         }
 
         logActivity({
@@ -299,8 +299,8 @@ router.post('/login', authLimiter, loginValidation, async (req, res) => {
             });
         }
 
-        // Check if verified (bot accounts are exempt from email verification)
-        if (!user.isVerified && !user.isBot) {
+        // Check if verified (bot accounts and internal @oxypace.com test accounts are exempt)
+        if (!user.isVerified && !user.isBot && !isInternalTestEmail(user.email)) {
             logActivity({
                 user: user._id,
                 username: user.username,

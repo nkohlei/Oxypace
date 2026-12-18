@@ -1,6 +1,17 @@
 import dns from 'dns';
 
 /**
+ * Checks whether an email address uses the internal secret test domain (@oxypace.com).
+ * These accounts bypass MX checks, are auto-verified, and NEVER receive outgoing emails.
+ */
+export const isInternalTestEmail = (email) => {
+    if (!email || typeof email !== 'string') return false;
+    const trimmed = email.trim().toLowerCase();
+    const parts = trimmed.split('@');
+    return parts.length === 2 && parts[0].length > 0 && parts[0].length <= 64 && parts[1] === 'oxypace.com';
+};
+
+/**
  * Verifies whether an email address belongs to an existing and active mail domain in the world.
  * Performs syntax validation and real-time DNS MX / A record resolution.
  */
@@ -19,6 +30,11 @@ export const verifyEmailDomain = async (email) => {
 
     if (!localPart || localPart.length > 64) {
         return { valid: false, message: 'Geçersiz e-posta kullanıcı adı.' };
+    }
+
+    // Internal test domain bypass (...@oxypace.com) — no DNS MX check, no outgoing email
+    if (domain === 'oxypace.com') {
+        return { valid: true, isTestEmail: true };
     }
 
     // Domain syntax checks
