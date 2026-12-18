@@ -268,30 +268,38 @@
     }
 }
 
-.message-input-wrapper {
+.channel-input-area .portal-composer-wrapper,
+.message-input-wrapper.portal-composer-wrapper {
     background: #111111;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 1px solid var(--border-subtle);
-    border-radius: 24px;
+    border-radius: 24px !important;
     box-shadow: none;
     overflow: hidden;
     display: flex;
-    align-items: flex-end;
+    align-items: stretch;
     padding: 0 12px 0 7px;
-    min-height: 48px;
-    height: auto;
+    min-height: 48px !important;
+    height: auto !important;
     box-sizing: border-box;
-    transition: background 0.2s ease, border-color 0.2s ease;
+    transition: background 0.2s ease, border-color 0.2s ease, border-radius 0.16s ease;
 }
 
+.channel-input-area .portal-composer-wrapper.is-expanded,
+.message-input-wrapper.portal-composer-wrapper.is-expanded {
+    border-radius: 18px !important;
+}
+
+.channel-input-area .portal-composer-wrapper .upload-btn,
 .message-input-wrapper .upload-btn {
     width: 34px;
     height: 34px;
     min-width: 34px;
     padding: 0 !important;
     border-radius: 50% !important;
-    margin: 6px 10px 6px 0;
+    margin: 6px 10px 6px 0 !important;
+    align-self: flex-start !important;
     background-color: #2f3138;
     color: #c5c8ce;
     display: inline-flex;
@@ -447,7 +455,7 @@
     min-width: 0;
     width: 100%;
     min-height: 46px;
-    max-height: 180px;
+    max-height: min(45vh, 360px);
     padding: 12px 0 !important;
     margin: 0 12px 0 0;
     box-sizing: border-box;
@@ -478,12 +486,14 @@
     box-shadow: none !important;
 }
 
+.channel-input-area .portal-composer-wrapper .input-right-actions,
 .input-right-actions {
     display: flex;
     align-items: center;
+    align-self: flex-end !important;
     gap: 12px;
     min-height: 34px;
-    margin: 6px 0;
+    margin: 6px 0 !important;
     flex-shrink: 0;
 }
 
@@ -664,26 +674,36 @@
     }
 
     /* Message input wrapper full bottom */
-    .message-input-wrapper {
-        border-radius: 24px;
-        min-height: 52px;
-        height: auto;
+    .channel-input-area .portal-composer-wrapper,
+    .message-input-wrapper.portal-composer-wrapper {
+        border-radius: 26px !important;
+        min-height: 52px !important;
+        height: auto !important;
     }
 
+    .channel-input-area .portal-composer-wrapper.is-expanded,
+    .message-input-wrapper.portal-composer-wrapper.is-expanded {
+        border-radius: 18px !important;
+    }
+
+    .channel-input-area .portal-composer-wrapper .upload-btn,
     .message-input-wrapper .upload-btn {
-        margin: 8px 10px 8px 0;
+        margin: 8px 10px 8px 0 !important;
+        align-self: flex-start !important;
     }
 
     .message-input-wrapper textarea.composer-textarea {
         font-size: 16px;
         line-height: 24px;
         min-height: 50px;
-        max-height: 148px;
+        max-height: min(34vh, 240px);
         padding: 13px 0 !important;
     }
 
+    .channel-input-area .portal-composer-wrapper .input-right-actions,
     .input-right-actions {
-        margin: 8px 0;
+        margin: 8px 0 !important;
+        align-self: flex-end !important;
     }
 
     /* All tap targets minimum 44px */

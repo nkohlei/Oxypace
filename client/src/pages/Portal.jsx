@@ -199,18 +199,24 @@ const Portal = () => {
     const plusMenuRef = useRef(null);
     const plusButtonRef = useRef(null);
     const composerTextareaRef = useRef(null);
+    const [isComposerExpanded, setIsComposerExpanded] = useState(false);
 
     const resizeComposerTextarea = useCallback(() => {
         const el = composerTextareaRef.current;
         if (!el) return;
         const isSmallViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+        const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
         const minHeight = isSmallViewport ? 50 : 46;
-        const maxHeight = isSmallViewport ? 148 : 180;
+        const maxHeight = isSmallViewport
+            ? Math.min(240, Math.round(viewportH * 0.34))
+            : Math.min(360, Math.round(viewportH * 0.45));
         el.style.height = '0px';
         const scrollH = el.scrollHeight;
         const nextHeight = Math.max(minHeight, Math.min(scrollH, maxHeight));
         el.style.height = `${nextHeight}px`;
         el.style.overflowY = scrollH > maxHeight ? 'auto' : 'hidden';
+        const expanded = nextHeight > minHeight + 6;
+        setIsComposerExpanded((prev) => (prev === expanded ? prev : expanded));
     }, []);
 
     useLayoutEffect(() => {
@@ -2814,7 +2820,7 @@ const Portal = () => {
                                                                             <span>Hayalet Modu: Salt okunur izleme modundasınız. Kanalda mesaj ve gönderi paylaşılamaz.</span>
                                                                         </div>
                                                                     ) : (
-                                                                        <div className="message-input-wrapper">
+                                                                        <div className={`message-input-wrapper portal-composer-wrapper${isComposerExpanded ? ' is-expanded' : ''}`}>
                                                                             <button
                                                                                 ref={plusButtonRef}
                                                                                 type="button"
