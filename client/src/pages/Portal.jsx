@@ -206,10 +206,19 @@ const Portal = () => {
         if (!el) return;
         const isSmallViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
         const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-        const minHeight = isSmallViewport ? 50 : 46;
+        const minHeight = 46;
         const maxHeight = isSmallViewport
             ? Math.min(240, Math.round(viewportH * 0.34))
             : Math.min(360, Math.round(viewportH * 0.45));
+
+        // Never measure wrapped placeholder text when empty — keep pure 1-line 48px pill shape
+        if (!el.value) {
+            el.style.height = `${minHeight}px`;
+            el.style.overflowY = 'hidden';
+            setIsComposerExpanded((prev) => (prev ? false : prev));
+            return;
+        }
+
         el.style.height = '0px';
         const scrollH = el.scrollHeight;
         const nextHeight = Math.max(minHeight, Math.min(scrollH, maxHeight));

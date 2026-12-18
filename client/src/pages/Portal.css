@@ -249,7 +249,7 @@
     }
 
     .message-input-wrapper {
-        min-height: 52px;
+        min-height: 48px;
         height: auto;
     }
 
@@ -673,11 +673,11 @@
         border-color: rgba(0, 0, 0, 0.08) !important;
     }
 
-    /* Message input wrapper full bottom */
+    /* Message input wrapper: preserve exact pure 48px pill shape on mobile until text wraps */
     .channel-input-area .portal-composer-wrapper,
     .message-input-wrapper.portal-composer-wrapper {
-        border-radius: 26px !important;
-        min-height: 52px !important;
+        border-radius: 24px !important;
+        min-height: 48px !important;
         height: auto !important;
     }
 
@@ -688,21 +688,21 @@
 
     .channel-input-area .portal-composer-wrapper .upload-btn,
     .message-input-wrapper .upload-btn {
-        margin: 8px 10px 8px 0 !important;
+        margin: 6px 10px 6px 0 !important;
         align-self: flex-start !important;
     }
 
     .message-input-wrapper textarea.composer-textarea {
-        font-size: 16px;
-        line-height: 24px;
-        min-height: 50px;
+        font-size: 15px !important;
+        line-height: 22px !important;
+        min-height: 46px;
         max-height: min(34vh, 240px);
-        padding: 13px 0 !important;
+        padding: 12px 0 !important;
     }
 
     .channel-input-area .portal-composer-wrapper .input-right-actions,
     .input-right-actions {
-        margin: 8px 0 !important;
+        margin: 6px 0 !important;
         align-self: flex-end !important;
     }
 
