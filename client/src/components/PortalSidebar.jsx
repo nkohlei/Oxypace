@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, memo, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useMemo, memo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
@@ -11,7 +11,7 @@ import { isPerfLiteActive } from '../utils/performanceMode';
 import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import { prefetchPortal, prefetchExplore, prefetchInbox } from '../utils/bootPrefetch';
 import { preloadPortals } from '../utils/preloadUtils';
-import { MessageSquare, Compass, Plus, Save, ArrowUpDown } from 'lucide-react';
+import { MessageSquare, Compass, Plus, Save, ArrowUpDown, Sparkles } from 'lucide-react';
 import './PortalSidebar.css';
 
 const PortalUploadRing = memo(({ portalId }) => {
@@ -35,7 +35,7 @@ const PortalUploadRing = memo(({ portalId }) => {
 
 const PortalSidebar = () => {
     const { user, isAuthenticated, updateUser, refreshUser } = useAuth();
-    const { closeSidebar, toggleSidebar } = useUI();
+    const { closeSidebar, toggleSidebar, isSidebarOpen, mobileChannelOpen } = useUI();
     const unreadPostsByPortal = useGlobalStore(state => state.unreadPostsByPortal);
     const unreadPostsByChannel = useGlobalStore(state => state.unreadPostsByChannel);
     const clearUnreadForPortal = useGlobalStore(state => state.clearUnreadForPortal);
@@ -110,6 +110,74 @@ const PortalSidebar = () => {
     const [isReordering, setIsReordering] = useState(false);
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
+    const discoverBtnRef = useRef(null);
+    const [discoverCalloutPos, setDiscoverCalloutPos] = useState(null);
+
+    // Show "Portalları Keşfet!" animated pointer only for users who have no joined portals other than Oxypace Tanıtım
+    const shouldShowDiscoverGuide = useMemo(() => {
+        if (!isAuthenticated || !user || user.isBot) return false;
+        if (isReordering || location.pathname === '/search') return false;
+
+        const uniqueIds = new Set();
+        const namedPortals = [];
+        const collect = (list) => {
+            if (!Array.isArray(list)) return;
+            for (const p of list) {
+                if (!p) continue;
+                const pid = (typeof p === 'object' ? (p._id || p.id) : p)?.toString();
+                if (pid) uniqueIds.add(pid);
+                if (typeof p === 'object' && p.name) namedPortals.push(p);
+            }
+        };
+        collect(orderedPortals);
+        collect(user.joinedPortals);
+        collect(user.portals);
+
+        if (uniqueIds.size > 1) return false;
+        if (uniqueIds.size === 0) return true;
+        // Exactly 1 portal: show only when confirmed to be Oxypace Tanıtım
+        return namedPortals.some((p) => /Oxypace\s*Tan[ıi]t[ıi]m/i.test(String(p.name || '')));
+    }, [isAuthenticated, user, orderedPortals, isReordering, location.pathname]);
+
+    useEffect(() => {
+        if (!shouldShowDiscoverGuide) {
+            setDiscoverCalloutPos(null);
+            return;
+        }
+        const updatePos = () => {
+            const el = discoverBtnRef.current;
+            if (!el) {
+                setDiscoverCalloutPos(null);
+                return;
+            }
+            const rect = el.getBoundingClientRect();
+            const isVisible =
+                rect.width > 0 &&
+                rect.height > 0 &&
+                rect.left >= -2 &&
+                rect.right <= window.innerWidth &&
+                rect.top >= 0 &&
+                rect.bottom <= window.innerHeight;
+            if (!isVisible) {
+                setDiscoverCalloutPos(null);
+                return;
+            }
+            setDiscoverCalloutPos({
+                top: Math.round(rect.top + rect.height / 2),
+                left: Math.round(rect.right + 10),
+            });
+        };
+
+        updatePos();
+        const t1 = setTimeout(updatePos, 180);
+        const t2 = setTimeout(updatePos, 420);
+        window.addEventListener('resize', updatePos, { passive: true });
+        return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+            window.removeEventListener('resize', updatePos);
+        };
+    }, [shouldShowDiscoverGuide, isSidebarOpen, mobileChannelOpen, location.pathname]);
 
     useEffect(() => {
         // Collect and merge portals from both user.portals and user.joinedPortals
@@ -393,8 +461,9 @@ const PortalSidebar = () => {
                 {/* Bottom Actions: Create Portal and Sidebar Toggle */}
                 <div className="sidebar-bottom-actions">
                     <div
+                        ref={discoverBtnRef}
                         id="tour-step-discover"
-                        className={`sidebar-item ${isActive('/search') ? 'active' : ''}`}
+                        className={`sidebar-item ${isActive('/search') ? 'active' : ''} ${shouldShowDiscoverGuide ? 'discover-guide-highlight' : ''}`}
                         onClick={() => handleNavigation('/search')}
                         onMouseEnter={prefetchExplore}
                         onPointerDown={prefetchExplore}
@@ -434,6 +503,25 @@ const PortalSidebar = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Animated "Portalları Keşfet!" pointer callout for brand-new users */}
+            {shouldShowDiscoverGuide && discoverCalloutPos && createPortal(
+                <button
+                    type="button"
+                    className="discover-guide-callout"
+                    style={{
+                        top: `${discoverCalloutPos.top}px`,
+                        left: `${discoverCalloutPos.left}px`,
+                    }}
+                    onClick={() => handleNavigation('/search')}
+                    aria-label="Portalları Keşfet"
+                >
+                    <span className="discover-guide-arrow" aria-hidden="true" />
+                    <Sparkles size={14} strokeWidth={2.3} className="discover-guide-sparkle" />
+                    <span className="discover-guide-text">Portalları Keşfet!</span>
+                </button>,
+                document.body
+            )}
 
             {/* Create Portal Modal - Lazy-loaded & rendered at root level to bypass sidebar transforms */}
             {showCreateModal && createPortal(

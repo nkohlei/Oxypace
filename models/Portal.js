@@ -197,6 +197,10 @@ const portalSchema = new mongoose.Schema(
                     type: Boolean,
                     default: false,
                 },
+                defaultNotificationsEnabled: {
+                    type: Boolean,
+                    default: true,
+                },
                 order: {
                     type: Number,
                     default: 0,

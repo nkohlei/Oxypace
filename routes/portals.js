@@ -679,8 +679,17 @@ router.get('/:id', optionalProtect, mongoIdValidation('id'), async (req, res) =>
             portalObj.isRequested = false;
         }
 
-        // Filter out private channels for non-members
-        if (!portalObj.isMember) {
+        // Non-member visiting a private portal: return card metadata ONLY (zero internal channels, member lists, or alerts)
+        if (portal.privacy === 'private' && !portalObj.isMember && !req.user?.isAdmin) {
+            portalObj.memberCount = (portalObj.members || []).length;
+            portalObj.channels = [];
+            portalObj.members = [];
+            portalObj.admins = [];
+            portalObj.allowedUsers = [];
+            portalObj.joinRequests = [];
+            portalObj.alerts = [];
+        } else if (!portalObj.isMember) {
+            // Public/restricted portal non-member: filter out private channels
             portalObj.channels = portalObj.channels.filter((ch) => !ch.isPrivate);
         }
 
@@ -1561,7 +1570,7 @@ router.put('/:id/channels/reorder', protect, mongoIdValidation('id'), async (req
 // @access  Private (Owner/Admin)
 router.put('/:id/channels/:channelId', protect, mongoIdValidation('id'), mongoIdValidation('channelId'), async (req, res) => {
     try {
-        const { name, isPrivate, type, description, isReadOnly, maxParticipants, roomMode } = req.body;
+        const { name, isPrivate, type, description, isReadOnly, defaultNotificationsEnabled, maxParticipants, roomMode } = req.body;
         const portal = await Portal.findById(req.params.id);
         if (!portal) {
             return res.status(404).json({ message: 'Portal not found' });
@@ -1612,6 +1621,9 @@ router.put('/:id/channels/:channelId', protect, mongoIdValidation('id'), mongoId
         }
         if (isReadOnly !== undefined) {
             channel.isReadOnly = Boolean(isReadOnly);
+        }
+        if (defaultNotificationsEnabled !== undefined) {
+            channel.defaultNotificationsEnabled = Boolean(defaultNotificationsEnabled);
         }
         if (description !== undefined && typeof description === 'string') {
             channel.description = description.trim().slice(0, 200);
@@ -1892,13 +1904,18 @@ router.get('/:id/notifications', protect, async (req, res) => {
         const user = await User.findById(req.user._id);
         const settings = user.portalNotificationSettings?.find(
             (s) => s.portal && s.portal.toString() === portal._id.toString()
-        ) || { isAllMuted: false, mutedChannels: [] };
+        ) || { isAllMuted: false, mutedChannels: [], unmutedChannels: [] };
 
         const isUserAdmin = isAdmin || isOwner;
 
         const responseData = {
             isAllMuted: settings.isAllMuted,
-            mutedChannels: settings.mutedChannels,
+            mutedChannels: settings.mutedChannels || [],
+            unmutedChannels: settings.unmutedChannels || [],
+            channelDefaults: (portal.channels || []).map((c) => ({
+                _id: c._id,
+                defaultNotificationsEnabled: c.defaultNotificationsEnabled !== false,
+            })),
             isAdmin: isUserAdmin,
         };
 
@@ -1974,7 +1991,7 @@ router.get('/:id/notifications', protect, async (req, res) => {
 // @access  Private
 router.put('/:id/notifications', protect, async (req, res) => {
     try {
-        const { isAllMuted, mutedChannels } = req.body;
+        const { isAllMuted, mutedChannels, unmutedChannels } = req.body;
         const portal = await Portal.findById(req.params.id);
 
         if (!portal) {
@@ -2006,11 +2023,15 @@ router.put('/:id/notifications', protect, async (req, res) => {
             if (mutedChannels !== undefined) {
                 user.portalNotificationSettings[settingIndex].mutedChannels = mutedChannels;
             }
+            if (unmutedChannels !== undefined) {
+                user.portalNotificationSettings[settingIndex].unmutedChannels = unmutedChannels;
+            }
         } else {
             user.portalNotificationSettings.push({
                 portal: portal._id,
                 isAllMuted: isAllMuted || false,
                 mutedChannels: mutedChannels || [],
+                unmutedChannels: unmutedChannels || [],
             });
         }
 
@@ -2021,6 +2042,7 @@ router.put('/:id/notifications', protect, async (req, res) => {
             message: 'Bildirim ayarları güncellendi',
             isAllMuted: isAllMuted !== undefined ? isAllMuted : false,
             mutedChannels: mutedChannels || [],
+            unmutedChannels: unmutedChannels || [],
             portalNotificationSettings: user.portalNotificationSettings
         });
     } catch (error) {

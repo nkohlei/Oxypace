@@ -10,6 +10,7 @@ import { extractFirstUrl } from '../utils/linkify';
 import VideoPlayer from './VideoPlayer';
 import UserAvatar from './UserAvatar';
 import PostImageGallery from './PostImageGallery';
+import { openPortalSafe } from '../utils/portalNavigation';
 
 const QuotedPost = ({ quotedPost, viewer, depth = 0 }) => {
     const navigate = useNavigate();
@@ -82,14 +83,14 @@ const QuotedPost = ({ quotedPost, viewer, depth = 0 }) => {
         return 'şimdi';
     };
 
-    // Privacy Check
+    // Privacy Check (respect author's explicit isPubliclyAccessible toggle for external quotes)
     const portal = activePost.portal;
-    if (portal && (portal.privacy === 'private' || portal.privacy === 'restricted')) {
+    if (portal && (portal.privacy === 'private' || portal.privacy === 'restricted') && !activePost.isPubliclyAccessible) {
         const isMember = viewer?._id && portal.members?.some(id => String(id) === String(viewer._id));
         const isAllowed = viewer?._id && portal.allowedUsers?.some(id => String(id) === String(viewer._id));
         const isAuthor = viewer?._id === (activePost.author?._id || activePost.author);
 
-        if (!isMember && !isAllowed && !isAuthor) {
+        if (!isMember && !isAllowed && !isAuthor && !viewer?.isAdmin) {
             return (
                 <div className="quoted-post-container private">
                     <p className="private-message">Bu gönderi gizli bir portala ait.</p>
@@ -165,7 +166,17 @@ const QuotedPost = ({ quotedPost, viewer, depth = 0 }) => {
                     <Link
                         to={`/portal/${activePost.portal._id}`}
                         className="quoted-portal-tag"
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openPortalSafe({
+                                portal: activePost.portal,
+                                portalId: activePost.portal._id,
+                                route: `/portal/${activePost.portal._id}`,
+                                user: viewer,
+                                navigate,
+                            });
+                        }}
                     >
                         {activePost.portal.avatar && (
                             <img

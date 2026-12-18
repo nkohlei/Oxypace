@@ -406,7 +406,7 @@ router.post('/:id/forward', protect, mongoIdValidation('id'), async (req, res) =
                         },
                         {
                             path: 'portal',
-                            select: 'name',
+                            select: 'name privacy members allowedUsers avatar lowResAvatar banner description badges isVerified customBadge',
                         },
                     ],
                 })
@@ -691,7 +691,7 @@ router.post(
                         },
                         {
                             path: 'portal',
-                            select: 'name',
+                            select: 'name privacy members allowedUsers avatar lowResAvatar banner description badges isVerified customBadge',
                         },
                     ],
                 })
@@ -785,7 +785,7 @@ router.get('/conversations', protect, async (req, res) => {
                         },
                         {
                             path: 'portal',
-                            select: 'name',
+                            select: 'name privacy members allowedUsers avatar lowResAvatar banner description badges isVerified customBadge',
                         },
                     ],
                 })
@@ -909,7 +909,7 @@ router.get('/:userId', protect, mongoIdValidation('userId'), async (req, res) =>
                     },
                     {
                         path: 'portal',
-                        select: 'name',
+                        select: 'name privacy members allowedUsers avatar lowResAvatar banner description badges isVerified customBadge',
                     },
                 ],
             })

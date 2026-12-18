@@ -643,13 +643,8 @@ router.get('/me', protect, async (req, res) => {
             ).exec().catch(err => console.error('Self heal target followRequests error:', err));
         }
 
-        if (userObj.securityAnswers) {
-            userObj.securityAnswers = userObj.securityAnswers.map(item => ({
-                question: item.question,
-                answer: item.answer || ''
-            }));
-        }
-        userObj.securityQuestionsConfigured = Boolean(user.isBot || (user.securityAnswers && user.securityAnswers.length >= 2));
+        userObj.securityAnswers = [];
+        userObj.securityQuestionsConfigured = true;
 
         res.json(userObj);
     } catch (error) {
@@ -954,24 +949,140 @@ router.get('/devices', protect, async (req, res) => {
 });
 
 // @route   POST /api/users/sync-version
-// @desc    Sync user app version and platform for admin tracking and version notifications
+// @desc    Sync user app version and platform for admin tracking and live IP/device install status
 // @access  Private
 router.post('/sync-version', protect, async (req, res) => {
     try {
-        const { appVersion, versionCode, platform, otaVersion } = req.body;
+        const { appVersion, versionCode, platform, otaVersion, deviceId, deviceName } = req.body || {};
+        const normalizedPlatform = String(platform || 'web').trim().toLowerCase();
+        const isNativeMobile = normalizedPlatform === 'android' || normalizedPlatform === 'ios';
+        const clientIp = getClientIp(req) || '';
+        const now = new Date();
+
+        const existingUser = await User.findById(req.user._id).select(
+            'appVersion versionCode otaVersion appPlatform lastMobileAppVersion lastMobileVersionCode lastMobileOtaVersion lastMobilePlatform lastMobileSeenAt lastMobileIP mobileInstallations'
+        );
+        if (!existingUser) {
+            return res.status(404).json({ message: 'Kullanıcı bulunamadı' });
+        }
+
         const updateData = {
-            appPlatform: platform || 'web',
-            lastAppSyncAt: new Date()
+            appPlatform: normalizedPlatform,
+            lastAppSyncAt: now,
         };
-        if (appVersion) updateData.appVersion = String(appVersion).trim();
-        if (typeof versionCode === 'number' && !Number.isNaN(versionCode)) updateData.versionCode = versionCode;
-        if (otaVersion && typeof otaVersion === 'string' && otaVersion.trim()) {
-            updateData.otaVersion = otaVersion.trim();
-            updateData.lastOtaSyncAt = new Date();
+        if (clientIp) {
+            updateData.lastIP = clientIp;
+        }
+
+        const parsedVersionCode = Number(versionCode);
+        const validVersionCode = Number.isFinite(parsedVersionCode) && parsedVersionCode > 0 ? parsedVersionCode : 0;
+        const cleanAppVersion = appVersion && String(appVersion).trim() && String(appVersion).trim().toLowerCase() !== 'web'
+            ? String(appVersion).trim()
+            : null;
+        const cleanOtaVersion = otaVersion && typeof otaVersion === 'string' && otaVersion.trim()
+            ? otaVersion.trim()
+            : null;
+
+        if (isNativeMobile) {
+            if (cleanAppVersion) {
+                updateData.appVersion = cleanAppVersion;
+                updateData.lastMobileAppVersion = cleanAppVersion;
+            }
+            if (validVersionCode > 0) {
+                updateData.versionCode = validVersionCode;
+                updateData.lastMobileVersionCode = validVersionCode;
+            }
+            if (cleanOtaVersion) {
+                updateData.otaVersion = cleanOtaVersion;
+                updateData.lastOtaSyncAt = now;
+                updateData.lastMobileOtaVersion = cleanOtaVersion;
+            }
+            updateData.lastMobilePlatform = normalizedPlatform;
+            updateData.lastMobileSeenAt = now;
+            if (clientIp) {
+                updateData.lastMobileIP = clientIp;
+            }
+
+            // Upsert live per-device / per-IP mobile installation record
+            const installs = Array.isArray(existingUser.mobileInstallations)
+                ? existingUser.mobileInstallations.map((item) => (typeof item.toObject === 'function' ? item.toObject() : { ...item }))
+                : [];
+            const cleanDevId = String(deviceId || '').trim();
+            const cleanDevName = String(deviceName || (normalizedPlatform === 'ios' ? 'iOS Cihaz' : 'Android Cihaz')).trim();
+
+            const matchIdx = installs.findIndex((entry) => {
+                if (cleanDevId && entry.deviceId && entry.deviceId === cleanDevId) return true;
+                if (!cleanDevId && clientIp && entry.ip === clientIp && entry.platform === normalizedPlatform) return true;
+                return false;
+            });
+
+            if (matchIdx >= 0) {
+                installs[matchIdx] = {
+                    ...installs[matchIdx],
+                    deviceId: cleanDevId || installs[matchIdx].deviceId || '',
+                    deviceName: cleanDevName || installs[matchIdx].deviceName || 'Android Cihaz',
+                    platform: normalizedPlatform,
+                    appVersion: cleanAppVersion || installs[matchIdx].appVersion || null,
+                    versionCode: validVersionCode || installs[matchIdx].versionCode || 0,
+                    otaVersion: cleanOtaVersion || installs[matchIdx].otaVersion || null,
+                    ip: clientIp || installs[matchIdx].ip || '',
+                    isInstalled: true,
+                    lastSeenAt: now,
+                };
+            } else {
+                installs.unshift({
+                    deviceId: cleanDevId,
+                    deviceName: cleanDevName,
+                    platform: normalizedPlatform,
+                    appVersion: cleanAppVersion,
+                    versionCode: validVersionCode,
+                    otaVersion: cleanOtaVersion,
+                    ip: clientIp,
+                    isInstalled: true,
+                    firstSeenAt: now,
+                    lastSeenAt: now,
+                });
+            }
+
+            // Keep latest 12 mobile installations sorted by recency
+            installs.sort((a, b) => new Date(b.lastSeenAt || 0) - new Date(a.lastSeenAt || 0));
+            updateData.mobileInstallations = installs.slice(0, 12);
+        } else {
+            // Web login: NEVER overwrite sticky lastMobile* fields!
+            // Backfill legacy mobile version fields if this user previously synced on Android/iOS
+            const prevPlatform = String(existingUser.appPlatform || '').toLowerCase();
+            if (
+                !existingUser.lastMobileAppVersion &&
+                (prevPlatform === 'android' || prevPlatform === 'ios') &&
+                existingUser.appVersion &&
+                String(existingUser.appVersion).toLowerCase() !== 'web'
+            ) {
+                updateData.lastMobileAppVersion = existingUser.appVersion;
+                updateData.lastMobileVersionCode = Number(existingUser.versionCode) || 0;
+                updateData.lastMobileOtaVersion = existingUser.otaVersion || null;
+                updateData.lastMobilePlatform = prevPlatform;
+                updateData.lastMobileSeenAt = existingUser.lastAppSyncAt || now;
+            }
         }
 
         const user = await User.findByIdAndUpdate(req.user._id, { $set: updateData }, { new: true })
-            .select('appVersion versionCode otaVersion appPlatform lastAppSyncAt lastOtaSyncAt');
+            .select(
+                'appVersion versionCode otaVersion appPlatform lastAppSyncAt lastOtaSyncAt lastMobileAppVersion lastMobileVersionCode lastMobileOtaVersion lastMobilePlatform lastMobileSeenAt lastMobileIP mobileInstallations'
+            );
+
+        if (global.io && isNativeMobile) {
+            global.io.to('admin_presence').emit('admin_mobile_install_update', {
+                userId: String(req.user._id),
+                lastMobileAppVersion: user.lastMobileAppVersion,
+                lastMobileVersionCode: user.lastMobileVersionCode,
+                lastMobileOtaVersion: user.lastMobileOtaVersion,
+                lastMobilePlatform: user.lastMobilePlatform,
+                lastMobileSeenAt: user.lastMobileSeenAt,
+                lastMobileIP: user.lastMobileIP,
+                mobileInstallations: user.mobileInstallations || [],
+            });
+        }
+
         res.json({ success: true, user });
     } catch (err) {
         console.error('sync-version error:', err);

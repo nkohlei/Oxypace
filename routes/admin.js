@@ -215,7 +215,7 @@ router.get('/users', protect, requirePermission('canManageUsers'), async (req, r
         }
 
         const users = await User.find(query)
-            .select('username email profile verificationBadge customBadge isVerified isAdmin isBot isBanned banReason banExpiresAt isShadowbanned lastIP registeredDevices followerCount followingCount postCount isTouristAdmin touristAdminExpiresAt touristAdminPermissions assignedBy createdAt lastActive recoveryStatus joinedPortals isDeleted deletedAt deletionReason status appVersion versionCode otaVersion appPlatform lastAppSyncAt lastOtaSyncAt')
+            .select('username email profile verificationBadge customBadge isVerified isAdmin isBot isBanned banReason banExpiresAt isShadowbanned lastIP registeredDevices followerCount followingCount postCount isTouristAdmin touristAdminExpiresAt touristAdminPermissions assignedBy createdAt lastActive recoveryStatus joinedPortals isDeleted deletedAt deletionReason status appVersion versionCode otaVersion appPlatform lastAppSyncAt lastOtaSyncAt lastMobileAppVersion lastMobileVersionCode lastMobileOtaVersion lastMobilePlatform lastMobileSeenAt lastMobileIP mobileInstallations')
             .populate('joinedPortals', 'name avatar members channels')
             .sort({ createdAt: -1 })
             .limit(100)
@@ -352,6 +352,12 @@ router.get('/users/:id/dossier', protect, requirePermission('users', 'details'),
         // Aggregate unique IP addresses known for this user
         const ipSet = new Set();
         if (user.lastIP) ipSet.add(user.lastIP);
+        if (user.lastMobileIP) ipSet.add(user.lastMobileIP);
+        if (Array.isArray(user.mobileInstallations)) {
+            user.mobileInstallations.forEach((inst) => {
+                if (inst?.ip) ipSet.add(inst.ip);
+            });
+        }
         if (Array.isArray(user.registeredDevices)) {
             user.registeredDevices.forEach(d => {
                 if (d.lastIP) ipSet.add(d.lastIP);
@@ -3399,8 +3405,8 @@ router.get('/app-versions', protect, requirePermission('canManageUsers'), async 
             isDeleted: { $ne: true },
             isBot: { $ne: true }
         })
-            .select('username profile.displayName profile.avatar profile.lowResAvatar appPlatform appVersion versionCode otaVersion lastAppSyncAt lastOtaSyncAt lastActive')
-            .sort({ lastAppSyncAt: -1, lastActive: -1 })
+            .select('username profile.displayName profile.avatar profile.lowResAvatar appPlatform appVersion versionCode otaVersion lastAppSyncAt lastOtaSyncAt lastActive lastIP lastMobileAppVersion lastMobileVersionCode lastMobileOtaVersion lastMobilePlatform lastMobileSeenAt lastMobileIP mobileInstallations')
+            .sort({ lastMobileSeenAt: -1, lastAppSyncAt: -1, lastActive: -1 })
             .lean();
 
         let totalAndroid = 0;
@@ -3409,17 +3415,20 @@ router.get('/app-versions', protect, requirePermission('canManageUsers'), async 
         let upToDateOta = 0;
         let totalWeb = 0;
         const versionCounts = new Map();
+        const ipInstallMap = new Map();
 
         const formattedUsers = users.map((u) => {
-            const platform = u.appPlatform || 'web';
-            const versionCode = Number(u.versionCode) || 0;
-            const appVersion = u.appVersion || (platform === 'web' ? 'Web' : null);
-            const otaVersion = u.otaVersion || null;
-            const isAndroid = platform === 'android';
-            const isApkUpToDate = isAndroid && versionCode >= APP_VERSION_CONFIG.versionCode;
-            const isOtaUpToDate = isAndroid && otaVersion === APP_VERSION_CONFIG.otaVersion;
+            const currentPlatform = u.appPlatform || 'web';
+            const stickyMobilePlatform = u.lastMobilePlatform || (currentPlatform === 'android' || currentPlatform === 'ios' ? currentPlatform : null);
+            const mobileAppVersion = u.lastMobileAppVersion || ((currentPlatform === 'android' || currentPlatform === 'ios') && u.appVersion && u.appVersion !== 'Web' ? u.appVersion : null);
+            const mobileVersionCode = Number(u.lastMobileVersionCode) || ((currentPlatform === 'android' || currentPlatform === 'ios') ? Number(u.versionCode) || 0 : 0);
+            const mobileOtaVersion = u.lastMobileOtaVersion || u.otaVersion || null;
+            const hasMobileHistory = Boolean(mobileAppVersion || mobileVersionCode > 0 || stickyMobilePlatform === 'android' || stickyMobilePlatform === 'ios');
 
-            if (isAndroid) {
+            const isApkUpToDate = hasMobileHistory && mobileVersionCode >= APP_VERSION_CONFIG.versionCode;
+            const isOtaUpToDate = hasMobileHistory && mobileOtaVersion === APP_VERSION_CONFIG.otaVersion;
+
+            if (hasMobileHistory) {
                 totalAndroid += 1;
                 if (isApkUpToDate) {
                     upToDateApk += 1;
@@ -3429,25 +3438,55 @@ router.get('/app-versions', protect, requirePermission('canManageUsers'), async 
                 if (isOtaUpToDate) {
                     upToDateOta += 1;
                 }
-                const key = appVersion ? `v${appVersion} (${versionCode})` : 'Bilinmiyor';
+                const key = mobileAppVersion ? `v${mobileAppVersion} (${mobileVersionCode})` : 'Bilinmiyor';
                 versionCounts.set(key, {
                     label: key,
-                    versionCode,
+                    versionCode: mobileVersionCode,
                     count: (versionCounts.get(key)?.count || 0) + 1
                 });
             } else {
                 totalWeb += 1;
             }
 
+            const installs = Array.isArray(u.mobileInstallations) ? u.mobileInstallations : [];
+            installs.forEach((inst) => {
+                if (!inst?.ip) return;
+                const ipKey = `${inst.ip}__${inst.deviceId || inst.deviceName || 'device'}`;
+                const prev = ipInstallMap.get(ipKey);
+                if (!prev || new Date(inst.lastSeenAt || 0) > new Date(prev.lastSeenAt || 0)) {
+                    ipInstallMap.set(ipKey, {
+                        ip: inst.ip,
+                        deviceId: inst.deviceId || '',
+                        deviceName: inst.deviceName || 'Android Cihaz',
+                        platform: inst.platform || 'android',
+                        appVersion: inst.appVersion || mobileAppVersion,
+                        versionCode: inst.versionCode || mobileVersionCode,
+                        otaVersion: inst.otaVersion || mobileOtaVersion,
+                        isInstalled: inst.isInstalled !== false,
+                        lastSeenAt: inst.lastSeenAt || u.lastMobileSeenAt || u.lastAppSyncAt || null,
+                        username: u.username,
+                        userId: u._id,
+                    });
+                }
+            });
+
             return {
                 _id: u._id,
                 username: u.username,
                 displayName: u.profile?.displayName || u.username,
                 avatar: u.profile?.lowResAvatar || u.profile?.avatar || '',
-                appPlatform: platform,
-                appVersion,
-                versionCode,
-                otaVersion,
+                appPlatform: currentPlatform,
+                appVersion: mobileAppVersion || (currentPlatform === 'web' ? 'Web' : null),
+                versionCode: mobileVersionCode,
+                otaVersion: mobileOtaVersion,
+                lastMobileAppVersion: mobileAppVersion,
+                lastMobileVersionCode: mobileVersionCode,
+                lastMobileOtaVersion: mobileOtaVersion,
+                lastMobilePlatform: stickyMobilePlatform,
+                lastMobileSeenAt: u.lastMobileSeenAt || (currentPlatform !== 'web' ? u.lastAppSyncAt : null),
+                lastMobileIP: u.lastMobileIP || (currentPlatform !== 'web' ? u.lastIP : '') || '',
+                mobileInstallations: installs,
+                hasMobileHistory,
                 lastAppSyncAt: u.lastAppSyncAt || u.lastActive || null,
                 lastOtaSyncAt: u.lastOtaSyncAt || null,
                 isApkUpToDate,
@@ -3457,6 +3496,9 @@ router.get('/app-versions', protect, requirePermission('canManageUsers'), async 
 
         const versionBreakdown = Array.from(versionCounts.values()).sort(
             (a, b) => (b.versionCode || 0) - (a.versionCode || 0)
+        );
+        const liveIpInstallations = Array.from(ipInstallMap.values()).sort(
+            (a, b) => new Date(b.lastSeenAt || 0) - new Date(a.lastSeenAt || 0)
         );
 
         res.json({
@@ -3468,8 +3510,10 @@ router.get('/app-versions', protect, requirePermission('canManageUsers'), async 
                 outdatedApk,
                 upToDateOta,
                 totalWeb,
+                totalTrackedIpDevices: liveIpInstallations.length,
                 versionBreakdown,
             },
+            liveIpInstallations,
             users: formattedUsers,
         });
     } catch (err) {

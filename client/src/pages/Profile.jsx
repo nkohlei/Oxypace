@@ -18,6 +18,7 @@ import Navbar from '../components/Navbar';
 import Badge from '../components/Badge';
 import UserBadges from '../components/UserBadges';
 import PortalBadges from '../components/PortalBadges';
+import { openPortalSafe } from '../utils/portalNavigation';
 import ImageCropper from '../components/ImageCropper';
 import ProfileImageModal from '../components/ProfileImageModal';
 import SEO from '../components/SEO';
@@ -2890,7 +2891,15 @@ const Profile = () => {
                                                                     className={`portal-item-card ${isFounder ? 'portal-item-card--founder' : ''}`}
                                                                     onMouseEnter={() => prefetchPortal(p._id)}
                                                                     onPointerDown={() => prefetchPortal(p._id)}
-                                                                    onClick={() => navigate(`/portal/${p._id}`)}
+                                                                    onClick={() =>
+                                                                        openPortalSafe({
+                                                                            portal: p,
+                                                                            portalId: p._id,
+                                                                            route: `/portal/${p._id}`,
+                                                                            user: currentUser,
+                                                                            navigate,
+                                                                        })
+                                                                    }
                                                                 >
                                                                     <div className="portal-item-left">
                                                                         <div className="p-avatar">

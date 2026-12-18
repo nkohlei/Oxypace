@@ -400,6 +400,14 @@ export async function sendPortalPostNotifications({ post, portal, channelId, aut
             return;
         }
 
+        const matchedChannelObj = (portalDoc.channels || []).find((c) => {
+            if (!c) return false;
+            return channelMatchKeys.has(String(c._id)) || (c.name && channelMatchKeys.has(String(c.name)));
+        });
+        const channelDefaultNotifEnabled = matchedChannelObj
+            ? matchedChannelObj.defaultNotificationsEnabled !== false
+            : true;
+
         const userTokensMap = new Map(); // recipientUserId -> Set<token>
 
         for (const user of candidateUsers) {
@@ -428,8 +436,21 @@ export async function sendPortalPostNotifications({ post, portal, channelId, aut
             }).filter(Boolean);
 
             if (mutedChannels.some(mc => channelMatchKeys.has(mc))) {
-                // Channel is muted by this user, skip device notification
+                // Channel is explicitly muted by this user, skip device notification
                 continue;
+            }
+
+            // If portal admin turned OFF default notifications for this channel,
+            // only notify members who explicitly enabled it in their unmutedChannels override
+            if (!channelDefaultNotifEnabled) {
+                const unmutedChannels = (pSettings?.unmutedChannels || []).map(id => {
+                    if (!id) return '';
+                    const chId = typeof id === 'object' ? (id._id || id.id || id) : id;
+                    return chId?.toString() || '';
+                }).filter(Boolean);
+                if (!unmutedChannels.some(uc => channelMatchKeys.has(uc))) {
+                    continue;
+                }
             }
 
             const uId = user._id.toString();

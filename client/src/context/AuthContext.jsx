@@ -226,28 +226,39 @@ export const AuthProvider = ({ children }) => {
                 }
             } catch (_) {}
 
-            // Auto-sync client app version and platform for admin tracking (deferred so cold boot stays unobstructed)
+            // Auto-sync client app version, platform, and live device identity for admin tracking
             setTimeout(() => {
                 try {
-                    if (Capacitor.isNativePlatform()) {
-                        Promise.all([
+                    const syncPayloadPromise = Capacitor.isNativePlatform()
+                        ? Promise.all([
                             import('@capacitor/app').then(({ App: CapApp }) => CapApp.getInfo()).catch(() => null),
                             getActiveOtaVersion().catch(() => null),
-                        ]).then(([info, otaVersion]) => {
-                            axios.post('/api/users/sync-version', {
+                            import('../utils/deviceHelper').then(({ getDeviceInfo }) => getDeviceInfo()).catch(() => null),
+                        ]).then(([info, otaVersion, devInfo]) => {
+                            const payload = {
                                 appVersion: info?.version || '2.6.9',
                                 versionCode: info?.build ? parseInt(info.build, 10) : 270,
-                                platform: 'android',
+                                platform: Capacitor.getPlatform?.() === 'ios' ? 'ios' : 'android',
                                 ...(otaVersion ? { otaVersion } : {}),
-                            }, { headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-                        }).catch(() => {});
-                    } else {
-                        axios.post('/api/users/sync-version', {
+                                ...(devInfo?.deviceId ? { deviceId: devInfo.deviceId } : {}),
+                                ...(devInfo?.deviceName ? { deviceName: devInfo.deviceName } : {}),
+                            };
+                            if (typeof window !== 'undefined') {
+                                window.__oxypaceClientMeta = payload;
+                            }
+                            return payload;
+                        })
+                        : Promise.resolve({
                             appVersion: 'Web',
                             versionCode: 0,
-                            platform: 'web'
-                        }, { headers: { Authorization: `Bearer ${authToken}` } }).catch(() => {});
-                    }
+                            platform: 'web',
+                        });
+
+                    syncPayloadPromise.then((payload) => {
+                        axios.post('/api/users/sync-version', payload, {
+                            headers: { Authorization: `Bearer ${authToken}` },
+                        }).catch(() => {});
+                    }).catch(() => {});
                 } catch (_) {}
             }, 3000);
         } catch (error) {

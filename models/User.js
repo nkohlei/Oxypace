@@ -281,6 +281,11 @@ const userSchema = new mongoose.Schema(
                         type: mongoose.Schema.Types.ObjectId,
                     }
                 ],
+                unmutedChannels: [
+                    {
+                        type: mongoose.Schema.Types.ObjectId,
+                    }
+                ],
                 isAllMuted: {
                     type: Boolean,
                     default: false,
@@ -331,6 +336,46 @@ const userSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+        // Sticky mobile app telemetry — NEVER overwritten by subsequent Web logins
+        lastMobileAppVersion: {
+            type: String,
+            default: null,
+        },
+        lastMobileVersionCode: {
+            type: Number,
+            default: 0,
+        },
+        lastMobileOtaVersion: {
+            type: String,
+            default: null,
+        },
+        lastMobilePlatform: {
+            type: String,
+            default: null,
+        },
+        lastMobileSeenAt: {
+            type: Date,
+            default: null,
+        },
+        lastMobileIP: {
+            type: String,
+            default: '',
+        },
+        // Live per-IP / per-device mobile installation tracker
+        mobileInstallations: [
+            {
+                deviceId: { type: String, default: '' },
+                deviceName: { type: String, default: 'Android Cihaz' },
+                platform: { type: String, default: 'android' },
+                appVersion: { type: String, default: null },
+                versionCode: { type: Number, default: 0 },
+                otaVersion: { type: String, default: null },
+                ip: { type: String, default: '' },
+                isInstalled: { type: Boolean, default: true },
+                firstSeenAt: { type: Date, default: Date.now },
+                lastSeenAt: { type: Date, default: Date.now },
+            },
+        ],
         registeredDevices: [
             {
                 deviceId: {

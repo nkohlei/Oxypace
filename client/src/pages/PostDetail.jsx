@@ -26,6 +26,7 @@ import {
     Film
 } from 'lucide-react';
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
+import { openPortalSafe, isUserMemberOfPortal } from '../utils/portalNavigation';
 import { Capacitor } from '@capacitor/core';
 import './PostDetail.css';
 import { linkifyText, extractFirstUrl } from '../utils/linkify';
@@ -393,9 +394,12 @@ const PostDetail = () => {
         } catch (_) {}
 
         if (post?.portal) {
-            const targetPortalId = typeof post.portal === 'object' ? post.portal._id : post.portal;
+            const targetPortalObj = typeof post.portal === 'object' ? post.portal : null;
+            const targetPortalId = targetPortalObj ? targetPortalObj._id : post.portal;
             const targetChannelId = post.channel ? (typeof post.channel === 'object' ? post.channel._id : post.channel) : null;
-            if (targetPortalId) {
+            const isPrivateLocked =
+                targetPortalObj?.privacy === 'private' && !isUserMemberOfPortal(user, targetPortalId, targetPortalObj);
+            if (targetPortalId && !isPrivateLocked) {
                 navigate(
                     `/portal/${targetPortalId}${targetChannelId ? `?channel=${targetChannelId}&post=${post._id}` : `?post=${post._id}`}`,
                     { replace: true }

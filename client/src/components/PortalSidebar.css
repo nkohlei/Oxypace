@@ -298,3 +298,106 @@ html.has-3button-nav .sidebar-bottom-actions {
     0% { transform: rotate(-90deg); }
     100% { transform: rotate(270deg); }
 }
+
+/* Animated "Portalları Keşfet!" Guide Callout for New Users (Only Oxypace Tanıtım) */
+.sidebar-item.discover-guide-highlight .portal-icon {
+    position: relative;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(168, 85, 247, 0.24), rgba(236, 72, 153, 0.24)) !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.55) !important;
+    animation: discoverIconPulse 2.2s ease-in-out infinite;
+}
+
+[data-theme='light'] .sidebar-item.discover-guide-highlight .portal-icon {
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.16), rgba(124, 58, 237, 0.16), rgba(219, 39, 119, 0.16)) !important;
+    color: #4f46e5 !important;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.5) !important;
+}
+
+@keyframes discoverIconPulse {
+    0%, 100% {
+        box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.55);
+    }
+    50% {
+        box-shadow: 0 0 0 5px rgba(236, 72, 153, 0.22);
+    }
+}
+
+button.discover-guide-callout {
+    position: fixed;
+    z-index: 1200;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px 7px 11px !important;
+    border-radius: 9999px !important;
+    border: none !important;
+    background: linear-gradient(135deg, #2563eb 0%, #7c3aed 52%, #ec4899 100%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #ffffff !important;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(124, 58, 237, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28) !important;
+    animation: discoverCalloutNudge 1.9s ease-in-out infinite;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button.discover-guide-callout:hover {
+    filter: brightness(1.08);
+    color: #ffffff !important;
+    background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 52%, #f43f5e 100%) !important;
+}
+
+button.discover-guide-callout:active {
+    transform: translateY(-50%) scale(0.96);
+}
+
+.discover-guide-arrow {
+    position: absolute;
+    left: -5px;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    background: #2563eb;
+    transform: translateY(-50%) rotate(45deg);
+    border-radius: 2px;
+    z-index: -1;
+}
+
+.discover-guide-sparkle {
+    flex-shrink: 0;
+    color: #fef08a;
+}
+
+.discover-guide-text {
+    line-height: 1.1;
+}
+
+@keyframes discoverCalloutNudge {
+    0%, 100% {
+        transform: translate(0, -50%);
+    }
+    50% {
+        transform: translate(6px, -50%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar-item.discover-guide-highlight .portal-icon,
+    button.discover-guide-callout {
+        animation: none;
+    }
+}
+
+body.perf-lite .sidebar-item.discover-guide-highlight .portal-icon {
+    animation: none;
+}
+
+body.perf-lite button.discover-guide-callout {
+    animation-duration: 2.6s;
+}

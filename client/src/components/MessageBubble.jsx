@@ -9,6 +9,7 @@ import LinkPreview from './LinkPreview';
 import VideoPlayer from './VideoPlayer';
 import UserAvatar from './UserAvatar';
 import PortalBadges from './PortalBadges';
+import { openPortalSafe } from '../utils/portalNavigation';
 import {
     Play,
     Download,
@@ -820,6 +821,41 @@ const MessageBubble = ({
                                 );
                             }
 
+                            const sharedPortal = displayPost.portal;
+                            const isPrivateSharedPost =
+                                sharedPortal &&
+                                (sharedPortal.privacy === 'private' || sharedPortal.privacy === 'restricted');
+                            if (isPrivateSharedPost && !displayPost.isPubliclyAccessible) {
+                                const viewerStr = currentUserId ? String(currentUserId) : '';
+                                const authorStr = String(displayPost.author?._id || displayPost.author || '');
+                                const isMember =
+                                    viewerStr &&
+                                    (sharedPortal.members?.some((m) => String(m?._id || m) === viewerStr) ||
+                                        sharedPortal.allowedUsers?.some((m) => String(m?._id || m) === viewerStr));
+                                if (!isMember && viewerStr !== authorStr) {
+                                    return (
+                                        <div
+                                            className="shared-post-card"
+                                            style={{ opacity: 0.78, cursor: 'default' }}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!selectMode && sharedPortal?._id) {
+                                                    openPortalSafe({
+                                                        portal: sharedPortal,
+                                                        portalId: sharedPortal._id,
+                                                        route: `/portal/${sharedPortal._id}`,
+                                                    });
+                                                }
+                                            }}
+                                        >
+                                            <div className="shared-post-content" style={{ fontStyle: 'italic', color: 'var(--text-tertiary)' }}>
+                                                Bu gönderi gizli bir portala ait.
+                                            </div>
+                                        </div>
+                                    );
+                                }
+                            }
+
                             const authorDisplay =
                                 displayPost.author?.profile?.displayName ||
                                 displayPost.author?.username ||
@@ -899,11 +935,15 @@ const MessageBubble = ({
                                 to={`/portal/${displayPortal._id}`}
                                 className="internal-preview-card msg-portal-card"
                                 onClick={(e) => {
-                                    if (selectMode) e.preventDefault();
-                                    else {
-                                        e.stopPropagation();
-                                        notifyBeforeChatNavigation('in_app_link');
-                                    }
+                                    e.preventDefault();
+                                    if (selectMode) return;
+                                    e.stopPropagation();
+                                    notifyBeforeChatNavigation('in_app_link');
+                                    openPortalSafe({
+                                        portal: displayPortal,
+                                        portalId: displayPortal._id,
+                                        route: `/portal/${displayPortal._id}`,
+                                    });
                                 }}
                             >
                                 <div className="internal-card-banner">

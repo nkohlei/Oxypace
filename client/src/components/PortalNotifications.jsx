@@ -10,6 +10,8 @@ const PortalNotifications = ({ portalId, portalChannels = [], onUpdate }) => {
     // Member preferences state
     const [isAllMuted, setIsAllMuted] = useState(false);
     const [mutedChannels, setMutedChannels] = useState([]);
+    const [unmutedChannels, setUnmutedChannels] = useState([]);
+    const [channelDefaultsMap, setChannelDefaultsMap] = useState({});
     const [isAdmin, setIsAdmin] = useState(false);
 
     // Admin state
@@ -29,6 +31,12 @@ const PortalNotifications = ({ portalId, portalChannels = [], onUpdate }) => {
             const response = await axios.get(`/api/portals/${portalId}/notifications`);
             setIsAllMuted(response.data.isAllMuted || false);
             setMutedChannels((response.data.mutedChannels || []).map(id => (id?._id || id)?.toString()));
+            setUnmutedChannels((response.data.unmutedChannels || []).map(id => (id?._id || id)?.toString()));
+            const defaultsObj = {};
+            (response.data.channelDefaults || []).forEach((cd) => {
+                if (cd?._id) defaultsObj[String(cd._id)] = cd.defaultNotificationsEnabled !== false;
+            });
+            setChannelDefaultsMap(defaultsObj);
             setIsAdmin(response.data.isAdmin || false);
             
             // Set tab to settings by default, but if admin, they also have other tabs
@@ -42,11 +50,12 @@ const PortalNotifications = ({ portalId, portalChannels = [], onUpdate }) => {
         }
     };
 
-    const handleSaveSettings = async (updatedAllMuted, updatedMutedChannels) => {
+    const handleSaveSettings = async (updatedAllMuted, updatedMutedChannels, updatedUnmutedChannels = unmutedChannels) => {
         try {
             const res = await axios.put(`/api/portals/${portalId}/notifications`, {
                 isAllMuted: updatedAllMuted,
                 mutedChannels: updatedMutedChannels,
+                unmutedChannels: updatedUnmutedChannels,
             });
             if (res.data?.portalNotificationSettings && user) {
                 updateUser({
@@ -62,21 +71,49 @@ const PortalNotifications = ({ portalId, portalChannels = [], onUpdate }) => {
     const toggleAllMuted = async () => {
         const newVal = !isAllMuted;
         setIsAllMuted(newVal);
-        await handleSaveSettings(newVal, mutedChannels);
+        await handleSaveSettings(newVal, mutedChannels, unmutedChannels);
     };
 
-    const toggleChannelActive = async (channelId) => {
-        const cIdStr = channelId?.toString();
-        let updated;
-        // If channel is currently in mutedChannels (notifications off), clicking it turns notifications ON (removes from muted)
-        if (mutedChannels.some(id => id === cIdStr)) {
-            updated = mutedChannels.filter(id => id !== cIdStr);
-        } else {
-            // If channel is currently not in mutedChannels (notifications on), clicking it turns notifications OFF (adds to muted)
-            updated = [...mutedChannels, cIdStr];
+    const getChannelDefaultEnabled = (channel) => {
+        const cIdStr = channel?._id?.toString();
+        if (cIdStr && Object.prototype.hasOwnProperty.call(channelDefaultsMap, cIdStr)) {
+            return channelDefaultsMap[cIdStr] !== false;
         }
-        setMutedChannels(updated);
-        await handleSaveSettings(isAllMuted, updated);
+        return channel?.defaultNotificationsEnabled !== false;
+    };
+
+    const isChannelEffectivelyActive = (channel) => {
+        const cIdStr = channel?._id?.toString();
+        if (!cIdStr) return true;
+        if (mutedChannels.includes(cIdStr)) return false;
+        if (unmutedChannels.includes(cIdStr)) return true;
+        return getChannelDefaultEnabled(channel);
+    };
+
+    const toggleChannelActive = async (channel) => {
+        const cIdStr = channel?._id?.toString();
+        if (!cIdStr) return;
+        const currentlyActive = isChannelEffectivelyActive(channel);
+        const defaultEnabled = getChannelDefaultEnabled(channel);
+
+        let nextMuted = mutedChannels.filter((id) => id !== cIdStr);
+        let nextUnmuted = unmutedChannels.filter((id) => id !== cIdStr);
+
+        if (currentlyActive) {
+            // Turning OFF: if portal default is ON, record explicit mute; if portal default is OFF, leaving both empty follows default OFF
+            if (defaultEnabled) {
+                nextMuted = [...nextMuted, cIdStr];
+            }
+        } else {
+            // Turning ON: if portal default is OFF, record explicit opt-in override
+            if (!defaultEnabled) {
+                nextUnmuted = [...nextUnmuted, cIdStr];
+            }
+        }
+
+        setMutedChannels(nextMuted);
+        setUnmutedChannels(nextUnmuted);
+        await handleSaveSettings(isAllMuted, nextMuted, nextUnmuted);
     };
 
     const handleApprove = async (userId) => {
@@ -234,18 +271,26 @@ const PortalNotifications = ({ portalId, portalChannels = [], onUpdate }) => {
                                 <p style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>Kanal bulunamadı.</p>
                             ) : (
                                 portalChannels.map((channel) => {
-                                    const isChannelActive = !mutedChannels.includes(channel._id?.toString());
+                                    const isChannelActive = isChannelEffectivelyActive(channel);
+                                    const defaultOff = !getChannelDefaultEnabled(channel);
                                     return (
                                         <div key={channel._id} className="channel-mute-item">
                                             <div className="channel-mute-name-wrapper">
                                                 {getChannelIcon(channel.type)}
-                                                <span>{channel.name}</span>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                                    <span>{channel.name}</span>
+                                                    {defaultOff && (
+                                                        <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                                                            Portal varsayılanı: Sessiz (dilerseniz açabilirsiniz)
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
                                             <label className="switch">
                                                 <input
                                                     type="checkbox"
                                                     checked={isChannelActive}
-                                                    onChange={() => toggleChannelActive(channel._id)}
+                                                    onChange={() => toggleChannelActive(channel)}
                                                 />
                                                 <span className="slider"></span>
                                             </label>

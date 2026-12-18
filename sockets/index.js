@@ -648,10 +648,19 @@ export const initializeSocket = (io) => {
 
         // --- PRESENCE & REAL-TIME ACTIVITY ---
 
-        socket.on('presence_update', async ({ path }) => {
+        socket.on('presence_update', async (payload = {}) => {
             const user = socket.user;
             if (!user) {return;}
             if (socket.isGhost || socket.data?.isGhost) {return;} // Ghost modunda ise presence kaydı oluşturma!
+
+            const { path, platform, appVersion, versionCode, otaVersion, deviceId, deviceName } = payload || {};
+            const forwarded = socket.handshake?.headers?.['x-forwarded-for'];
+            const rawIp = Array.isArray(forwarded)
+                ? forwarded[0]
+                : (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : (socket.handshake?.address || ''));
+            const cleanIp = String(rawIp || '').replace(/^::ffff:/, '').trim();
+            const cleanPlatform = String(platform || 'web').toLowerCase();
+            const isMobile = cleanPlatform === 'android' || cleanPlatform === 'ios';
 
             try {
                 await savePresence(user._id, {
@@ -660,7 +669,46 @@ export const initializeSocket = (io) => {
                     displayName: user.profile?.displayName || user.username,
                     avatar: user.profile?.avatar || '',
                     path: path || '/',
+                    platform: cleanPlatform,
+                    appVersion: appVersion || null,
+                    versionCode: Number(versionCode) || 0,
+                    otaVersion: otaVersion || null,
+                    ip: cleanIp,
+                    deviceId: deviceId || '',
+                    deviceName: deviceName || '',
                 });
+
+                // Refresh live mobile installation & sticky version timestamp at most once every 3 minutes per socket
+                if (isMobile) {
+                    const nowMs = Date.now();
+                    if (!socket._lastMobilePresencePersistAt || nowMs - socket._lastMobilePresencePersistAt > 180000) {
+                        socket._lastMobilePresencePersistAt = nowMs;
+                        const now = new Date(nowMs);
+                        const setFields = {
+                            appPlatform: cleanPlatform,
+                            lastMobilePlatform: cleanPlatform,
+                            lastMobileSeenAt: now,
+                        };
+                        if (cleanIp) {
+                            setFields.lastIP = cleanIp;
+                            setFields.lastMobileIP = cleanIp;
+                        }
+                        if (appVersion && String(appVersion).toLowerCase() !== 'web') {
+                            setFields.appVersion = String(appVersion).trim();
+                            setFields.lastMobileAppVersion = String(appVersion).trim();
+                        }
+                        if (Number(versionCode) > 0) {
+                            setFields.versionCode = Number(versionCode);
+                            setFields.lastMobileVersionCode = Number(versionCode);
+                        }
+                        if (otaVersion && typeof otaVersion === 'string') {
+                            setFields.otaVersion = otaVersion.trim();
+                            setFields.lastMobileOtaVersion = otaVersion.trim();
+                            setFields.lastOtaSyncAt = now;
+                        }
+                        User.updateOne({ _id: user._id }, { $set: setFields }).exec().catch(() => {});
+                    }
+                }
             } catch (err) {
                 console.error('Error handling presence_update:', err);
             }

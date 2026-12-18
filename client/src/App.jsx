@@ -215,7 +215,6 @@ import UserBar from './components/UserBar';
 import ScrollToTop from './components/ScrollToTop';
 import WarpGridBackground from './components/WarpGridBackground';
 import { useRealtimeSync } from './hooks/useRealtimeSync';
-const LazySecurityQuestionsModal = lazyWithRetry(() => import('./components/SecurityQuestionsModal'));
 import './AppLayout.css';
 import InAppBrowser from './components/InAppBrowser';
 import { Browser } from '@capacitor/browser';
@@ -223,10 +222,15 @@ import UpdateModal from './components/UpdateModal';
 const LazyGlobalWatchPartyWrapper = lazyWithRetry(() =>
     import('./components/WatchPartyPlayer').then((m) => ({ default: m.GlobalWatchPartyWrapper }))
 );
-const LazyTourGuide = lazyWithRetry(() => import('./components/TourGuide'));
 const LazyRegisterDeviceModal = lazyWithRetry(() => import('./components/RegisterDeviceModal'));
 const LazyQuotePortalModal = lazyWithRetry(() => import('./components/QuotePortalModal'));
+const LazyPortalInfoModal = lazyWithRetry(() => import('./components/PortalInfoModal'));
 import { getDeviceInfo } from './utils/deviceHelper';
+import {
+    OPEN_PORTAL_INFO_MODAL_EVENT,
+    extractPortalIdFromRoute,
+    openPortalSafe,
+} from './utils/portalNavigation';
 import axios from 'axios';
 
 const ShareTargetManager = registerPlugin('ShareTargetManager');
@@ -507,6 +511,22 @@ const AppLayout = () => {
 
     // External Android Share Target ("Farklı uygulamada paylaş") -> Portal & Channel Picker Modal state
     const [sharedContentForModal, setSharedContentForModal] = useState(null);
+    // Global Discover-style PortalInfoModal for non-member private portal links/invites opened from any page
+    const [globalPortalModal, setGlobalPortalModal] = useState(null);
+    const userRefForNav = useRef(user);
+    userRefForNav.current = user;
+    if (typeof window !== 'undefined') {
+        window.__oxypaceCurrentUser = user || null;
+    }
+
+    useEffect(() => {
+        const handleOpenPortalModal = (e) => {
+            const p = e?.detail?.portal;
+            if (p) setGlobalPortalModal(p);
+        };
+        window.addEventListener(OPEN_PORTAL_INFO_MODAL_EVENT, handleOpenPortalModal);
+        return () => window.removeEventListener(OPEN_PORTAL_INFO_MODAL_EVENT, handleOpenPortalModal);
+    }, []);
 
     useEffect(() => {
         let isMounted = true;
@@ -549,7 +569,10 @@ const AppLayout = () => {
             }
         };
 
-        // Register React router navigation handler for native Android bridge
+        // Register direct & privacy-guarded React router navigation handlers
+        window.__oxypaceDirectNavigate = (route, opts) => {
+            if (route) navigate(route, opts);
+        };
         window.__oxypaceNavigate = (route) => {
             if (!route) return;
             // Intercept legacy share routes from native MainActivity so we open the Portal/Channel picker modal instead of /create
@@ -557,6 +580,16 @@ const AppLayout = () => {
                 sessionStorage.removeItem('pending_mobile_route');
                 localStorage.removeItem('pending_mobile_route');
                 consumeNativeSharedData();
+                return;
+            }
+            const targetPortalId = extractPortalIdFromRoute(route);
+            if (targetPortalId) {
+                openPortalSafe({
+                    portalId: targetPortalId,
+                    route,
+                    user: userRefForNav.current,
+                    navigate,
+                });
                 return;
             }
             navigate(route);
@@ -599,6 +632,7 @@ const AppLayout = () => {
         return () => {
             isMounted = false;
             delete window.__oxypaceNavigate;
+            delete window.__oxypaceDirectNavigate;
             window.removeEventListener('oxypace:shared_content', handleSharedContent);
             if (appStateSub) {
                 appStateSub.then((h) => h.remove()).catch(() => { });
@@ -658,7 +692,18 @@ const AppLayout = () => {
                 const isVoice = !!(useGlobalStore.getState().isVoiceActive || (typeof window !== 'undefined' && window.__isOxypaceVoiceActive));
                 const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
                 if (isHidden && !isVoice) return;
-                socket.emit('presence_update', { path: location.pathname });
+                const clientMeta = (typeof window !== 'undefined' && window.__oxypaceClientMeta) || {};
+                socket.emit('presence_update', {
+                    path: location.pathname,
+                    platform: Capacitor.isNativePlatform()
+                        ? (Capacitor.getPlatform?.() === 'ios' ? 'ios' : 'android')
+                        : 'web',
+                    ...(clientMeta.appVersion ? { appVersion: clientMeta.appVersion } : {}),
+                    ...(clientMeta.versionCode ? { versionCode: clientMeta.versionCode } : {}),
+                    ...(clientMeta.otaVersion ? { otaVersion: clientMeta.otaVersion } : {}),
+                    ...(clientMeta.deviceId ? { deviceId: clientMeta.deviceId } : {}),
+                    ...(clientMeta.deviceName ? { deviceName: clientMeta.deviceName } : {}),
+                });
             };
 
             // Sayfa değiştiğinde bildir
@@ -684,6 +729,7 @@ const AppLayout = () => {
         isSidebarOpen,
         mobileChannelOpen,
         sharedContentForModal,
+        globalPortalModal,
         showDeviceModal,
         userId,
         closeSidebar,
@@ -725,6 +771,10 @@ const AppLayout = () => {
             const ctx = backContextRef.current;
 
             // 3. Close global overlays / modals / sidebar if open
+            if (ctx.globalPortalModal) {
+                setGlobalPortalModal(null);
+                return;
+            }
             if (ctx.sharedContentForModal) {
                 setSharedContentForModal(null);
                 window.__oxypacePendingChannelShare = null;
@@ -1047,23 +1097,6 @@ const AppLayout = () => {
                     />
                 </Suspense>
             )}
-            {user && !user.isBot && user.securityQuestionsConfigured === false && localStorage.getItem(`isSecurityConfigured_${user._id}`) !== 'true' && (
-                <Suspense fallback={null}>
-                    <LazySecurityQuestionsModal
-                        user={user}
-                        onCompleted={(questions) => {
-                            if (user._id) {
-                                localStorage.setItem(`isSecurityConfigured_${user._id}`, 'true');
-                            }
-                            updateUser({
-                                ...user,
-                                securityQuestionsConfigured: true,
-                                securityAnswers: questions
-                            });
-                        }}
-                    />
-                </Suspense>
-            )}
             <div className="horizontal-layout-container" style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
                 {/* Mobile Overlay */}
                 <div
@@ -1245,9 +1278,20 @@ const AppLayout = () => {
                 <GlobalVideoPIP />
             </Suspense>
             <UpdateModal />
-            <Suspense fallback={null}>
-                <LazyTourGuide />
-            </Suspense>
+            {globalPortalModal && (
+                <Suspense fallback={null}>
+                    <LazyPortalInfoModal
+                        portal={globalPortalModal}
+                        isMobile={typeof window !== 'undefined' && window.innerWidth <= 768}
+                        onClose={() => setGlobalPortalModal(null)}
+                        onOpenSettings={() => {
+                            const pId = globalPortalModal._id;
+                            setGlobalPortalModal(null);
+                            if (pId) navigate(`/portal/${pId}?openSettings=true`);
+                        }}
+                    />
+                </Suspense>
+            )}
             {sharedContentForModal && isLoggedIn && (
                 <Suspense fallback={null}>
                     <LazyQuotePortalModal
@@ -1451,6 +1495,15 @@ function App() {
                 if (href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('whatsapp:') || href.startsWith('tg:')) {
                     notifyBeforeChatNavigation('external_app');
                     return;
+                }
+                if (href.startsWith('/portal/')) {
+                    const pid = extractPortalIdFromRoute(href);
+                    if (pid && !anchor.dataset.portalBypassGuard) {
+                        e.preventDefault();
+                        notifyBeforeChatNavigation('in_app_link');
+                        safeMobileNavigate(href);
+                        return;
+                    }
                 }
                 if (href.startsWith('http://') || href.startsWith('https://')) {
                     const internalRoute = getInternalOxypaceRoute(href);

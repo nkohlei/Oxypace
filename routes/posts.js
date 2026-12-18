@@ -1294,14 +1294,16 @@ router.get('/:id', optionalProtect, mongoIdValidation('id'), async (req, res) =>
         }
 
         // --- Portal Privacy Check ---
+        let stripPrivatePortalForViewer = false;
         if (post.portal) {
             const viewerId = req.user?._id;
             const isAuthor = viewerId && viewerId.toString() === post.author._id.toString();
-            
-            if (!isAuthor) {
+            const isSiteAdmin = Boolean(req.user?.isAdmin);
+
+            if (!isAuthor && !isSiteAdmin) {
                 const portal = post.portal;
                 const isBlocked = viewerId && portal.blockedUsers?.some(id => id.toString() === viewerId.toString());
-                
+
                 if (isBlocked) {
                     return res.status(403).json({ message: 'Access denied to this portal' });
                 }
@@ -1309,16 +1311,22 @@ router.get('/:id', optionalProtect, mongoIdValidation('id'), async (req, res) =>
                 if (portal.privacy === 'private' || portal.privacy === 'restricted') {
                     const isMember = viewerId && portal.members?.some(id => id.toString() === viewerId.toString());
                     const isAllowed = viewerId && portal.allowedUsers?.some(id => id.toString() === viewerId.toString());
-                    
+
                     if (!isMember && !isAllowed) {
-                        return res.status(403).json({ message: 'This post is in a private portal' });
+                        if (post.isPubliclyAccessible === true) {
+                            // Post author explicitly enabled external quote/direct-link viewing:
+                            // allow viewing this single post while keeping the parent private portal 100% locked.
+                            stripPrivatePortalForViewer = true;
+                        } else {
+                            return res.status(403).json({ message: 'This post is in a private portal' });
+                        }
                     }
                 }
             }
         }
 
         // --- User Privacy Check ---
-        if (post.author.settings?.privacy?.isPrivate) {
+        if (post.author.settings?.privacy?.isPrivate && !post.isPubliclyAccessible) {
             // Not logged in -> cannot see private post
             if (!req.user) {
                 return res.status(403).json({ message: 'This account is private' });
@@ -1334,10 +1342,66 @@ router.get('/:id', optionalProtect, mongoIdValidation('id'), async (req, res) =>
             }
         }
 
+        if (stripPrivatePortalForViewer) {
+            const safePost = post.toObject ? post.toObject() : { ...post };
+            if (safePost.portal && typeof safePost.portal === 'object') {
+                safePost.portal = {
+                    _id: safePost.portal._id,
+                    name: safePost.portal.name,
+                    avatar: safePost.portal.avatar,
+                    lowResAvatar: safePost.portal.lowResAvatar,
+                    banner: safePost.portal.banner,
+                    description: safePost.portal.description,
+                    privacy: safePost.portal.privacy,
+                    badges: safePost.portal.badges,
+                    customBadge: safePost.portal.customBadge,
+                    isVerified: safePost.portal.isVerified,
+                    memberCount: Array.isArray(safePost.portal.members) ? safePost.portal.members.length : 0,
+                    isMember: false,
+                };
+            }
+            return res.json(safePost);
+        }
+
         res.json(post);
     } catch (error) {
         console.error('Get post error:', error);
         res.status(500).json({ message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/posts/:id/accessibility
+// @desc    Toggle public accessibility (for external quotes & direct post page) on a private portal post
+// @access  Private (Post Author only)
+router.put('/:id/accessibility', protect, mongoIdValidation('id'), async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post) {
+            return res.status(404).json({ message: 'Gönderi bulunamadı' });
+        }
+        const isAuthor = post.author && String(post.author) === String(req.user._id);
+        if (!isAuthor && !req.user.isAdmin) {
+            return res.status(403).json({ message: 'Yalnızca gönderi sahibi erişilebilirlik ayarını değiştirebilir' });
+        }
+
+        const nextValue =
+            req.body?.isPubliclyAccessible !== undefined
+                ? Boolean(req.body.isPubliclyAccessible)
+                : !Boolean(post.isPubliclyAccessible);
+
+        post.isPubliclyAccessible = nextValue;
+        await post.save();
+
+        res.json({
+            _id: post._id,
+            isPubliclyAccessible: post.isPubliclyAccessible,
+            message: post.isPubliclyAccessible
+                ? 'Gönderi alıntılarda ve özel gönderi bağlantısında herkes tarafından görüntülenebilir.'
+                : 'Gönderi erişimi yalnızca portal üyeleri ile sınırlandırıldı.',
+        });
+    } catch (error) {
+        console.error('Update post accessibility error:', error);
+        res.status(500).json({ message: 'Erişilebilirlik ayarı güncellenemedi' });
     }
 });
 

@@ -59,9 +59,8 @@ const Login = ({ isModal = false, onClose = null }) => {
         setIsRecoveryLocked(false);
 
         try {
-            const response = await axios.post('/api/auth/recover-init', { email, password });
-            setDbQuestions(response.data.questions || []);
-            setRecoveryStep(2); // Automatically transition to questions challenge
+            await axios.post('/api/auth/recover-init', { email, password });
+            setRecoveryStep(3); // Skip security questions — go straight to recovery reason form
         } catch (err) {
             const message = err.response?.data?.message || 'Hesap durum kontrolü başarısız.';
             setRecoveryError(message);
@@ -116,16 +115,10 @@ const Login = ({ isModal = false, onClose = null }) => {
         setRecoverySuccess('');
         setRecoveryLoading(true);
 
-        const securityAnswers = [
-            { question: dbQuestions[0], answer: qAnswers.ans1 },
-            { question: dbQuestions[1], answer: qAnswers.ans2 }
-        ];
-
         try {
             const response = await axios.post('/api/auth/recover-request', {
                 email: formData.email,
                 password: formData.password,
-                securityAnswers,
                 recoveryReason: recoveryData.recoveryReason
             });
             setRecoverySuccess(response.data.message);
@@ -551,7 +544,7 @@ const Login = ({ isModal = false, onClose = null }) => {
                         {recoveryStep === 3 && (
                             <div>
                                 <p style={{ fontSize: '13px', color: '#ccc', marginBottom: '20px', lineHeight: '1.4' }}>
-                                    Güvenlik soruları başarıyla doğrulandı. Hesabınızı kurtarmak için lütfen gerekçenizi yazın.
+                                    Hesabınızı kurtarmak için lütfen gerekçenizi yazın. Talebiniz yönetici ekibine iletilecektir.
                                 </p>
 
                                 <form onSubmit={handleRecoverySubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>

@@ -29,6 +29,7 @@ import Navbar from '../components/Navbar';
 import SubHeader from '../components/SubHeader';
 import SEO from '../components/SEO';
 import PortalInfoModal from '../components/PortalInfoModal';
+import { openGlobalPortalInfoModal } from '../utils/portalNavigation';
 const VoiceChannel = lazy(() => import('../components/VoiceChannel'));
 const ConferenceChannel = lazy(() => import('../components/ConferenceChannel'));
 import { useGlobalStore } from '../store/useGlobalStore';
@@ -1683,6 +1684,23 @@ const Portal = () => {
             try {
                 const inflightPortal = attempt === 0 ? consumeInflightRequest(`portal:${id}`) : null;
                 const res = (inflightPortal ? await inflightPortal : null) || await axios.get(`/api/portals/${id}`);
+                // Never enter a private portal interior when current user is not a member:
+                // bounce back cleanly and show the Discover-style PortalInfoModal card instead.
+                if (res.data?.privacy === 'private' && !res.data?.isMember && !user?.isAdmin) {
+                    isFetchingPortalRef.current = false;
+                    setLoading(false);
+                    openGlobalPortalInfoModal(res.data);
+                    const hasHistory =
+                        typeof window !== 'undefined' &&
+                        typeof window.history.state?.idx === 'number' &&
+                        window.history.state.idx > 0;
+                    if (hasHistory) {
+                        navigate(-1);
+                    } else {
+                        navigate('/search', { replace: true });
+                    }
+                    return;
+                }
                 setPortal(res.data);
                 // Store full unstripped portal in session RAM (never localStorage) so member counts & metadata never flash/jump
                 setCached(`oxypace_portal_cache_${id}`, res.data);
@@ -2132,6 +2150,7 @@ const Portal = () => {
                         onArchive={handleArchivePost}
                         onCancelUpload={post.isOptimistic ? handleCancelPostUpload : undefined}
                         isAdmin={isAdmin}
+                        portalPrivacy={portal?.privacy}
                     />
                     {index < posts.length - 1 && <div className="post-separator" />}
                     {showAdAfter && (

@@ -7,7 +7,7 @@ import ImageCropper from './ImageCropper';
 import PortalBadges from './PortalBadges';
 import LocationMapPicker from './LocationMapPicker';
 
-import { Settings, Lock, List, Users, Ban, MapPin, AlertTriangle, X, Globe, Search, Check, Pencil, Trash2, ArrowUp, ArrowDown, UserMinus, ChevronRight, Radio, Bot, Play, Pause, RefreshCw, Plus, Zap, AlertCircle, ExternalLink, Power, Clock, CheckCircle, FileText, Copy, Link2, ShieldAlert, EyeOff, Hash, Volume2, Video, Image as ImageIcon, GripVertical } from 'lucide-react';
+import { Settings, Lock, List, Users, Ban, MapPin, AlertTriangle, X, Globe, Search, Check, Pencil, Trash2, ArrowUp, ArrowDown, UserMinus, ChevronRight, Radio, Bot, Play, Pause, RefreshCw, Plus, Zap, AlertCircle, ExternalLink, Power, Clock, CheckCircle, FileText, Copy, Link2, ShieldAlert, EyeOff, Hash, Volume2, Video, Image as ImageIcon, GripVertical, Bell, BellOff } from 'lucide-react';
 import './PortalSettingsModal.css';
 
 const PortalSettingsModal = ({
@@ -859,6 +859,7 @@ const PortalSettingsModal = ({
                 name: editingChannel.name.trim(),
                 isPrivate: Boolean(editingChannel.isPrivate),
                 isReadOnly: Boolean(editingChannel.isReadOnly),
+                defaultNotificationsEnabled: editingChannel.defaultNotificationsEnabled !== false,
                 description: (editingChannel.description || '').trim(),
                 type: editingChannel.type,
             };
@@ -1678,6 +1679,22 @@ const PortalSettingsModal = ({
                                                                     <span className={`psm-toggle-switch ${editingChannel.isReadOnly ? 'on' : ''}`} />
                                                                 </div>
                                                             )}
+
+                                                            <div
+                                                                className="psm-channel-toggle-row"
+                                                                onClick={() =>
+                                                                    setEditingChannel((prev) => ({
+                                                                        ...prev,
+                                                                        defaultNotificationsEnabled: prev.defaultNotificationsEnabled === false,
+                                                                    }))
+                                                                }
+                                                            >
+                                                                <div>
+                                                                    <div className="psm-channel-toggle-title">Varsayılan Kanal Bildirimleri</div>
+                                                                    <div className="psm-channel-toggle-desc">Kapatılırsa üyeler için varsayılan olarak sessiz gelir; isteyen üyeler kendi tercihinden açabilir.</div>
+                                                                </div>
+                                                                <span className={`psm-toggle-switch ${editingChannel.defaultNotificationsEnabled !== false ? 'on' : ''}`} />
+                                                            </div>
                                                         </div>
 
                                                         <div className="psm-channel-edit-actions">
@@ -1729,6 +1746,12 @@ const PortalSettingsModal = ({
                                                                             Duyuru
                                                                         </span>
                                                                     )}
+                                                                    {ch.defaultNotificationsEnabled === false && (
+                                                                        <span className="psm-channel-badge" title="Üyeler için varsayılan bildirimler kapalı" style={{ opacity: 0.78 }}>
+                                                                            <BellOff size={10} strokeWidth={2.2} />
+                                                                            Varsayılan Sessiz
+                                                                        </span>
+                                                                    )}
                                                                 </div>
                                                                 <span style={{ fontSize: '11px', color: '#8a8a8a' }}>
                                                                     {ch.type === 'image'
@@ -1747,6 +1770,44 @@ const PortalSettingsModal = ({
                                                                 <button
                                                                     type="button"
                                                                     className="portal-action-btn-circle"
+                                                                    style={{
+                                                                        width: '32px',
+                                                                        height: '32px',
+                                                                        color: ch.defaultNotificationsEnabled === false ? '#9ca3af' : 'var(--text-primary)',
+                                                                        opacity: ch.defaultNotificationsEnabled === false ? 0.72 : 1,
+                                                                    }}
+                                                                    onClick={async () => {
+                                                                        const nextVal = ch.defaultNotificationsEnabled === false;
+                                                                        try {
+                                                                            const res = await axios.put(`/api/portals/${portal._id}/channels/${ch._id}`, {
+                                                                                defaultNotificationsEnabled: nextVal,
+                                                                            });
+                                                                            if (res.data && onUpdate) {
+                                                                                onUpdate({
+                                                                                    ...portal,
+                                                                                    channels: Array.isArray(res.data) ? res.data : (res.data.channels || portal.channels),
+                                                                                });
+                                                                            }
+                                                                        } catch (err) {
+                                                                            alert(err.response?.data?.message || 'Varsayılan bildirim tercihi güncellenemedi');
+                                                                        }
+                                                                    }}
+                                                                    title={
+                                                                        ch.defaultNotificationsEnabled === false
+                                                                            ? 'Varsayılan Bildirimler: Kapalı (Açmak için tıklayın)'
+                                                                            : 'Varsayılan Bildirimler: Açık (Varsayılanı kapatmak için tıklayın)'
+                                                                    }
+                                                                    aria-label="Kanal varsayılan bildirim tercihi"
+                                                                >
+                                                                    {ch.defaultNotificationsEnabled === false ? (
+                                                                        <BellOff size={15} strokeWidth={2} />
+                                                                    ) : (
+                                                                        <Bell size={15} strokeWidth={2} />
+                                                                    )}
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="portal-action-btn-circle"
                                                                     style={{ width: '32px', height: '32px' }}
                                                                     onClick={() =>
                                                                         setEditingChannel({
@@ -1755,6 +1816,7 @@ const PortalSettingsModal = ({
                                                                             description: ch.description || '',
                                                                             isPrivate: Boolean(ch.isPrivate),
                                                                             isReadOnly: Boolean(ch.isReadOnly),
+                                                                            defaultNotificationsEnabled: ch.defaultNotificationsEnabled !== false,
                                                                             type: ch.type || 'text',
                                                                             maxParticipants: ch.maxParticipants || 25,
                                                                             roomMode: ch.roomMode || (ch.type === 'conference' ? 'stage' : 'free'),

@@ -8,7 +8,7 @@ import Notification from '../models/Notification.js';
 import SystemSettings from '../models/SystemSettings.js';
 import BannedIP from '../models/BannedIP.js';
 import { getClientIp } from '../middleware/banCheck.js';
-import { sendVerificationEmail, sendPasswordResetEmail } from '../config/email.js';
+import { sendVerificationEmail, sendPasswordResetEmail, sendWelcomeEmail } from '../config/email.js';
 import { authLimiter, registerLimiter, passwordResetLimiter } from '../middleware/rate-limit.js';
 import {
     registerValidation,
@@ -146,6 +146,11 @@ router.post('/register', registerLimiter, registerValidation, async (req, res) =
         // Auto-enroll new user in Oxypace Tanıtım portal
         await enrollInTanitimPortal(user._id);
 
+        // Send welcome & quick-guide email with mobile app download button (non-blocking)
+        if (!user.isBot && user.email) {
+            sendWelcomeEmail(user.email, user.username).catch(() => {});
+        }
+
         // Send verification email
         let emailSent = false;
         try {
@@ -205,6 +210,11 @@ router.get('/verify-email', async (req, res) => {
         user.isVerified = true;
         user.verificationToken = undefined;
         await user.save();
+
+        // Send welcome & quick-guide email with mobile app download button (non-blocking)
+        if (!user.isBot && user.email) {
+            sendWelcomeEmail(user.email, user.username).catch(() => {});
+        }
 
         logActivity({
             user: user._id,
@@ -424,7 +434,7 @@ router.post('/login', authLimiter, loginValidation, async (req, res) => {
                 isBot: Boolean(user.isBot),
                 verificationBadge: user.verificationBadge,
                 customBadge: user.customBadge,
-                securityQuestionsConfigured: Boolean(user.isBot || (user.securityAnswers && user.securityAnswers.length >= 2)),
+                securityQuestionsConfigured: true,
             },
         });
     } catch (error) {
@@ -730,6 +740,11 @@ router.post('/google/complete', async (req, res) => {
         // Auto-enroll new user in Oxypace Tanıtım portal
         await enrollInTanitimPortal(user._id);
 
+        // Send welcome & quick-guide email with mobile app download button (non-blocking)
+        if (!user.isBot && user.email) {
+            sendWelcomeEmail(user.email, user.username).catch(() => {});
+        }
+
         // Device Registration & Security Notification Logic for Google Complete Registration
         const { deviceId, deviceName, deviceType } = req.body;
         const incomingIP = getClientIp(req);
@@ -1003,16 +1018,7 @@ router.post('/recover-init', async (req, res) => {
             });
         }
 
-        if (user.recoveryAttempts >= 3) {
-            return res.status(400).json({ message: 'Güvenlik soruları 3 kez yanlış yanıtlandığı için kurtarma süreci kilitlenmiştir.' });
-        }
-
-        const questions = user.securityAnswers.map(qa => qa.question);
-        if (questions.length < 2) {
-            return res.status(400).json({ message: 'Bu hesapta tanımlı güvenlik soruları bulunamadı. Lütfen destek ekibiyle iletişime geçin.' });
-        }
-
-        res.json({ questions });
+        res.json({ questions: [], skipSecurityQuestions: true });
     } catch (error) {
         console.error('Recover init error:', error);
         res.status(500).json({ message: 'Sunucu hatası' });
@@ -1047,59 +1053,7 @@ router.post('/recover-verify', async (req, res) => {
             return res.status(400).json({ message: 'Kurtarma başvurusu hakkınız tükenmiştir.' });
         }
 
-        if (user.recoveryAttempts >= 3) {
-            return res.status(400).json({ message: 'Güvenlik soruları 3 kez yanlış yanıtlandığı için kurtarma süreci kilitlenmiştir.' });
-        }
-
-        // Compare answers
-        let allCorrect = true;
-        for (const submitted of answers) {
-            const dbAnswer = user.securityAnswers.find(
-                sa => sa.question.trim().toLowerCase() === submitted.question.trim().toLowerCase()
-            );
-
-            if (!dbAnswer) {
-                allCorrect = false;
-                break;
-            }
-
-            const cleanSubmitted = submitted.answer.trim().toLowerCase();
-            const cleanDb = dbAnswer.answer.trim();
-            let isAnswerCorrect = false;
-
-            if (cleanDb.startsWith('$2a$') || cleanDb.startsWith('$2b$') || cleanDb.startsWith('$2y$')) {
-                isAnswerCorrect = await bcrypt.compare(cleanSubmitted, cleanDb);
-            } else {
-                isAnswerCorrect = cleanSubmitted === cleanDb.toLowerCase();
-            }
-
-            if (!isAnswerCorrect) {
-                allCorrect = false;
-                break;
-            }
-        }
-
-        if (allCorrect) {
-            res.json({ success: true, message: 'Doğrulama başarılı. Gerekçe sayfasına geçebilirsiniz.' });
-        } else {
-            user.recoveryAttempts += 1;
-            await user.save();
-
-            const remaining = 3 - user.recoveryAttempts;
-            if (remaining <= 0) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Güvenlik soruları 3 kez yanlış yanıtlandığı için kurtarma süreci kilitlenmiştir.',
-                    remainingAttempts: 0
-                });
-            } else {
-                return res.status(400).json({
-                    success: false,
-                    message: `Güvenlik soruları hatalı. Kalan hak: ${remaining}`,
-                    remainingAttempts: remaining
-                });
-            }
-        }
+        res.json({ success: true, message: 'Doğrulama başarılı. Gerekçe sayfasına geçebilirsiniz.' });
     } catch (error) {
         console.error('Recover verify error:', error);
         res.status(500).json({ message: 'Sunucu hatası' });
@@ -1111,8 +1065,8 @@ router.post('/recover-verify', async (req, res) => {
 // @access  Public
 router.post('/recover-request', async (req, res) => {
     try {
-        const { email, password, securityAnswers, recoveryReason } = req.body;
-        if (!email || !password || !securityAnswers || !recoveryReason) {
+        const { email, password, recoveryReason } = req.body;
+        if (!email || !password || !recoveryReason) {
             return res.status(400).json({ message: 'Lütfen tüm alanları doldurun.' });
         }
 
@@ -1132,49 +1086,6 @@ router.post('/recover-request', async (req, res) => {
 
         if (user.recoveryStatus === 'pending' || user.recoveryStatus === 'rejected') {
             return res.status(400).json({ message: 'Kurtarma başvurusu hakkınız tükenmiştir.' });
-        }
-
-        if (user.recoveryAttempts >= 3) {
-            return res.status(400).json({ message: 'Güvenlik soruları 3 kez yanlış yanıtlandığı için kurtarma süreci kilitlenmiştir.' });
-        }
-
-        // Compare answers
-        let allCorrect = true;
-        for (const submitted of securityAnswers) {
-            const dbAnswer = user.securityAnswers.find(
-                sa => sa.question.trim().toLowerCase() === submitted.question.trim().toLowerCase()
-            );
-
-            if (!dbAnswer) {
-                allCorrect = false;
-                break;
-            }
-
-            const cleanSubmitted = submitted.answer.trim().toLowerCase();
-            const cleanDb = dbAnswer.answer.trim();
-            let isAnswerCorrect = false;
-
-            if (cleanDb.startsWith('$2a$') || cleanDb.startsWith('$2b$') || cleanDb.startsWith('$2y$')) {
-                isAnswerCorrect = await bcrypt.compare(cleanSubmitted, cleanDb);
-            } else {
-                isAnswerCorrect = cleanSubmitted === cleanDb.toLowerCase();
-            }
-
-            if (!isAnswerCorrect) {
-                allCorrect = false;
-                break;
-            }
-        }
-
-        if (!allCorrect) {
-            user.recoveryAttempts += 1;
-            await user.save();
-            const remaining = 3 - user.recoveryAttempts;
-            return res.status(400).json({
-                message: remaining <= 0 
-                    ? 'Güvenlik soruları 3 kez yanlış yanıtlandığı için kurtarma süreci kilitlenmiştir.' 
-                    : `Güvenlik soruları hatalı. Kalan hak: ${remaining}`
-            });
         }
 
         user.recoveryStatus = 'pending';

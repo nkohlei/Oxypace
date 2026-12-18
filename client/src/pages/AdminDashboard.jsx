@@ -2748,11 +2748,12 @@ const UserDetailModal = ({
                 ? 'Otomatik Bot Hesabı'
                 : 'Standart Üye';
 
-    const appPlatformLabel = user.appPlatform === 'android'
-        ? `Android v${user.appVersion || '?'}${user.otaVersion ? ` • OTA ${user.otaVersion}` : ''}`
-        : user.appPlatform === 'ios'
-            ? `iOS v${user.appVersion || '?'}`
-            : 'Web Tarayıcı';
+    const stickyMobileVer = user.lastMobileAppVersion || ((user.appPlatform === 'android' || user.appPlatform === 'ios') && user.appVersion && user.appVersion !== 'Web' ? user.appVersion : null);
+    const stickyMobileOta = user.lastMobileOtaVersion || user.otaVersion || null;
+    const stickyMobilePlat = user.lastMobilePlatform || (user.appPlatform === 'android' || user.appPlatform === 'ios' ? user.appPlatform : null);
+    const appPlatformLabel = stickyMobileVer
+        ? `${stickyMobilePlat === 'ios' ? 'iOS' : 'Android'} v${stickyMobileVer}${stickyMobileOta ? ` • OTA ${stickyMobileOta}` : ''}${user.appPlatform === 'web' ? ' (Son: Web)' : ''}`
+        : 'Web Tarayıcı (Mobil Kayıt Yok)';
 
     return (
         <div className="modal-overlay-modern" onClick={onClose}>
@@ -3123,19 +3124,6 @@ const UserDetailModal = ({
                                             <span style={{ color: '#888', display: 'block', marginBottom: '2px' }}>Kurtarma Gerekçesi:</span>
                                             <strong style={{ fontSize: '14px', color: '#fff' }}>{user.recoveryReason || 'Gerekçe belirtilmemiş.'}</strong>
                                         </div>
-                                        {user.securityAnswers && user.securityAnswers.length > 0 && (
-                                            <div>
-                                                <span style={{ color: '#888', display: 'block', marginBottom: '6px' }}>Güvenlik Soruları ve Cevapları:</span>
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(0,0,0,0.2)', padding: '10px', borderRadius: '8px' }}>
-                                                    {user.securityAnswers.map((item, idx) => (
-                                                        <div key={idx} style={{ borderBottom: idx < user.securityAnswers.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', paddingBottom: idx < user.securityAnswers.length - 1 ? '6px' : 0 }}>
-                                                            <div style={{ color: '#aaa', fontSize: '12px' }}>Soru: {item.question}</div>
-                                                            <div style={{ color: '#4ade80', fontWeight: '600', marginTop: '2px' }}>Cevap: {item.answer}</div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
                                         <div className="udm-actions-grid">
                                             <button
                                                 type="button"
@@ -5066,6 +5054,41 @@ const AdminDashboard = () => {
             };
         }
     }, [activeTab, socket, connected, activityLiveEnabled, activityLogsCategory, activityLogsSeverity]);
+
+    // Canlı mobil sürüm & IP cihaz yüklülük güncellemelerini kullanıcı listesine anlık yansıt
+    useEffect(() => {
+        if ((activeTab === 'users' || activeTab === 'activity') && socket && connected) {
+            socket.emit('join_admin_presence');
+            const handleMobileSync = (evt) => {
+                if (!evt?.userId) return;
+                setUsers((prev) =>
+                    Array.isArray(prev)
+                        ? prev.map((u) =>
+                            String(u._id) === String(evt.userId)
+                                ? {
+                                    ...u,
+                                    lastMobileAppVersion: evt.lastMobileAppVersion ?? u.lastMobileAppVersion,
+                                    lastMobileVersionCode: evt.lastMobileVersionCode ?? u.lastMobileVersionCode,
+                                    lastMobileOtaVersion: evt.lastMobileOtaVersion ?? u.lastMobileOtaVersion,
+                                    lastMobilePlatform: evt.lastMobilePlatform ?? u.lastMobilePlatform,
+                                    lastMobileSeenAt: evt.lastMobileSeenAt ?? u.lastMobileSeenAt,
+                                    lastMobileIP: evt.lastMobileIP ?? u.lastMobileIP,
+                                    mobileInstallations: evt.mobileInstallations ?? u.mobileInstallations,
+                                }
+                                : u
+                        )
+                        : prev
+                );
+            };
+            socket.on('admin_mobile_install_update', handleMobileSync);
+            return () => {
+                socket.off('admin_mobile_install_update', handleMobileSync);
+                if (activeTab !== 'activity') {
+                    socket.emit('leave_admin_presence');
+                }
+            };
+        }
+    }, [activeTab, socket, connected]);
 
     const fetchBannedIps = async () => {
         setLoading(true);
@@ -8877,40 +8900,64 @@ const AdminDashboard = () => {
                                                 </span>
                                             </div>
                                         )}
-                                        <div className="user-stat-item" style={{ gridColumn: 'span 2', background: 'rgba(255, 255, 255, 0.02)', padding: '7px 10px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                            <div>
-                                                <span className="user-stat-label" style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>📱 Uygulama Sürümü</span>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
-                                                    {user.appPlatform === 'android' ? (
-                                                        user.versionCode >= 263 ? (
-                                                            <span style={{ color: '#4ade80', fontWeight: 700, fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                                                                <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }}></span>
-                                                                Android v{user.appVersion || '2.6.3'} (Güncel){user.otaVersion ? ` • OTA: ${user.otaVersion}` : ''}
+                                        {(() => {
+                                            const mVer = user.lastMobileAppVersion || ((user.appPlatform === 'android' || user.appPlatform === 'ios') && user.appVersion && user.appVersion !== 'Web' ? user.appVersion : null);
+                                            const mCode = Number(user.lastMobileVersionCode) || ((user.appPlatform === 'android' || user.appPlatform === 'ios') ? Number(user.versionCode) || 0 : 0);
+                                            const mOta = user.lastMobileOtaVersion || user.otaVersion || null;
+                                            const mPlatform = user.lastMobilePlatform || (user.appPlatform === 'android' || user.appPlatform === 'ios' ? user.appPlatform : null);
+                                            const hasMobile = Boolean(mVer || mCode > 0 || mPlatform);
+                                            const isLatestApk = mCode >= 270;
+                                            const installs = Array.isArray(user.mobileInstallations) ? user.mobileInstallations : [];
+                                            const latestInstall = installs[0] || null;
+                                            const isCurrentlyWeb = user.appPlatform === 'web';
+                                            return (
+                                                <div className="user-stat-item" style={{ gridColumn: 'span 2', background: 'rgba(255, 255, 255, 0.02)', padding: '7px 10px', borderRadius: '4px', border: '1px solid rgba(255, 255, 255, 0.06)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                                        <div>
+                                                            <span className="user-stat-label" style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>📱 Son Mobil Uygulama Sürümü</span>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
+                                                                {hasMobile ? (
+                                                                    <span style={{ color: isLatestApk ? '#4ade80' : '#f87171', fontWeight: 700, fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                                                                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: isLatestApk ? '#22c55e' : '#ef4444', display: 'inline-block' }}></span>
+                                                                        {mPlatform === 'ios' ? 'iOS' : 'Android'} {mVer ? `v${mVer}` : 'Eski'} ({isLatestApk ? 'Güncel' : 'Eski'}){mOta ? ` • OTA: ${mOta}` : ''}
+                                                                    </span>
+                                                                ) : (
+                                                                    <span style={{ color: '#93c5fd', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                                        🌐 Yalnızca Web Tarayıcı (Mobil Kurulum Yok)
+                                                                    </span>
+                                                                )}
+                                                                {hasMobile && isCurrentlyWeb && (
+                                                                    <span style={{ fontSize: '10px', color: '#93c5fd', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.28)', borderRadius: '4px', padding: '1px 6px' }}>
+                                                                        Son Oturum: Web
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        {hasMobile && !isLatestApk && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleSendUpdatePrompt(user._id, user.username)}
+                                                                style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.3)', padding: '3px 8px', borderRadius: '4px', fontSize: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}
+                                                                title="Kullanıcıya sürüm güncelleme sistemi mesajı gönder"
+                                                            >
+                                                                📩 Güncelleme Yolla
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    {hasMobile && (
+                                                        <div style={{ fontSize: '10px', color: '#a1a1aa', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '4px' }}>
+                                                            <span>
+                                                                Mobil Yüklü: <strong style={{ color: '#e4e4e7' }}>{installs.length || 1} Cihaz</strong>
+                                                                {(latestInstall?.ip || user.lastMobileIP) ? ` • IP: ${latestInstall?.ip || user.lastMobileIP}` : ''}
                                                             </span>
-                                                        ) : (
-                                                            <span style={{ color: '#f87171', fontWeight: 700, fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                                                                <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }}></span>
-                                                                Android {user.appVersion ? `v${user.appVersion}` : 'Eski'} (Güncelleme Gerekli){user.otaVersion ? ` • OTA: ${user.otaVersion}` : ''}
+                                                            <span>
+                                                                Son Mobil Görülme: {user.lastMobileSeenAt ? new Date(user.lastMobileSeenAt).toLocaleString('tr-TR') : (user.lastAppSyncAt ? new Date(user.lastAppSyncAt).toLocaleString('tr-TR') : '-')}
                                                             </span>
-                                                        )
-                                                    ) : (
-                                                        <span style={{ color: '#93c5fd', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                            🌐 Web Tarayıcı
-                                                        </span>
+                                                        </div>
                                                     )}
                                                 </div>
-                                            </div>
-                                            {user.appPlatform === 'android' && (!user.versionCode || user.versionCode < 263) && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleSendUpdatePrompt(user._id, user.username)}
-                                                    style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.3)', padding: '3px 8px', borderRadius: '4px', fontSize: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '3px' }}
-                                                    title="Kullanıcıya sürüm güncelleme sistemi mesajı gönder"
-                                                >
-                                                    📩 Güncelleme Yolla
-                                                </button>
-                                            )}
-                                        </div>
+                                            );
+                                        })()}
                                         <div className="user-stat-item">
                                             <span className="user-stat-label">Son Bilinen IP</span>
                                             <span className="user-stat-value">{user.lastIP || 'Kayıt Yok'}</span>
@@ -12176,12 +12223,6 @@ const AdminDashboard = () => {
                                             </>
                                         )}
                                         <div className="dossier-key-val">
-                                            <span className="label">Güvenlik Sorusu</span>
-                                            <span className="val">
-                                                {userDossierData.user.isBot ? 'MUAF (BOT HESABI)' : (userDossierData.user.securityQuestionSet ? 'AYARLANDI' : 'AYARLANMAMIŞ')}
-                                            </span>
-                                        </div>
-                                        <div className="dossier-key-val">
                                             <span className="label">2FA Durumu</span>
                                             <span className="val">{userDossierData.user.twoFactorEnabled ? 'AKTİF' : 'PASİF'}</span>
                                         </div>
@@ -12194,6 +12235,33 @@ const AdminDashboard = () => {
                                             <span className="label">Son Bilinen IP</span>
                                             <span className="val">{userDossierData.user.lastIP || 'Kayıt Yok'}</span>
                                         </div>
+                                        <div className="dossier-key-val">
+                                            <span className="label">Son Mobil Uygulama Sürümü</span>
+                                            <span className="val">
+                                                {userDossierData.user.lastMobileAppVersion
+                                                    ? `${userDossierData.user.lastMobilePlatform === 'ios' ? 'iOS' : 'Android'} v${userDossierData.user.lastMobileAppVersion}${userDossierData.user.lastMobileOtaVersion ? ` • OTA ${userDossierData.user.lastMobileOtaVersion}` : ''}`
+                                                    : 'Mobil Kayıt Yok'}
+                                            </span>
+                                        </div>
+                                        {Array.isArray(userDossierData.user.mobileInstallations) && userDossierData.user.mobileInstallations.length > 0 && (
+                                            <div style={{ marginTop: '10px' }}>
+                                                <span style={{ fontSize: '11px', color: '#4ade80', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700 }}>
+                                                    Canlı Mobil Uygulama Yüklü Cihaz &amp; IP Kayıtları ({userDossierData.user.mobileInstallations.length}):
+                                                </span>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px', maxHeight: '140px', overflowY: 'auto' }}>
+                                                    {userDossierData.user.mobileInstallations.map((inst, idx) => (
+                                                        <div key={idx} style={{ background: '#111a14', border: '1px solid rgba(74, 222, 128, 0.25)', padding: '6px 10px', fontSize: '11px' }}>
+                                                            <div style={{ color: '#fff', fontWeight: 600 }}>
+                                                                {inst.deviceName || 'Android Cihaz'} — v{inst.appVersion || '?'}{inst.otaVersion ? ` (${inst.otaVersion})` : ''}
+                                                            </div>
+                                                            <div style={{ color: '#a1a1aa', fontSize: '10px' }}>
+                                                                IP: {inst.ip || '-'} • Durum: {inst.isInstalled !== false ? 'Yüklü' : 'Kaldırılmış'} • Son Görülme: {inst.lastSeenAt ? new Date(inst.lastSeenAt).toLocaleString('tr-TR') : '-'}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                         
                                         <div style={{ marginTop: '10px' }}>
                                             <span style={{ fontSize: '11px', color: '#888', textTransform: 'uppercase', letterSpacing: '0.5px' }}>

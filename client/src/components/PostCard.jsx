@@ -20,7 +20,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import './PostCard.css';
 import './MessageBubble.css';
 import LinkPreview from './LinkPreview';
-import { Youtube, Pin, MoreHorizontal, Bookmark, Download, Send, PinOff, Trash2, Flag, Quote, Heart, MessageCircle, Share2, Eye, Reply, Link as LinkIcon, Globe, Maximize2, Archive, Copy, Check, Film, Bot, X } from 'lucide-react';
+import { Youtube, Pin, MoreHorizontal, Bookmark, Download, Send, PinOff, Trash2, Flag, Quote, Heart, MessageCircle, Share2, Eye, Reply, Link as LinkIcon, Globe, Lock, Maximize2, Archive, Copy, Check, Film, Bot, X } from 'lucide-react';
 import { downloadFile as nativeDownloadFile } from '../utils/downloadHelper';
 import QuotePortalModal from './QuotePortalModal';
 import QuotedPost from './QuotedPost';
@@ -180,10 +180,43 @@ const YouTubeFacade = ({ media }) => {
 };
 
 
-const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, isAdmin, priorityMount = false }) => {
+const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, isAdmin, portalPrivacy = null, priorityMount = false }) => {
     const { user, updateUser, token: authContextToken } = useAuth(); // Destructure updateUser and token
 
     const navigate = useNavigate();
+
+    const [isPubliclyAccessible, setIsPubliclyAccessible] = useState(Boolean(post.isPubliclyAccessible));
+    const [accessibilitySaving, setAccessibilitySaving] = useState(false);
+
+    useEffect(() => {
+        setIsPubliclyAccessible(Boolean(post.isPubliclyAccessible));
+    }, [post.isPubliclyAccessible]);
+
+    const effectivePortalPrivacy = portalPrivacy || post?.portal?.privacy || null;
+    const isPrivatePortalPost = effectivePortalPrivacy === 'private' || effectivePortalPrivacy === 'restricted';
+
+    const handleTogglePublicAccessibility = async () => {
+        if (accessibilitySaving || !post?._id) return;
+        const nextVal = !isPubliclyAccessible;
+        setAccessibilitySaving(true);
+        setIsPubliclyAccessible(nextVal);
+        try {
+            const activeToken = authContextToken || localStorage.getItem('token');
+            const res = await axios.put(
+                `/api/posts/${post._id}/accessibility`,
+                { isPubliclyAccessible: nextVal },
+                activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : undefined
+            );
+            const confirmed = Boolean(res.data?.isPubliclyAccessible);
+            setIsPubliclyAccessible(confirmed);
+            post.isPubliclyAccessible = confirmed;
+        } catch (err) {
+            setIsPubliclyAccessible(!nextVal);
+            console.error('Toggle post accessibility error:', err);
+        } finally {
+            setAccessibilitySaving(false);
+        }
+    };
 
 
     const [saved, setSaved] = useState(() =>
@@ -915,6 +948,22 @@ const PostCard = ({ post, onDelete, onUnsave, onPin, onArchive, onCancelUpload, 
 
                                 {isOwnPost && (
                                     <>
+                                        {isPrivatePortalPost && (
+                                            <div
+                                                className="menu-item"
+                                                onClick={() => {
+                                                    setShowMenu(false);
+                                                    handleTogglePublicAccessibility();
+                                                }}
+                                            >
+                                                <div className="menu-item-icon">
+                                                    {isPubliclyAccessible ? <Lock size={17} /> : <Globe size={17} />}
+                                                </div>
+                                                <span className="menu-item-label">
+                                                    {isPubliclyAccessible ? 'Dış Erişimi Kapat' : 'Dış Erişime Aç'}
+                                                </span>
+                                            </div>
+                                        )}
                                         <div
                                             className="menu-item"
                                             onClick={() => {
