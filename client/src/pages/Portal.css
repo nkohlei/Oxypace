@@ -249,7 +249,8 @@
     }
 
     .message-input-wrapper {
-        height: 48px;
+        min-height: 52px;
+        height: auto;
     }
 
     .discord-feed {
@@ -272,13 +273,15 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 1px solid var(--border-subtle);
-    border-radius: 9999px;
+    border-radius: 24px;
     box-shadow: none;
     overflow: hidden;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     padding: 0 12px 0 7px;
-    height: 48px;
+    min-height: 48px;
+    height: auto;
+    box-sizing: border-box;
     transition: background 0.2s ease, border-color 0.2s ease;
 }
 
@@ -288,7 +291,7 @@
     min-width: 34px;
     padding: 0 !important;
     border-radius: 50% !important;
-    margin-right: 10px;
+    margin: 6px 10px 6px 0;
     background-color: #2f3138;
     color: #c5c8ce;
     display: inline-flex;
@@ -429,32 +432,59 @@
     margin-right: 12px;
 }
 
-.message-input-wrapper input {
-    background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: none;
+.message-input-wrapper input,
+.message-input-wrapper textarea.composer-textarea {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    border-radius: 0 !important;
     color: var(--text-primary);
+    font-family: inherit;
     font-size: 15px;
-    flex: 1;
-    height: 100%;
-    margin-right: 12px;
+    line-height: 22px;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    min-height: 46px;
+    max-height: 180px;
+    padding: 12px 0 !important;
+    margin: 0 12px 0 0;
+    box-sizing: border-box;
     box-shadow: none !important;
-    outline: none;
+    outline: none !important;
+    resize: none;
+    overflow-x: hidden;
+    overflow-y: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
-.message-input-wrapper input::placeholder {
+.message-input-wrapper input::placeholder,
+.message-input-wrapper textarea.composer-textarea::placeholder {
     color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.message-input-wrapper input:focus {
-    outline: none;
+.message-input-wrapper input:focus,
+.message-input-wrapper textarea.composer-textarea:focus,
+[data-theme='light'] .message-input-wrapper textarea.composer-textarea,
+[data-theme='light'] .message-input-wrapper textarea.composer-textarea:focus {
+    background: transparent !important;
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 .input-right-actions {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-height: 34px;
+    margin: 6px 0;
+    flex-shrink: 0;
 }
 
 .portal-header-container {
@@ -636,7 +666,24 @@
     /* Message input wrapper full bottom */
     .message-input-wrapper {
         border-radius: 24px;
-        height: 52px;
+        min-height: 52px;
+        height: auto;
+    }
+
+    .message-input-wrapper .upload-btn {
+        margin: 8px 10px 8px 0;
+    }
+
+    .message-input-wrapper textarea.composer-textarea {
+        font-size: 16px;
+        line-height: 24px;
+        min-height: 50px;
+        max-height: 148px;
+        padding: 13px 0 !important;
+    }
+
+    .input-right-actions {
+        margin: 8px 0;
     }
 
     /* All tap targets minimum 44px */

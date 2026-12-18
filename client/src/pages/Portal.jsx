@@ -198,6 +198,30 @@ const Portal = () => {
         : (Boolean(user && isMember) && !isRestrictedByAnnouncement);
     const plusMenuRef = useRef(null);
     const plusButtonRef = useRef(null);
+    const composerTextareaRef = useRef(null);
+
+    const resizeComposerTextarea = useCallback(() => {
+        const el = composerTextareaRef.current;
+        if (!el) return;
+        const isSmallViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
+        const minHeight = isSmallViewport ? 50 : 46;
+        const maxHeight = isSmallViewport ? 148 : 180;
+        el.style.height = '0px';
+        const scrollH = el.scrollHeight;
+        const nextHeight = Math.max(minHeight, Math.min(scrollH, maxHeight));
+        el.style.height = `${nextHeight}px`;
+        el.style.overflowY = scrollH > maxHeight ? 'auto' : 'hidden';
+    }, []);
+
+    useLayoutEffect(() => {
+        resizeComposerTextarea();
+    }, [messageText, currentChannel, canCreatePostInPortal, isMobileView, resizeComposerTextarea]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        window.addEventListener('resize', resizeComposerTextarea);
+        return () => window.removeEventListener('resize', resizeComposerTextarea);
+    }, [resizeComposerTextarea]);
 
     // Toggle handler for the plus button (opens downward)
     const handlePlusToggle = useCallback((e) => {
@@ -2809,12 +2833,20 @@ const Portal = () => {
                                                                                 </svg>
                                                                             </button>
 
-                                                                            <input
-                                                                                type="text"
+                                                                            <textarea
+                                                                                ref={composerTextareaRef}
+                                                                                rows={1}
+                                                                                className="composer-textarea"
+                                                                                enterKeyHint="enter"
                                                                                 placeholder={
                                                                                     isImageChannel
                                                                                         ? 'Gönderi paylaşmak için bir görsel ekleyin...'
                                                                                         : `#${activeChannelObj?.name || '...'} kanalına mesaj gönder`
+                                                                                }
+                                                                                aria-label={
+                                                                                    isImageChannel
+                                                                                        ? 'Gönderi açıklaması'
+                                                                                        : `#${activeChannelObj?.name || 'kanal'} gönderi açıklaması`
                                                                                 }
                                                                                 value={messageText}
                                                                                 onChange={(e) => {
@@ -2822,7 +2854,7 @@ const Portal = () => {
                                                                                 }}
                                                                                 onPaste={handleComposerPaste}
                                                                                 onKeyDown={(e) => {
-                                                                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                                                                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                                                                                         e.preventDefault();
                                                                                         handleSendMessage();
                                                                                     }
