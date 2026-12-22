@@ -910,6 +910,9 @@ const GlobalVideoPIP = () => {
 
     const isDragging = useRef(false);
     const isResizingRef = useRef(false);
+    const userManuallyResizedRef = useRef(false);
+    const programmaticResizeUntilRef = useRef(0);
+    const lastProgrammaticDocSizeRef = useRef({ width: DEFAULT_PIP_WIDTH, height: 176 });
     const resizeStartRef = useRef({ x: 0, y: 0, width: DEFAULT_PIP_WIDTH, height: 176 });
     const dragStart = useRef({ x: 0, y: 0 });
     const startPosition = useRef({ x: 0, y: 0 });
@@ -921,7 +924,7 @@ const GlobalVideoPIP = () => {
     const hasVisibleMediaRef = useRef(false);
     hasVisibleMediaRef.current = !isNative && hasActiveWatchParty && !isPipMediaHidden;
     const initialCardCountRef = useRef(1);
-    initialCardCountRef.current = orderedParticipants.length > 0 ? 1 : 0;
+    initialCardCountRef.current = orderedParticipants.length;
 
     const isConnected = !!activeRoom;
 
@@ -973,6 +976,7 @@ const GlobalVideoPIP = () => {
         pipWindowRef.current = null;
         isOpeningDocPiPRef.current = false;
         autoOpenedDocPiPRef.current = false;
+        userManuallyResizedRef.current = false;
         if (typeof window !== 'undefined') {
             window.__oxypaceDocPipMediaSlot = null;
             window.__oxypaceDocPipMediaMirrorActive = false;
@@ -1001,6 +1005,10 @@ const GlobalVideoPIP = () => {
                 hasVisibleMedia: hasVisibleMediaRef.current,
                 isInPageFloating: false,
             });
+            userManuallyResizedRef.current = false;
+            programmaticResizeUntilRef.current = Date.now() + 700;
+            lastProgrammaticDocSizeRef.current = { width: initWidth, height: initHeight };
+
             const pipWin = await window.documentPictureInPicture.requestWindow({
                 width: initWidth,
                 height: initHeight,
@@ -1014,9 +1022,34 @@ const GlobalVideoPIP = () => {
             }
             copyStylesToDocument(pipWin.document);
 
+            setTimeout(() => {
+                if (!pipWin.closed) {
+                    lastProgrammaticDocSizeRef.current = {
+                        width: pipWin.innerWidth || initWidth,
+                        height: pipWin.innerHeight || initHeight,
+                    };
+                }
+            }, 220);
+
+            const handleDocPipResize = () => {
+                if (pipWin.closed) return;
+                const w = pipWin.innerWidth || 0;
+                const h = pipWin.innerHeight || 0;
+                if (Date.now() < programmaticResizeUntilRef.current) {
+                    lastProgrammaticDocSizeRef.current = { width: w, height: h };
+                    return;
+                }
+                const prev = lastProgrammaticDocSizeRef.current;
+                if (Math.abs(w - prev.width) > 10 || Math.abs(h - prev.height) > 10) {
+                    userManuallyResizedRef.current = true;
+                }
+            };
+            pipWin.addEventListener('resize', handleDocPipResize);
+
             pipWin.addEventListener(
                 'pagehide',
                 () => {
+                    pipWin.removeEventListener('resize', handleDocPipResize);
                     cleanupDocPiPState();
                 },
                 { once: true }
@@ -1526,6 +1559,75 @@ const GlobalVideoPIP = () => {
         computeStageVisibleNow,
     ]);
 
+    // Desktop Web Auto Vertical Expansion / Contraction:
+    // Automatically shapes the floating PiP window vertically as participants join/leave
+    // or live media is shown/hidden, while respecting any manual user resize.
+    useEffect(() => {
+        if (isNative || !isDesktopViewport) return;
+
+        if (!isDocumentPiPActive && !isFloatingActive) {
+            userManuallyResizedRef.current = false;
+            return;
+        }
+
+        if (userManuallyResizedRef.current) return;
+
+        const visibleMediaNow = Boolean(hasActiveWatchParty && !isPipMediaHidden);
+        const visibleCardsNow = orderedParticipants.length;
+
+        if (isDocumentPiPActive) {
+            const pipWin = getLiveDocPiPWindow();
+            if (!pipWin) return;
+
+            const currentInnerW = Math.max(240, pipWin.innerWidth || DEFAULT_PIP_WIDTH);
+            const currentInnerH = pipWin.innerHeight || 0;
+            const targetInnerH = computePipTargetHeight({
+                width: currentInnerW,
+                cardCount: visibleCardsNow,
+                hasVisibleMedia: visibleMediaNow,
+                isInPageFloating: false,
+            });
+
+            if (Math.abs(currentInnerH - targetInnerH) > 6) {
+                const chromeW = Math.max(0, (pipWin.outerWidth || currentInnerW) - currentInnerW);
+                const chromeH = Math.max(0, (pipWin.outerHeight || currentInnerH) - currentInnerH);
+                programmaticResizeUntilRef.current = Date.now() + 650;
+                lastProgrammaticDocSizeRef.current = { width: currentInnerW, height: targetInnerH };
+                try {
+                    pipWin.resizeTo(
+                        Math.round(currentInnerW + chromeW),
+                        Math.round(targetInnerH + chromeH)
+                    );
+                } catch (_) {}
+            }
+            return;
+        }
+
+        if (isFloatingActive && !isMinimized) {
+            const currentW = Math.max(240, floatingSizeRef.current.width || DEFAULT_PIP_WIDTH);
+            const targetH = computePipTargetHeight({
+                width: currentW,
+                cardCount: visibleCardsNow,
+                hasVisibleMedia: visibleMediaNow,
+                isInPageFloating: true,
+            });
+            setFloatingSize((prev) => (prev.height === targetH ? prev : { ...prev, height: targetH }));
+            setPosition((prev) => {
+                const maxY = Math.max(10, window.innerHeight - targetH - 16);
+                return prev.y > maxY ? { ...prev, y: maxY } : prev;
+            });
+        }
+    }, [
+        isNative,
+        isDesktopViewport,
+        isDocumentPiPActive,
+        isFloatingActive,
+        isMinimized,
+        orderedParticipants.length,
+        hasActiveWatchParty,
+        isPipMediaHidden,
+    ]);
+
     useEffect(() => {
         const handleManualPipTrigger = () => {
             dismissedLocationRef.current = null;
@@ -1665,6 +1767,9 @@ const GlobalVideoPIP = () => {
             if (!isResizingRef.current) return;
             const dx = moveEvent.clientX - resizeStartRef.current.x;
             const dy = moveEvent.clientY - resizeStartRef.current.y;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                userManuallyResizedRef.current = true;
+            }
             const maxW = Math.max(260, window.innerWidth - position.x - 16);
             const maxH = Math.max(176, window.innerHeight - position.y - 16);
             const nextW = Math.round(Math.max(240, Math.min(maxW, resizeStartRef.current.width + dx)));
