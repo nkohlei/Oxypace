@@ -634,6 +634,56 @@ const PipWatchPartyMediaCard = React.memo(({
     );
 });
 
+const DEFAULT_PIP_WIDTH = 280;
+
+const computePipCardHeight = (innerWidth) => {
+    return Math.round(Math.max(152, Math.min(420, 42 + 0.42 * innerWidth)));
+};
+
+const computePipMediaCardHeight = (innerWidth) => {
+    const viewportH = Math.round(Math.max(146, Math.min(440, 24 + 0.48 * innerWidth)));
+    return viewportH + 30; // 28px media bar + 2px border
+};
+
+const computePipTargetHeight = ({
+    width = DEFAULT_PIP_WIDTH,
+    cardCount = 1,
+    hasVisibleMedia = false,
+    isInPageFloating = false,
+}) => {
+    const innerWidth = Math.max(220, width - 20);
+    const topPad = isInPageFloating && hasVisibleMedia ? 44 : 10;
+    const bottomPad = 10;
+    const gap = 8;
+    const safeCards = Math.max(0, cardCount);
+    const cardH = computePipCardHeight(innerWidth);
+    const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerWidth) : 0;
+
+    let contentH = 0;
+    if (hasVisibleMedia) {
+        contentH += mediaH;
+        if (safeCards > 0) contentH += gap;
+    }
+    if (safeCards > 0) {
+        contentH += safeCards * cardH + Math.max(0, safeCards - 1) * gap;
+    } else if (!hasVisibleMedia) {
+        contentH += 152;
+    }
+
+    const rawHeight = topPad + contentH + bottomPad + 4;
+    const maxAvail = typeof window !== 'undefined'
+        ? Math.max(
+            220,
+            Math.min(
+                (window.screen?.availHeight || window.innerHeight || 900) - 110,
+                isInPageFloating ? window.innerHeight - 80 : 860
+            )
+        )
+        : 760;
+
+    return Math.max(176, Math.min(rawHeight, maxAvail));
+};
+
 const GlobalVideoPIP = () => {
     const { user } = useAuth();
     const {
@@ -658,9 +708,14 @@ const GlobalVideoPIP = () => {
 
     const [isMinimized, setIsMinimized] = useState(false);
     const [manualFocusId, setManualFocusId] = useState(null);
+    const [floatingSize, setFloatingSize] = useState(() => ({
+        width: DEFAULT_PIP_WIDTH,
+        height: 176,
+    }));
+    const [isResizingFloating, setIsResizingFloating] = useState(false);
     const [position, setPosition] = useState(() => {
         if (typeof window !== 'undefined' && window.innerWidth > 768) {
-            return { x: Math.max(20, window.innerWidth - 304), y: 84 };
+            return { x: Math.max(20, window.innerWidth - (DEFAULT_PIP_WIDTH + 24)), y: 84 };
         }
         return { x: 20, y: 80 };
     });
@@ -854,11 +909,19 @@ const GlobalVideoPIP = () => {
     );
 
     const isDragging = useRef(false);
+    const isResizingRef = useRef(false);
+    const resizeStartRef = useRef({ x: 0, y: 0, width: DEFAULT_PIP_WIDTH, height: 176 });
     const dragStart = useRef({ x: 0, y: 0 });
     const startPosition = useRef({ x: 0, y: 0 });
     const startTime = useRef(0);
     const controlsTimeout = useRef(null);
     const pipWindowRef = useRef(null);
+    const floatingSizeRef = useRef(floatingSize);
+    floatingSizeRef.current = floatingSize;
+    const hasVisibleMediaRef = useRef(false);
+    hasVisibleMediaRef.current = !isNative && hasActiveWatchParty && !isPipMediaHidden;
+    const initialCardCountRef = useRef(1);
+    initialCardCountRef.current = orderedParticipants.length > 0 ? 1 : 0;
 
     const isConnected = !!activeRoom;
 
@@ -931,9 +994,16 @@ const GlobalVideoPIP = () => {
 
         isOpeningDocPiPRef.current = true;
         try {
+            const initWidth = DEFAULT_PIP_WIDTH;
+            const initHeight = computePipTargetHeight({
+                width: initWidth,
+                cardCount: initialCardCountRef.current,
+                hasVisibleMedia: hasVisibleMediaRef.current,
+                isInPageFloating: false,
+            });
             const pipWin = await window.documentPictureInPicture.requestWindow({
-                width: 280,
-                height: 440,
+                width: initWidth,
+                height: initHeight,
             });
 
             pipWindowRef.current = pipWin;
@@ -1219,11 +1289,19 @@ const GlobalVideoPIP = () => {
             }
 
             // Fallback when Document PiP is unsupported or navigation had no click gesture (e.g. Back button)
+            const initW = DEFAULT_PIP_WIDTH;
+            const initH = computePipTargetHeight({
+                width: initW,
+                cardCount: initialCardCountRef.current,
+                hasVisibleMedia: hasVisibleMediaRef.current,
+                isInPageFloating: true,
+            });
             autoOpenedFloatingRef.current = true;
             setIsMinimized(false);
+            setFloatingSize({ width: initW, height: initH });
             setPosition((prev) => ({
-                x: Math.max(16, Math.min(window.innerWidth - 304, prev.x)),
-                y: Math.max(72, Math.min(window.innerHeight - 460, prev.y)),
+                x: Math.max(16, Math.min(window.innerWidth - (initW + 24), prev.x)),
+                y: Math.max(72, Math.min(window.innerHeight - (initH + 24), prev.y)),
             }));
             setIsFloatingActive(true);
         };
@@ -1458,7 +1536,19 @@ const GlobalVideoPIP = () => {
                 CallManager.enterPiP().catch(err => console.warn('[CallManager] enterPiP error:', err));
                 setIsFloatingActive(prev => !prev);
             } else {
-                setIsFloatingActive(prev => !prev);
+                setIsFloatingActive((prev) => {
+                    if (!prev) {
+                        const initW = DEFAULT_PIP_WIDTH;
+                        const initH = computePipTargetHeight({
+                            width: initW,
+                            cardCount: initialCardCountRef.current,
+                            hasVisibleMedia: hasVisibleMediaRef.current,
+                            isInPageFloating: true,
+                        });
+                        setFloatingSize({ width: initW, height: initH });
+                    }
+                    return !prev;
+                });
             }
         };
 
@@ -1546,19 +1636,58 @@ const GlobalVideoPIP = () => {
     const mainUser = orderedParticipants.find(p => p.isSpeaking) || orderedParticipants[0];
 
     const constrainPosition = (x, y) => {
+        const activeW = isMinimized ? 80 : (!isNative && isDesktopViewport ? floatingSizeRef.current.width : 280);
+        const activeH = isMinimized ? 80 : (!isNative && isDesktopViewport ? floatingSizeRef.current.height : 440);
         const minX = 10;
-        const maxX = window.innerWidth - (isMinimized ? 80 : 280);
+        const maxX = Math.max(minX, window.innerWidth - activeW - 10);
         const minY = 10;
-        const maxY = window.innerHeight - (isMinimized ? 80 : 440);
+        const maxY = Math.max(minY, window.innerHeight - activeH - 10);
         return {
             x: Math.max(minX, Math.min(maxX, x)),
             y: Math.max(minY, Math.min(maxY, y))
         };
     };
 
+    const handleResizePointerDown = (e) => {
+        if (isInNativePiP || isDocumentPiPActive || isMinimized || isNative) return;
+        e.stopPropagation();
+        e.preventDefault();
+        isResizingRef.current = true;
+        setIsResizingFloating(true);
+        resizeStartRef.current = {
+            x: e.clientX,
+            y: e.clientY,
+            width: floatingSizeRef.current.width,
+            height: floatingSizeRef.current.height,
+        };
+
+        const handleResizeMove = (moveEvent) => {
+            if (!isResizingRef.current) return;
+            const dx = moveEvent.clientX - resizeStartRef.current.x;
+            const dy = moveEvent.clientY - resizeStartRef.current.y;
+            const maxW = Math.max(260, window.innerWidth - position.x - 16);
+            const maxH = Math.max(176, window.innerHeight - position.y - 16);
+            const nextW = Math.round(Math.max(240, Math.min(maxW, resizeStartRef.current.width + dx)));
+            const nextH = Math.round(Math.max(168, Math.min(maxH, resizeStartRef.current.height + dy)));
+            setFloatingSize({ width: nextW, height: nextH });
+        };
+
+        const handleResizeUp = () => {
+            isResizingRef.current = false;
+            setIsResizingFloating(false);
+            document.removeEventListener('pointermove', handleResizeMove);
+            document.removeEventListener('pointerup', handleResizeUp);
+            document.removeEventListener('pointercancel', handleResizeUp);
+        };
+
+        document.addEventListener('pointermove', handleResizeMove);
+        document.addEventListener('pointerup', handleResizeUp);
+        document.addEventListener('pointercancel', handleResizeUp);
+    };
+
     const handleMouseDown = (e) => {
-        if (isInNativePiP || isDocumentPiPActive) return;
-        if (e.target.closest('.pip-controls') || e.target.closest('.pip-header-actions') || e.target.closest('.pip-popover')) return;
+        if (isInNativePiP || isDocumentPiPActive || isResizingRef.current) return;
+        if (e.target.closest('.pip-controls') || e.target.closest('.pip-header-actions') || e.target.closest('.pip-popover') || e.target.closest('.pip-resize-handle')) return;
         isDragging.current = true;
         wasDraggedRef.current = false;
         startTime.current = Date.now();
@@ -1623,6 +1752,11 @@ const GlobalVideoPIP = () => {
         border: 'none',
         background: '#070a12',
         zIndex: 99999
+    } : (!isNative && isDesktopViewport && !isMinimized) ? {
+        left: `${position.x}px`,
+        top: `${position.y}px`,
+        width: `${floatingSize.width}px`,
+        height: `${floatingSize.height}px`,
     } : { left: `${position.x}px`, top: `${position.y}px` };
 
     const showOverlayControls = showControls;
@@ -1688,7 +1822,7 @@ const GlobalVideoPIP = () => {
 
     const content = (
         <div 
-            className={`global-video-pip-window vertical-mode ${isMinimized ? 'minimized' : ''} ${showOverlayControls ? 'show-controls' : ''} ${isInNativePiP ? 'native-pip' : ''} ${isDocumentPiPActive ? 'document-pip' : ''} ${isNative ? 'is-mobile-pip' : ''} ${showDesktopPipMedia && !isPipMediaHidden ? 'has-pip-media' : ''}`}
+            className={`global-video-pip-window vertical-mode ${isMinimized ? 'minimized' : ''} ${showOverlayControls ? 'show-controls' : ''} ${isInNativePiP ? 'native-pip' : ''} ${isDocumentPiPActive ? 'document-pip' : ''} ${isNative ? 'is-mobile-pip' : ''} ${showDesktopPipMedia && !isPipMediaHidden ? 'has-pip-media' : ''} ${isResizingFloating ? 'is-resizing' : ''}`}
             style={windowStyle}
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
@@ -1963,7 +2097,7 @@ const GlobalVideoPIP = () => {
                                 </div>
                                 );
                             })
-                        ) : (
+                        ) : !(showDesktopPipMedia && !isPipMediaHidden) ? (
                             <div className="pip-empty">
                                 {!isNative && hideSelfView ? (
                                     <div className="pip-empty-self-hidden">
@@ -1982,8 +2116,16 @@ const GlobalVideoPIP = () => {
                                     'Oda boş'
                                 )}
                             </div>
-                        )}
+                        ) : null}
                     </div>
+
+                    {!isNative && !isDocumentPiPActive && !isInNativePiP && !isMinimized && (
+                        <div
+                            className="pip-resize-handle"
+                            onPointerDown={handleResizePointerDown}
+                            title="Boyutlandırmak için sürükleyin"
+                        />
+                    )}
 
                     {!isInNativePiP && (
                         isNative ? (
