@@ -699,6 +699,10 @@ const GlobalVideoPIP = () => {
         participants,
         localState,
         watchParty,
+        watchStopVoteStatus,
+        sendWatchStopVote,
+        sendWatchStopCancel,
+        socket,
         toggleMicrophone,
         toggleCamera,
         toggleScreenShare,
@@ -721,6 +725,13 @@ const GlobalVideoPIP = () => {
     }));
     const [isResizingFloating, setIsResizingFloating] = useState(false);
     const [pendingDocPipExpand, setPendingDocPipExpand] = useState(null);
+    const [isApprovingWatchStop, setIsApprovingWatchStop] = useState(false);
+
+    useEffect(() => {
+        if (!watchStopVoteStatus) {
+            setIsApprovingWatchStop(false);
+        }
+    }, [watchStopVoteStatus]);
     const [position, setPosition] = useState(() => {
         if (typeof window !== 'undefined' && window.innerWidth > 768) {
             return { x: Math.max(20, window.innerWidth - (DEFAULT_PIP_WIDTH + 24)), y: 84 };
@@ -2010,7 +2021,8 @@ const GlobalVideoPIP = () => {
     };
 
     const showDesktopPipMedia = !isNative && hasActiveWatchParty && !isInNativePiP;
-    const isAnyPipPopoverOpen = isPipInviteOpen || isPipChatOpen || isPipVolumeOpen;
+    const hasDesktopStopVote = !isNative && !isInNativePiP && Boolean(watchStopVoteStatus);
+    const isAnyPipPopoverOpen = isPipInviteOpen || isPipChatOpen || isPipVolumeOpen || hasDesktopStopVote;
 
     const content = (
         <div 
@@ -2310,6 +2322,122 @@ const GlobalVideoPIP = () => {
                             </div>
                         ) : null}
                     </div>
+
+                    {hasDesktopStopVote && (() => {
+                        const currentUserId = user?._id?.toString() || user?.id?.toString();
+                        const currentSocketId = socket?.id;
+                        const votersList = Array.isArray(watchStopVoteStatus.voters)
+                            ? watchStopVoteStatus.voters.map((v) => String(v).trim())
+                            : [];
+                        const reqId = watchStopVoteStatus.requesterId
+                            ? String(watchStopVoteStatus.requesterId).trim()
+                            : null;
+
+                        const isRequester = !!(
+                            (reqId && (reqId === currentUserId || (currentSocketId && reqId === currentSocketId))) ||
+                            (watchStopVoteStatus.requesterName && (
+                                watchStopVoteStatus.requesterName === user?.profile?.displayName ||
+                                watchStopVoteStatus.requesterName === user?.username
+                            ))
+                        );
+
+                        const hasCurrentVoted = !!(
+                            isApprovingWatchStop ||
+                            isRequester ||
+                            votersList.some((v) => v === currentUserId || (currentSocketId && v === currentSocketId))
+                        );
+
+                        const currentApprovals = Math.max(votersList.length, reqId ? 1 : 0);
+                        const requiredApprovals = Math.max(watchStopVoteStatus.required || 1, 1);
+                        const isConsensusReached = currentApprovals >= requiredApprovals || isApprovingWatchStop;
+                        const displayApprovals = Math.min(
+                            requiredApprovals,
+                            isApprovingWatchStop ? Math.max(currentApprovals, requiredApprovals) : currentApprovals
+                        );
+
+                        const handleApprove = (e) => {
+                            e.stopPropagation();
+                            setIsApprovingWatchStop(true);
+                            sendWatchStopVote();
+                        };
+
+                        const handleRejectOrCancel = (e) => {
+                            e.stopPropagation();
+                            setIsApprovingWatchStop(false);
+                            sendWatchStopCancel();
+                        };
+
+                        return (
+                            <div
+                                className="pip-stop-vote-overlay"
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <div className="pip-stop-vote-card">
+                                    <div className="pip-stop-vote-header">
+                                        <div className="pip-stop-vote-title">
+                                            <span className="pip-media-source-logo">
+                                                {mediaSourceMeta?.renderIcon?.(13)}
+                                            </span>
+                                            <span>Kapatma Onayı</span>
+                                        </div>
+                                        <span className="pip-stop-vote-badge">
+                                            {displayApprovals}/{requiredApprovals}
+                                        </span>
+                                    </div>
+                                    <div className="pip-stop-vote-body">
+                                        {isRequester ? (
+                                            <p>
+                                                {requiredApprovals > currentApprovals
+                                                    ? `Onayın alındı. Kapatmak için ${requiredApprovals - currentApprovals} kişi daha bekleniyor...`
+                                                    : 'Birlikte izleme sonlandırılıyor...'}
+                                            </p>
+                                        ) : isApprovingWatchStop || (hasCurrentVoted && isConsensusReached) ? (
+                                            <p>Onayın iletildi, medya kapatılıyor...</p>
+                                        ) : hasCurrentVoted ? (
+                                            <p>Onayın alındı. Diğer katılımcılar bekleniyor...</p>
+                                        ) : (
+                                            <p>
+                                                <strong>{watchStopVoteStatus.requesterName || 'Bir kullanıcı'}</strong>{' '}
+                                                oynatılan medyayı kapatmak istiyor.
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="pip-stop-vote-actions">
+                                        {isRequester || hasCurrentVoted ? (
+                                            <button
+                                                type="button"
+                                                className="pip-stop-vote-btn secondary"
+                                                onClick={handleRejectOrCancel}
+                                                disabled={isApprovingWatchStop}
+                                            >
+                                                {isApprovingWatchStop ? 'Kapatılıyor...' : 'İsteği İptal Et'}
+                                            </button>
+                                        ) : (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    className="pip-stop-vote-btn secondary"
+                                                    onClick={handleRejectOrCancel}
+                                                    disabled={isApprovingWatchStop}
+                                                >
+                                                    Reddet
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="pip-stop-vote-btn danger"
+                                                    onClick={handleApprove}
+                                                    disabled={isApprovingWatchStop}
+                                                >
+                                                    Onayla ({Math.min(requiredApprovals, currentApprovals + 1)}/{requiredApprovals})
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
 
                     {isDocumentPiPActive && pendingDocPipExpand && (
                         <button
