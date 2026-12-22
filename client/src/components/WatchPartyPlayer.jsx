@@ -4449,6 +4449,23 @@ export const GlobalWatchPartyWrapper = () => {
                 const mode = roomVisible ? 'room' : 'pip';
                 const rect = activeEl.getBoundingClientRect();
                 if (rect.width > 0 && rect.height > 0) {
+                    let clipTop = 0;
+                    let clipBottom = 0;
+                    if (mode === 'pip') {
+                        const scrollBox = activeEl.closest('.pip-vertical-participants-container');
+                        if (scrollBox) {
+                            const boxRect = scrollBox.getBoundingClientRect();
+                            // Reserve top header bar in in-page floating mode so scrolled media never overlaps header
+                            const safeTop = boxRect.top + 44;
+                            const safeBottom = boxRect.bottom;
+                            if (rect.bottom <= safeTop + 2 || rect.top >= safeBottom - 2) {
+                                setCoords((prev) => (prev && !prev.visible ? prev : { visible: false, mode: 'offscreen' }));
+                                return;
+                            }
+                            clipTop = Math.max(0, Math.round(safeTop - rect.top));
+                            clipBottom = Math.max(0, Math.round(rect.bottom - safeBottom));
+                        }
+                    }
                     const top = Math.round(rect.top);
                     const left = Math.round(rect.left);
                     const width = Math.round(rect.width);
@@ -4461,9 +4478,11 @@ export const GlobalWatchPartyWrapper = () => {
                         prev.top === top &&
                         prev.left === left &&
                         prev.width === width &&
-                        prev.height === height
+                        prev.height === height &&
+                        prev.clipTop === clipTop &&
+                        prev.clipBottom === clipBottom
                             ? prev
-                            : { top, left, width, height, visible: true, mode }
+                            : { top, left, width, height, clipTop, clipBottom, visible: true, mode }
                     );
                     return;
                 }
@@ -4557,6 +4576,9 @@ export const GlobalWatchPartyWrapper = () => {
         zIndex: 12005,
         overflow: 'hidden',
         borderRadius: '0px',
+        clipPath: (coords.clipTop > 0 || coords.clipBottom > 0)
+            ? `inset(${coords.clipTop || 0}px 0px ${coords.clipBottom || 0}px 0px)`
+            : undefined,
         pointerEvents: 'auto',
         transition: 'none'
     } : docPipMirrorActive ? {

@@ -1903,8 +1903,8 @@ const GlobalVideoPIP = () => {
                         </div>
                     )}
 
-                    {showDesktopPipMedia && !isPipMediaHidden && (
-                        <div className="pip-media-pinned-wrap">
+                    <div className="pip-vertical-participants-container custom-scrollbar">
+                        {showDesktopPipMedia && !isPipMediaHidden && (
                             <PipWatchPartyMediaCard
                                 watchParty={watchParty}
                                 sourceMeta={mediaSourceMeta}
@@ -1916,15 +1916,14 @@ const GlobalVideoPIP = () => {
                                 onHide={togglePipMediaHidden}
                                 isPopoverOpen={isAnyPipPopoverOpen}
                             />
-                        </div>
-                    )}
-
-                    <div className="pip-vertical-participants-container custom-scrollbar">
+                        )}
                         {orderedParticipants.length > 0 ? (
-                            orderedParticipants.map((p, idx) => (
+                            orderedParticipants.map((p, idx) => {
+                                const isScreenTile = Boolean(p.isScreenSharing || String(p.identity || '').endsWith('-screen'));
+                                return (
                                 <div 
                                     key={p.identity} 
-                                    className={`pip-participant-card ${p.isSpeaking ? 'speaking' : ''}`}
+                                    className={`pip-participant-card ${p.isSpeaking ? 'speaking' : ''} ${isScreenTile ? 'is-screen-card' : ''}`}
                                 >
                                     <VideoRenderer participant={p} className="pip-participant-video" />
                                     
@@ -1962,7 +1961,8 @@ const GlobalVideoPIP = () => {
                                         {p.isMuted ? <MicOff size={10} className="status-icon muted" /> : <Mic size={10} className="status-icon active" />}
                                     </div>
                                 </div>
-                            ))
+                                );
+                            })
                         ) : (
                             <div className="pip-empty">
                                 {!isNative && hideSelfView ? (
