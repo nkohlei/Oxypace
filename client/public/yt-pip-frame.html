@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Oxypace Media</title>
+  <style>
+    html, body, #yt-frame {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      border: 0;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var rawId = (params.get('v') || '').trim();
+      if (!/^[A-Za-z0-9_-]{11}$/.test(rawId)) return;
+
+      var autoplay = params.get('autoplay') === '1' ? '1' : '0';
+      var initialMute = params.get('mute') === '1';
+      var initialVolume = Math.max(0, Math.min(100, parseInt(params.get('volume') || '50', 10) || 50));
+      var startSec = Math.max(0, parseInt(params.get('start') || '0', 10) || 0);
+      var controls = params.get('controls') === '1' ? '1' : '0';
+
+      var triedNocookie = false;
+      var currentMuted = initialMute;
+      var currentVolume = initialVolume;
+      var currentPlaying = autoplay === '1';
+      var iframe = null;
+
+      function sendYt(func, args) {
+        if (!iframe || !iframe.contentWindow) return;
+        try {
+          iframe.contentWindow.postMessage(
+            JSON.stringify({ event: 'command', func: func, args: args || [] }),
+            '*'
+          );
+        } catch (_) {}
+      }
+
+      function syncPlayerState() {
+        if (!iframe || !iframe.contentWindow) return;
+        try {
+          iframe.contentWindow.postMessage(
+            JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+            '*'
+          );
+        } catch (_) {}
+        sendYt('setVolume', [currentVolume]);
+        sendYt(currentMuted || currentVolume === 0 ? 'mute' : 'unMute', []);
+        if (currentPlaying) {
+          sendYt('playVideo', []);
+        }
+      }
+
+      function mountEmbed(useNocookie) {
+        if (iframe && iframe.parentNode) {
+          iframe.parentNode.removeChild(iframe);
+        }
+        var host = useNocookie ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com';
+        var embedParams = new URLSearchParams({
+          autoplay: currentPlaying ? '1' : '0',
+          enablejsapi: '1',
+          playsinline: '1',
+          rel: '0',
+          modestbranding: '1',
+          iv_load_policy: '3',
+          controls: controls,
+          mute: (currentMuted || currentVolume === 0) ? '1' : '0',
+          origin: window.location.origin,
+          widget_referrer: window.location.href
+        });
+        if (startSec > 1) {
+          embedParams.set('start', String(startSec));
+        }
+
+        iframe = document.createElement('iframe');
+        iframe.id = 'yt-frame';
+        iframe.src = host + '/embed/' + rawId + '?' + embedParams.toString();
+        iframe.setAttribute('frameborder', '0');
+        iframe.setAttribute('allowfullscreen', '');
+        iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        iframe.setAttribute(
+          'allow',
+          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+        );
+        iframe.onload = function () {
+          syncPlayerState();
+          setTimeout(syncPlayerState, 350);
+          setTimeout(syncPlayerState, 900);
+        };
+        document.body.appendChild(iframe);
+      }
+
+      window.addEventListener('message', function (ev) {
+        var data = ev.data;
+        if (data && typeof data === 'object' && data.source === 'oxypace-pip-yt') {
+          var fn = data.func;
+          var args = Array.isArray(data.args) ? data.args : [];
+          if (fn === 'mute') currentMuted = true;
+          else if (fn === 'unMute') currentMuted = false;
+          else if (fn === 'setVolume' && typeof args[0] === 'number') currentVolume = args[0];
+          else if (fn === 'playVideo') currentPlaying = true;
+          else if (fn === 'pauseVideo') currentPlaying = false;
+          sendYt(fn, args);
+          return;
+        }
+
+        if (typeof data === 'string' && !triedNocookie) {
+          try {
+            var parsed = JSON.parse(data);
+            if (
+              parsed &&
+              parsed.event === 'onError' &&
+              (parsed.info === 101 || parsed.info === 150 || parsed.info === 152 || parsed.info === 153)
+            ) {
+              triedNocookie = true;
+              mountEmbed(true);
+            }
+          } catch (_) {}
+        }
+      });
+
+      mountEmbed(false);
+    })();
+  </script>
+</body>
+</html>

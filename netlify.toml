@@ -322,6 +322,14 @@
     Permissions-Policy = "geolocation=(), interest-cohort=()"
     X-DNS-Prefetch-Control = "on"
 
+[[headers]]
+  for = "/yt-pip-frame.html"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Content-Security-Policy = "frame-ancestors 'self' https://oxypace.com.tr"
+    Cache-Control = "public, max-age=3600, must-revalidate"
+
 # ── Cache Control for Static Assets ──────────────
 [[headers]]
   for = "/assets/*"

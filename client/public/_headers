@@ -7,8 +7,14 @@
 
 /*
   Cache-Control: public, max-age=0, must-revalidate
-  X-Frame-Options: DENY
+  X-Frame-Options: SAMEORIGIN
   X-XSS-Protection: 1; mode=block
+
+/yt-pip-frame.html
+  Cache-Control: public, max-age=3600, must-revalidate
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: frame-ancestors 'self' https://oxypace.com.tr
 
 /static/*
   Cache-Control: public, max-age=31536000, immutable

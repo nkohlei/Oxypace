@@ -1318,9 +1318,13 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
         const win = directYtIframeRef.current?.contentWindow;
         if (!win) return;
         try {
-            win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+            if (inDocPip) {
+                win.postMessage({ source: 'oxypace-pip-yt', func, args }, '*');
+            } else {
+                win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+            }
         } catch (_) {}
-    }, []);
+    }, [inDocPip]);
 
     const triggerReconnect = () => {
         if (reconnectTimerRef.current) return;
@@ -3957,6 +3961,9 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                             isYouTube && youtubeVideoId && (inDocPip || ytFallbackTier >= 2) ? (() => {
                               // Freeze iframe src per video/mount so sync updates never reload the iframe;
                               // live play/pause/mute/volume are pushed smoothly via YouTube postMessage API.
+                              // In Document PiP (about:blank), host YouTube inside our same-origin
+                              // /yt-pip-frame.html bridge so Chrome sends a real https://oxypace.com.tr Referer
+                              // (preventing YouTube Error 153).
                               const cacheKey = `${youtubeVideoId}-${inDocPip ? 'docpip' : 'main'}-${platformReloadKey}`;
                               if (directYtInitialConfigRef.current.key !== cacheKey) {
                                   const baseTime = typeof watchParty?.currentTime === 'number' ? watchParty.currentTime : 0;
@@ -3966,27 +3973,43 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                                       : 0;
                                   const startSec = Math.floor(baseTime + elapsed);
                                   const safeOrig = getSafeYouTubeOrigin();
-                                  const params = new URLSearchParams({
-                                      autoplay: watchParty?.isPlaying ? '1' : '0',
-                                      enablejsapi: '1',
-                                      playsinline: '1',
-                                      rel: '0',
-                                      modestbranding: '1',
-                                      iv_load_policy: '3',
-                                      mute: (localMuted || volume === 0) ? '1' : '0',
-                                  });
-                                  if (inDocPip) {
-                                      params.set('controls', '0');
+                                  const volPct = Math.round(Math.max(0, Math.min(1, volume)) * 100);
+
+                                  let embedSrc = '';
+                                  if (inDocPip && typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
+                                      const bridgeParams = new URLSearchParams({
+                                          v: youtubeVideoId,
+                                          autoplay: watchParty?.isPlaying ? '1' : '0',
+                                          mute: (localMuted || volume === 0) ? '1' : '0',
+                                          volume: String(volPct),
+                                          controls: '0',
+                                      });
+                                      if (startSec > 1) {
+                                          bridgeParams.set('start', String(startSec));
+                                      }
+                                      embedSrc = `${window.location.origin}/yt-pip-frame.html?${bridgeParams.toString()}`;
+                                  } else {
+                                      const params = new URLSearchParams({
+                                          autoplay: watchParty?.isPlaying ? '1' : '0',
+                                          enablejsapi: '1',
+                                          playsinline: '1',
+                                          rel: '0',
+                                          modestbranding: '1',
+                                          iv_load_policy: '3',
+                                          mute: (localMuted || volume === 0) ? '1' : '0',
+                                      });
+                                      if (startSec > 1) {
+                                          params.set('start', String(startSec));
+                                      }
+                                      if (safeOrig) {
+                                          params.set('origin', safeOrig);
+                                      }
+                                      embedSrc = `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?${params.toString()}`;
                                   }
-                                  if (startSec > 1) {
-                                      params.set('start', String(startSec));
-                                  }
-                                  if (safeOrig) {
-                                      params.set('origin', safeOrig);
-                                  }
+
                                   directYtInitialConfigRef.current = {
                                       key: cacheKey,
-                                      src: `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?${params.toString()}`,
+                                      src: embedSrc,
                                   };
                               }
                               return (

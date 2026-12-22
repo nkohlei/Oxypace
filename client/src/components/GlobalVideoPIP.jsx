@@ -248,6 +248,8 @@ const PipWatchPartyMediaCard = React.memo(({
     const mirrorVideoRef = useRef(null);
     const portalSlotRef = useRef(null);
     const volumeWrapRef = useRef(null);
+    const volumeTrackRef = useRef(null);
+    const isDraggingVolRef = useRef(false);
     const volumeCloseTimerRef = useRef(null);
     const [renderMode, setRenderMode] = useState(isDocumentPiPActive ? 'checking' : 'inpage');
     const [isVolumeSliderOpen, setIsVolumeSliderOpen] = useState(false);
@@ -255,10 +257,21 @@ const PipWatchPartyMediaCard = React.memo(({
     const scheduleVolumeClose = useCallback(() => {
         if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
         volumeCloseTimerRef.current = setTimeout(() => {
-            setIsVolumeSliderOpen(false);
+            if (!isDraggingVolRef.current) {
+                setIsVolumeSliderOpen(false);
+            }
             volumeCloseTimerRef.current = null;
         }, 3800);
     }, []);
+
+    const updateVolumeFromClientX = useCallback((clientX) => {
+        const track = volumeTrackRef.current;
+        if (!track) return;
+        const rect = track.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        onChangeVolume(Math.round(ratio * 50) / 50);
+    }, [onChangeVolume]);
 
     useEffect(() => {
         return () => {
@@ -476,23 +489,51 @@ const PipWatchPartyMediaCard = React.memo(({
                         }}
                     >
                         {isVolumeSliderOpen && (
-                            <input
-                                type="range"
-                                className="pip-media-volume-slider"
-                                min="0"
-                                max="1"
-                                step="0.02"
-                                value={effectiveVolume}
+                            <div
+                                ref={volumeTrackRef}
+                                className="pip-media-vol-hitarea"
+                                role="slider"
+                                aria-label="Medya Ses Düzeyi"
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={Math.round(effectiveVolume * 100)}
                                 onClick={(e) => e.stopPropagation()}
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onChange={(e) => {
+                                onPointerDown={(e) => {
                                     e.stopPropagation();
-                                    const nextVol = parseFloat(e.target.value);
-                                    onChangeVolume(nextVol);
+                                    e.preventDefault();
+                                    isDraggingVolRef.current = true;
+                                    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+                                    updateVolumeFromClientX(e.clientX);
+                                    if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
+                                }}
+                                onPointerMove={(e) => {
+                                    if (!isDraggingVolRef.current) return;
+                                    e.stopPropagation();
+                                    updateVolumeFromClientX(e.clientX);
+                                }}
+                                onPointerUp={(e) => {
+                                    if (!isDraggingVolRef.current) return;
+                                    e.stopPropagation();
+                                    isDraggingVolRef.current = false;
+                                    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
                                     scheduleVolumeClose();
                                 }}
-                                aria-label="Medya Ses Düzeyi"
-                            />
+                                onPointerCancel={() => {
+                                    isDraggingVolRef.current = false;
+                                    scheduleVolumeClose();
+                                }}
+                            >
+                                <div className="pip-media-vol-line">
+                                    <div
+                                        className="pip-media-vol-fill"
+                                        style={{ width: `${Math.round(effectiveVolume * 100)}%` }}
+                                    />
+                                    <div
+                                        className="pip-media-vol-dot"
+                                        style={{ left: `${Math.round(effectiveVolume * 100)}%` }}
+                                    />
+                                </div>
+                            </div>
                         )}
                         <button
                             type="button"
