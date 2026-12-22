@@ -25,17 +25,30 @@
       var rawId = (params.get('v') || '').trim();
       if (!/^[A-Za-z0-9_-]{11}$/.test(rawId)) return;
 
-      var autoplay = params.get('autoplay') === '1' ? '1' : '0';
+      var autoplay = params.get('autoplay') === '1';
       var initialMute = params.get('mute') === '1';
       var initialVolume = Math.max(0, Math.min(100, parseInt(params.get('volume') || '50', 10) || 50));
-      var startSec = Math.max(0, parseInt(params.get('start') || '0', 10) || 0);
-      var controls = params.get('controls') === '1' ? '1' : '0';
+      var startSec = Math.max(0, parseFloat(params.get('start') || '0') || 0);
 
       var triedNocookie = false;
       var currentMuted = initialMute;
       var currentVolume = initialVolume;
-      var currentPlaying = autoplay === '1';
+      var currentPlaying = autoplay;
+      var lastReportedTime = startSec;
       var iframe = null;
+
+      function notifyHost(payload) {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage(payload, '*');
+          }
+        } catch (_) {}
+        try {
+          if (window.parent && window.parent.opener && !window.parent.opener.closed) {
+            window.parent.opener.postMessage(payload, window.location.origin);
+          }
+        } catch (_) {}
+      }
 
       function sendYt(func, args) {
         if (!iframe || !iframe.contentWindow) return;
@@ -59,6 +72,8 @@
         sendYt(currentMuted || currentVolume === 0 ? 'mute' : 'unMute', []);
         if (currentPlaying) {
           sendYt('playVideo', []);
+        } else {
+          sendYt('pauseVideo', []);
         }
       }
 
@@ -74,13 +89,15 @@
           rel: '0',
           modestbranding: '1',
           iv_load_policy: '3',
-          controls: controls,
-          mute: (currentMuted || currentVolume === 0) ? '1' : '0',
-          origin: window.location.origin,
-          widget_referrer: window.location.href
+          controls: '1',
+          mute: (currentMuted || currentVolume === 0) ? '1' : '0'
         });
-        if (startSec > 1) {
-          embedParams.set('start', String(startSec));
+        if (!useNocookie && window.location.origin && window.location.origin.indexOf('https://') === 0) {
+          embedParams.set('origin', window.location.origin);
+        }
+        var intStart = Math.floor(lastReportedTime || startSec);
+        if (intStart > 1) {
+          embedParams.set('start', String(intStart));
         }
 
         iframe = document.createElement('iframe');
@@ -95,8 +112,8 @@
         );
         iframe.onload = function () {
           syncPlayerState();
-          setTimeout(syncPlayerState, 350);
-          setTimeout(syncPlayerState, 900);
+          setTimeout(syncPlayerState, 400);
+          setTimeout(syncPlayerState, 1000);
         };
         document.body.appendChild(iframe);
       }
@@ -111,15 +128,30 @@
           else if (fn === 'setVolume' && typeof args[0] === 'number') currentVolume = args[0];
           else if (fn === 'playVideo') currentPlaying = true;
           else if (fn === 'pauseVideo') currentPlaying = false;
+          else if (fn === 'seekTo' && typeof args[0] === 'number') lastReportedTime = args[0];
           sendYt(fn, args);
           return;
         }
 
-        if (typeof data === 'string' && !triedNocookie) {
+        if (typeof data === 'string') {
           try {
             var parsed = JSON.parse(data);
+            if (!parsed) return;
+
+            if (parsed.event === 'infoDelivery' && parsed.info) {
+              if (typeof parsed.info.currentTime === 'number' && !isNaN(parsed.info.currentTime)) {
+                lastReportedTime = parsed.info.currentTime;
+                notifyHost({
+                  source: 'oxypace-pip-yt-time',
+                  videoId: rawId,
+                  time: parsed.info.currentTime,
+                  playerState: parsed.info.playerState
+                });
+              }
+            }
+
             if (
-              parsed &&
+              !triedNocookie &&
               parsed.event === 'onError' &&
               (parsed.info === 101 || parsed.info === 150 || parsed.info === 152 || parsed.info === 153)
             ) {

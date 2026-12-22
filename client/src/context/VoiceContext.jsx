@@ -2855,45 +2855,54 @@ export const VoiceProvider = ({ children }) => {
 
                 // 2. Try standard getDisplayMedia if available in desktop browser
                 if (!screenStream && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
+                    // Suppress Auto-PiP while Chrome's native Screen Share picker dialog is open;
+                    // otherwise window.blur from the OS dialog triggers Document PiP and aborts getDisplayMedia().
+                    window.__oxypaceScreenSharePicking = true;
+                    window.__oxypaceSuppressAutoPiPUntil = Date.now() + 60000;
                     try {
-                        screenStream = await navigator.mediaDevices.getDisplayMedia({
-                            video: {
-                                width: { ideal: 1920 },
-                                height: { ideal: 1080 },
-                                frameRate: { ideal: 30, max: 60 }
-                            },
-                            audio: {
-                                echoCancellation: false,
-                                noiseSuppression: false,
-                                autoGainControl: false
-                            },
-                            systemAudio: 'include',
-                            surfaceSwitching: 'include'
-                        });
-                    } catch (audioOrParamErr) {
-                        console.warn("[ScreenShare] Advanced getDisplayMedia failed, retrying with basic audio+video:", audioOrParamErr);
                         try {
                             screenStream = await navigator.mediaDevices.getDisplayMedia({
-                                video: true,
-                                audio: true
+                                video: {
+                                    width: { ideal: 1920 },
+                                    height: { ideal: 1080 },
+                                    frameRate: { ideal: 30, max: 60 }
+                                },
+                                audio: {
+                                    echoCancellation: false,
+                                    noiseSuppression: false,
+                                    autoGainControl: false
+                                },
+                                systemAudio: 'include',
+                                surfaceSwitching: 'include'
                             });
-                        } catch (basicAudioErr) {
-                            if (basicAudioErr.name === 'NotAllowedError' || basicAudioErr.name === 'PermissionDeniedError') {
-                                console.log("[ScreenShare] User cancelled screen share prompt.");
-                                return;
-                            }
+                        } catch (audioOrParamErr) {
+                            console.warn("[ScreenShare] Advanced getDisplayMedia failed, retrying with basic audio+video:", audioOrParamErr);
                             try {
                                 screenStream = await navigator.mediaDevices.getDisplayMedia({
-                                    video: true
+                                    video: true,
+                                    audio: true
                                 });
-                            } catch (fallbackErr) {
-                                if (fallbackErr.name === 'NotAllowedError' || fallbackErr.name === 'PermissionDeniedError') {
+                            } catch (basicAudioErr) {
+                                if (basicAudioErr.name === 'NotAllowedError' || basicAudioErr.name === 'PermissionDeniedError') {
                                     console.log("[ScreenShare] User cancelled screen share prompt.");
                                     return;
                                 }
-                                console.warn("[ScreenShare] Native getDisplayMedia error:", fallbackErr);
+                                try {
+                                    screenStream = await navigator.mediaDevices.getDisplayMedia({
+                                        video: true
+                                    });
+                                } catch (fallbackErr) {
+                                    if (fallbackErr.name === 'NotAllowedError' || fallbackErr.name === 'PermissionDeniedError') {
+                                        console.log("[ScreenShare] User cancelled screen share prompt.");
+                                        return;
+                                    }
+                                    console.warn("[ScreenShare] Native getDisplayMedia error:", fallbackErr);
+                                }
                             }
                         }
+                    } finally {
+                        window.__oxypaceScreenSharePicking = false;
+                        window.__oxypaceSuppressAutoPiPUntil = Date.now() + 1500;
                     }
                 }
 

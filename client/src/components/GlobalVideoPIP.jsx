@@ -1200,6 +1200,15 @@ const GlobalVideoPIP = () => {
     useEffect(() => {
         if (!isDesktopWeb || !isConnected || !activeChannelId) return;
 
+        const isAutoPiPSuppressed = () => {
+            if (typeof window === 'undefined') return false;
+            if (window.__oxypaceScreenSharePicking) return true;
+            if (window.__oxypaceSuppressAutoPiPUntil && Date.now() < window.__oxypaceSuppressAutoPiPUntil) {
+                return true;
+            }
+            return false;
+        };
+
         const armMediaSessionAutoPiP = () => {
             if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return false;
             try {
@@ -1211,6 +1220,7 @@ const GlobalVideoPIP = () => {
                 }
                 navigator.mediaSession.playbackState = 'playing';
                 navigator.mediaSession.setActionHandler('enterpictureinpicture', async () => {
+                    if (isAutoPiPSuppressed()) return;
                     if (tabReturnCloseTimerRef.current) {
                         clearTimeout(tabReturnCloseTimerRef.current);
                         tabReturnCloseTimerRef.current = null;
@@ -1229,6 +1239,7 @@ const GlobalVideoPIP = () => {
         const mediaSessionRegistered = armMediaSessionAutoPiP();
 
         const triggerBackgroundPiPIfActiveGesture = () => {
+            if (isAutoPiPSuppressed()) return;
             if (getLiveDocPiPWindow() || isOpeningDocPiPRef.current) return;
             // When user minimizes Chrome or switches to another OS app shortly after interacting
             // with Oxypace (without switching tabs), open Document PiP immediately using active gesture.
@@ -1279,9 +1290,13 @@ const GlobalVideoPIP = () => {
 
         // Direct Chrome-to-background (Alt+Tab / clicking desktop or another app without switching tabs)
         const handleWindowBlur = () => {
-            // Defer 120ms to ensure focus did not simply move into an already-open Document PiP window
+            if (isAutoPiPSuppressed()) return;
+            // Defer 120ms to ensure focus did not simply move into an already-open Document PiP window,
+            // an embedded iframe (e.g. YouTube player click), or Chrome's Screen Share picker dialog.
             setTimeout(() => {
+                if (isAutoPiPSuppressed()) return;
                 if (document.hasFocus()) return;
+                if (document.activeElement && document.activeElement.tagName === 'IFRAME') return;
                 if (getLiveDocPiPWindow()) return;
                 triggerBackgroundPiPIfActiveGesture();
             }, 120);

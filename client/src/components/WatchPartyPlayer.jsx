@@ -1313,6 +1313,36 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
     const platformAutoRetryRef = useRef(false);
     const directYtIframeRef = useRef(null);
     const directYtInitialConfigRef = useRef({ key: null, src: '' });
+    const reactPlayerStartRef = useRef({ key: null, startSec: 0 });
+    const latestDirectYtTimeRef = useRef(null);
+    const mountSyncGuardUntilRef = useRef(Date.now() + 2000);
+
+    // Compute the exact seamless playback second when switching between Room and Document PiP
+    // so media continues continuously without restarting from 00:00.
+    const computeSeamlessStartSeconds = useCallback(() => {
+        const wp = watchPartyRef.current || watchParty;
+        if (!wp || !wp.url) return 0;
+
+        const baseTime = typeof wp.currentTime === 'number' ? wp.currentTime : 0;
+        const refTs = wp.serverTimestamp || wp.lastUpdated;
+        let serverExpected = baseTime;
+        if (wp.isPlaying && !wp.isLive && refTs) {
+            serverExpected = baseTime + Math.max(0, (getServerNow() - refTs) / 1000);
+        }
+
+        const liveClock = typeof window !== 'undefined' ? window.__oxypaceWpLiveClock : null;
+        if (liveClock && liveClock.url === wp.url && typeof liveClock.time === 'number' && liveClock.time >= 0) {
+            const ageSec = Math.max(0, (Date.now() - (liveClock.capturedAt || 0)) / 1000);
+            if (ageSec < 12) {
+                const projected = liveClock.time + (wp.isPlaying ? ageSec : 0);
+                // Prefer the fresher live local/PiP clock if server state lags behind
+                if (projected > 0.5 && (serverExpected <= 0.5 || Math.abs(projected - serverExpected) > 1.2)) {
+                    return projected;
+                }
+            }
+        }
+        return Math.max(0, serverExpected);
+    }, [watchParty, getServerNow]);
 
     const postYouTubeCommand = useCallback((func, args = []) => {
         const win = directYtIframeRef.current?.contentWindow;
@@ -1325,6 +1355,83 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
             }
         } catch (_) {}
     }, [inDocPip]);
+
+    // Continuously record live playback position so Room <-> Document PiP transitions stay frame-synced
+    useEffect(() => {
+        if (!watchParty?.url) return undefined;
+        mountSyncGuardUntilRef.current = Date.now() + 2200;
+
+        const recordClock = (t) => {
+            if (typeof t !== 'number' || Number.isNaN(t) || t < 0) return;
+            window.__oxypaceWpLiveClock = {
+                url: watchParty.url,
+                time: t,
+                capturedAt: Date.now(),
+                isPlaying: !!watchParty.isPlaying,
+            };
+        };
+
+        const sampleCurrentTime = () => {
+            try {
+                if (inDocPip && typeof latestDirectYtTimeRef.current === 'number') {
+                    recordClock(latestDirectYtTimeRef.current);
+                    return;
+                }
+                if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
+                    const t = playerRef.current.getCurrentTime();
+                    if (typeof t === 'number' && !Number.isNaN(t) && t > 0) {
+                        recordClock(t);
+                        return;
+                    }
+                }
+                if (videoRef.current && typeof videoRef.current.currentTime === 'number' && videoRef.current.currentTime > 0) {
+                    recordClock(videoRef.current.currentTime);
+                }
+            } catch (_) {}
+        };
+
+        const handleDirectYtMessage = (ev) => {
+            const data = ev?.data;
+            if (data && data.source === 'oxypace-pip-yt-time' && typeof data.time === 'number' && !Number.isNaN(data.time)) {
+                latestDirectYtTimeRef.current = data.time;
+                recordClock(data.time);
+            }
+        };
+
+        window.addEventListener('message', handleDirectYtMessage);
+        const timer = setInterval(sampleCurrentTime, 400);
+
+        return () => {
+            sampleCurrentTime();
+            window.removeEventListener('message', handleDirectYtMessage);
+            clearInterval(timer);
+        };
+    }, [watchParty?.url, watchParty?.isPlaying, inDocPip]);
+
+    // Forward live room seek / sync updates to direct YouTube iframe (Document PiP bridge)
+    useEffect(() => {
+        if (!inDocPip || !watchParty?.url) return undefined;
+        const handleImperativeSync = (e) => {
+            const detail = e?.detail;
+            if (!detail) return;
+            if (typeof detail.isPlaying === 'boolean') {
+                postYouTubeCommand(detail.isPlaying ? 'playVideo' : 'pauseVideo', []);
+            }
+            if (typeof detail.time === 'number' && !Number.isNaN(detail.time)) {
+                const refTs = typeof detail.serverTimestamp === 'number' && detail.serverTimestamp > 0
+                    ? detail.serverTimestamp
+                    : getServerNow();
+                const target = detail.time + (detail.isPlaying ? Math.max(0, (getServerNow() - refTs) / 1000) : 0);
+                const cur = typeof latestDirectYtTimeRef.current === 'number' ? latestDirectYtTimeRef.current : null;
+                if (cur === null || Math.abs(cur - target) > 2.0) {
+                    latestDirectYtTimeRef.current = target;
+                    postYouTubeCommand('seekTo', [target, true]);
+                }
+            }
+        };
+        window.addEventListener('watchparty:imperative-sync', handleImperativeSync);
+        return () => window.removeEventListener('watchparty:imperative-sync', handleImperativeSync);
+    }, [inDocPip, watchParty?.url, getServerNow, postYouTubeCommand]);
 
     const triggerReconnect = () => {
         if (reconnectTimerRef.current) return;
@@ -1432,7 +1539,7 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
         watchPartyRef.current = watchParty;
     }, [watchParty]);
 
-    // Clean up timers and player instances on unmount
+    // Clean up timers and player instances on unmount (prevents www-widgetapi.js postMessage warnings)
     useEffect(() => {
         return () => {
             if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
@@ -1442,6 +1549,12 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
             if (dashPlayerRef.current) {
                 dashPlayerRef.current.destroy();
             }
+            try {
+                const internal = playerRef.current?.getInternalPlayer?.();
+                if (internal && typeof internal.destroy === 'function') {
+                    internal.destroy();
+                }
+            } catch (_) {}
         };
     }, []);
 
@@ -1881,21 +1994,21 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
     }, [watchParty?.currentTime, watchParty?.isPlaying, watchParty?.url, watchParty?.serverTimestamp, watchParty?.lastUpdated, isReady, hasError, isStream, isYouTube, getServerNow]);
 
     const handlePlay = (time) => {
-        if (isSyncingRef.current) return;
+        if (isSyncingRef.current || Date.now() < mountSyncGuardUntilRef.current) return;
         if (watchParty && watchParty.isPlaying) return;
         const seekTime = typeof time === 'number' ? time : (playerRef.current ? playerRef.current.getCurrentTime() : 0);
         sendWatchPlay(seekTime);
     };
 
     const handlePause = (time) => {
-        if (isSyncingRef.current) return;
+        if (isSyncingRef.current || Date.now() < mountSyncGuardUntilRef.current) return;
         if (watchParty && !watchParty.isPlaying) return;
         const seekTime = typeof time === 'number' ? time : (playerRef.current ? playerRef.current.getCurrentTime() : 0);
         sendWatchPause(seekTime);
     };
 
     const handleSeek = (e) => {
-        if (isSyncingRef.current) return;
+        if (isSyncingRef.current || Date.now() < mountSyncGuardUntilRef.current) return;
 
         if (lastProgrammaticSeekTimeRef.current !== null) {
             const diff = Math.abs(e - lastProgrammaticSeekTimeRef.current);
@@ -3966,12 +4079,9 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                               // (preventing YouTube Error 153).
                               const cacheKey = `${youtubeVideoId}-${inDocPip ? 'docpip' : 'main'}-${platformReloadKey}`;
                               if (directYtInitialConfigRef.current.key !== cacheKey) {
-                                  const baseTime = typeof watchParty?.currentTime === 'number' ? watchParty.currentTime : 0;
-                                  const refTs = watchParty?.serverTimestamp || watchParty?.lastUpdated;
-                                  const elapsed = (watchParty?.isPlaying && !watchParty?.isLive && refTs)
-                                      ? Math.max(0, (getServerNow() - refTs) / 1000)
-                                      : 0;
-                                  const startSec = Math.floor(baseTime + elapsed);
+                                  const seamlessSec = computeSeamlessStartSeconds();
+                                  const startSec = Math.floor(seamlessSec);
+                                  latestDirectYtTimeRef.current = seamlessSec;
                                   const safeOrig = getSafeYouTubeOrigin();
                                   const volPct = Math.round(Math.max(0, Math.min(1, volume)) * 100);
 
@@ -3982,7 +4092,6 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                                           autoplay: watchParty?.isPlaying ? '1' : '0',
                                           mute: (localMuted || volume === 0) ? '1' : '0',
                                           volume: String(volPct),
-                                          controls: '0',
                                       });
                                       if (startSec > 1) {
                                           bridgeParams.set('start', String(startSec));
@@ -4088,24 +4197,41 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                                               iframeEl.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
                                               iframeEl.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
                                           }
+                                          const targetSec = computeSeamlessStartSeconds();
+                                          const cur = playerRef.current?.getCurrentTime?.() || 0;
+                                          if (targetSec > 1.0 && Math.abs(cur - targetSec) > 1.2) {
+                                              isSyncingRef.current = true;
+                                              lastProgrammaticSeekTimeRef.current = targetSec;
+                                              playerRef.current?.seekTo?.(targetSec, 'seconds', !!watchPartyRef.current?.isPlaying);
+                                              setTimeout(() => { isSyncingRef.current = false; }, 700);
+                                          }
                                       } catch (_) {}
                                   }}
                                   onPlay={handlePlay}
                                   onPause={handlePause}
                                   onSeek={handleSeek}
-                                  config={{
-                                      youtube: {
-                                          playerVars: {
-                                              autoplay: watchParty.isPlaying ? 1 : 0,
-                                              playsinline: 1,
-                                              enablejsapi: 1,
-                                              rel: 0,
-                                              modestbranding: 1,
-                                              disablekb: 0,
-                                              origin: getSafeYouTubeOrigin()
-                                          }
+                                  config={(() => {
+                                      const rpKey = `${normalizedPlatformUrl}-t${ytFallbackTier}-${platformReloadKey}`;
+                                      if (reactPlayerStartRef.current.key !== rpKey) {
+                                          reactPlayerStartRef.current = {
+                                              key: rpKey,
+                                              startSec: Math.floor(computeSeamlessStartSeconds()),
+                                          };
                                       }
-                                  }}
+                                      const ytVars = {
+                                          autoplay: watchParty.isPlaying ? 1 : 0,
+                                          playsinline: 1,
+                                          enablejsapi: 1,
+                                          rel: 0,
+                                          modestbranding: 1,
+                                          disablekb: 0,
+                                          origin: getSafeYouTubeOrigin()
+                                      };
+                                      if (reactPlayerStartRef.current.startSec > 1) {
+                                          ytVars.start = reactPlayerStartRef.current.startSec;
+                                      }
+                                      return { youtube: { playerVars: ytVars } };
+                                  })()}
                               />
                               {!isReady && !platformError && (
                                   <div className="native-loader-overlay" style={{ background: 'rgba(0,0,0,0.65)', zIndex: 12, pointerEvents: 'none' }}>
