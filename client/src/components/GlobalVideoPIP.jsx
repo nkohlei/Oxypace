@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
 import { subscribeVoiceStageVisibility } from '../utils/voiceStageVisibility';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Minimize2, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown, ArrowUpRight, PictureInPicture2 } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown } from 'lucide-react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import axios from 'axios';
 import './GlobalVideoPIP.css';
@@ -276,9 +276,8 @@ const GlobalVideoPIP = () => {
         isOpeningDocPiPRef.current = true;
         try {
             const pipWin = await window.documentPictureInPicture.requestWindow({
-                width: 300,
-                height: 460,
-                disallowReturnToOpener: false,
+                width: 280,
+                height: 440,
             });
 
             pipWindowRef.current = pipWin;
@@ -326,7 +325,7 @@ const GlobalVideoPIP = () => {
         }
         try {
             const videos = Array.from(document.querySelectorAll('video')).filter((v) => {
-                if (!v || v.disablePictureInPicture) return false;
+                if (!v || v.disablePictureInPicture || v.dataset.autopipCarrier === 'true') return false;
                 const stream = v.srcObject;
                 const hasLiveVideo =
                     stream && typeof stream.getVideoTracks === 'function'
@@ -436,6 +435,17 @@ const GlobalVideoPIP = () => {
                 setIsFloatingActive(false);
                 setIsMinimized(false);
             }
+            if (
+                autoOpenedDocPiPRef.current &&
+                typeof document !== 'undefined' &&
+                document.visibilityState === 'visible'
+            ) {
+                const liveWin = getLiveDocPiPWindow();
+                if (liveWin) {
+                    try { liveWin.close(); } catch (_) {}
+                }
+                cleanupDocPiPState();
+            }
             return;
         }
 
@@ -443,24 +453,47 @@ const GlobalVideoPIP = () => {
         if (dismissedLocationRef.current === currentLocationKey) return;
         if (isDocumentPiPActive || getLiveDocPiPWindow()) return;
 
-        // Instant (50ms) open avoids mount flicker while opening reliably on every single exit
-        const timer = setTimeout(() => {
-            const stillHidden = !computeStageVisibleNow(activeChannelId);
+        // First: try opening the EXACT SAME OS-level Document PiP window synchronously
+        // while the navigation click's transient user activation is active!
+        const tryOpenForAwayPage = async () => {
             if (
-                stillHidden &&
-                hasOtherParticipantsRef.current &&
-                dismissedLocationRef.current !== currentLocationKeyRef.current &&
-                !getLiveDocPiPWindow()
+                computeStageVisibleNow(activeChannelId) ||
+                !hasOtherParticipantsRef.current ||
+                dismissedLocationRef.current === currentLocationKeyRef.current ||
+                getLiveDocPiPWindow()
             ) {
-                autoOpenedFloatingRef.current = true;
-                setIsMinimized(false);
-                setPosition((prev) => ({
-                    x: Math.max(16, Math.min(window.innerWidth - 304, prev.x)),
-                    y: Math.max(72, Math.min(window.innerHeight - 460, prev.y)),
-                }));
-                setIsFloatingActive(true);
+                return;
             }
-        }, 50);
+
+            if (
+                'documentPictureInPicture' in window &&
+                typeof navigator !== 'undefined' &&
+                navigator.userActivation?.isActive
+            ) {
+                const openedDoc = await openDocumentPiPWindow({ autoOpened: true });
+                if (openedDoc) return;
+            }
+
+            // Fallback when Document PiP is unsupported or navigation had no click gesture (e.g. Back button)
+            autoOpenedFloatingRef.current = true;
+            setIsMinimized(false);
+            setPosition((prev) => ({
+                x: Math.max(16, Math.min(window.innerWidth - 304, prev.x)),
+                y: Math.max(72, Math.min(window.innerHeight - 460, prev.y)),
+            }));
+            setIsFloatingActive(true);
+        };
+
+        // Run immediately if user clicked to navigate away (preserves user activation for Document PiP),
+        // with a quick 40ms fallback check for async route transitions.
+        if (typeof navigator !== 'undefined' && navigator.userActivation?.isActive) {
+            tryOpenForAwayPage();
+            return undefined;
+        }
+
+        const timer = setTimeout(() => {
+            tryOpenForAwayPage();
+        }, 40);
 
         return () => clearTimeout(timer);
     }, [
@@ -473,6 +506,7 @@ const GlobalVideoPIP = () => {
         currentLocationKey,
         computeStageVisibleNow,
         cleanupDocPiPState,
+        openDocumentPiPWindow,
     ]);
 
     // Desktop Web Auto Picture-in-Picture on Browser Tab Switch / App Occlusion (MediaSession)
@@ -871,15 +905,6 @@ const GlobalVideoPIP = () => {
                             </div>
                             
                             <div className="pip-header-actions">
-                                {!isStageVisible && activeRoom?.portalId && activeRoom?.channelId && (
-                                    <button
-                                        className="pip-header-btn pip-return-btn"
-                                        onClick={handleReturnToRoom}
-                                        title="Odaya Dön"
-                                    >
-                                        <ArrowUpRight size={14} />
-                                    </button>
-                                )}
                                 <button 
                                     className={`pip-header-btn ${isPipInviteOpen ? 'active' : ''}`} 
                                     onClick={() => { setIsPipInviteOpen(!isPipInviteOpen); setIsPipChatOpen(false); setIsPipVolumeOpen(false); }} 
@@ -901,24 +926,6 @@ const GlobalVideoPIP = () => {
                                 >
                                     <Volume2 size={14} />
                                 </button>
-                                {isFloatingActive && !isDocumentPiPActive && 'documentPictureInPicture' in window && (
-                                    <button
-                                        className="pip-header-btn"
-                                        onClick={() => openDocumentPiPWindow({ autoOpened: false })}
-                                        title="Ayrı Yüzen Pencereye Taşı"
-                                    >
-                                        <PictureInPicture2 size={14} />
-                                    </button>
-                                )}
-                                {isFloatingActive && !isDocumentPiPActive && (
-                                    <button
-                                        className="pip-header-btn"
-                                        onClick={() => setIsMinimized(true)}
-                                        title="Simge Durumuna Küçült"
-                                    >
-                                        <Minimize2 size={13} />
-                                    </button>
-                                )}
                                 {isFloatingActive && (
                                     <button 
                                         className="pip-header-btn" 

@@ -3742,8 +3742,16 @@ export const VoiceProvider = ({ children }) => {
 
 // Global Audio Component for cross-navigation persistence with screen audio and output sink support
 const GlobalAudioRenderer = ({ participants, isDeafened, userVolume, screenVolumes, audioOutputId }) => {
+    const isDesktopWebCarrier = !Capacitor.isNativePlatform() && typeof window !== 'undefined' && window.innerWidth > 768;
+
     return (
-        <div style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+        <div
+            style={
+                isDesktopWebCarrier
+                    ? { position: 'fixed', width: '2px', height: '2px', opacity: 0.001, bottom: 0, right: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: -1 }
+                    : { position: 'absolute', width: '1px', height: '1px', opacity: 0, overflow: 'hidden', pointerEvents: 'none' }
+            }
+        >
             {participants.filter(p => !p.isLocal && p.audioTrack?.track).map(p => {
                 const isScreenCard = !!(p.isScreenSharing || String(p.identity).endsWith('-screen'));
                 const baseId = String(p.identity).replace(/-screen$/, '');
@@ -3759,6 +3767,7 @@ const GlobalAudioRenderer = ({ participants, isDeafened, userVolume, screenVolum
                         isScreenAudio={isScreenCard}
                         volume={effectiveVol} 
                         audioOutputId={audioOutputId}
+                        useDesktopAutoPipVideo={isDesktopWebCarrier && !isScreenCard}
                     />
                 );
             })}
@@ -3766,7 +3775,16 @@ const GlobalAudioRenderer = ({ participants, isDeafened, userVolume, screenVolum
     );
 };
 
-const AudioTrackPlayer = ({ track, muted, isRemoteMuted, isScreenAudio, volume, audioOutputId }) => {
+let sharedAutoPipVideoTrack = null;
+const getSharedAutoPipVideoTrack = () => {
+    if (sharedAutoPipVideoTrack && sharedAutoPipVideoTrack.readyState === 'live') {
+        return sharedAutoPipVideoTrack;
+    }
+    sharedAutoPipVideoTrack = createPlaceholderVideoTrack();
+    return sharedAutoPipVideoTrack;
+};
+
+const AudioTrackPlayer = ({ track, muted, isRemoteMuted, isScreenAudio, volume, audioOutputId, useDesktopAutoPipVideo = false }) => {
     const audioEl = useRef(null);
 
     useEffect(() => {
@@ -3777,7 +3795,12 @@ const AudioTrackPlayer = ({ track, muted, isRemoteMuted, isScreenAudio, volume, 
             track.enabled = true;
         } catch (_) {}
 
-        const stream = new MediaStream([track]);
+        const streamTracks = [track];
+        if (useDesktopAutoPipVideo) {
+            const vTrack = getSharedAutoPipVideoTrack();
+            if (vTrack) streamTracks.push(vTrack);
+        }
+        const stream = new MediaStream(streamTracks);
         el.srcObject = stream;
         el.muted = Boolean(muted);
         el.volume = Math.max(0, Math.min(1, volume ?? 1.0));
@@ -3864,5 +3887,8 @@ const AudioTrackPlayer = ({ track, muted, isRemoteMuted, isScreenAudio, volume, 
         el.volume = Math.max(0, Math.min(1, volume ?? 1.0));
     }, [muted, volume]);
 
+    if (useDesktopAutoPipVideo) {
+        return <video ref={audioEl} data-autopip-carrier="true" autoPlay playsInline disablePictureInPicture={false} style={{ width: '2px', height: '2px' }} />;
+    }
     return <audio ref={audioEl} autoPlay playsInline />;
 };
