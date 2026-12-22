@@ -310,7 +310,7 @@ const getProxiedUrl = (url) => {
   return `${baseUrl}/api/media/${encodeURIComponent(url)}`;
 };
 
-const WatchPartyPlayer = ({ inDocPip = false }) => {
+const WatchPartyPlayer = () => {
     const { 
         watchParty, 
         startWatchParty,
@@ -1308,130 +1308,66 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
     const isNativeVOD = isStream && !isLive;
     const [platformReloadKey, setPlatformReloadKey] = useState(0);
     const [platformError, setPlatformError] = useState(null);
-    // 0: youtube.com (ReactPlayer sync), 1: youtube-nocookie.com (ReactPlayer sync), 2: direct clean embed iframe
+    // 0: youtube.com (ReactPlayer sync), 1: direct clean youtube-nocookie embed iframe
     const [ytFallbackTier, setYtFallbackTier] = useState(0);
     const platformAutoRetryRef = useRef(false);
     const directYtIframeRef = useRef(null);
     const directYtInitialConfigRef = useRef({ key: null, src: '' });
-    const reactPlayerStartRef = useRef({ key: null, startSec: 0 });
-    const latestDirectYtTimeRef = useRef(null);
     const mountSyncGuardUntilRef = useRef(Date.now() + 2000);
-
-    // Compute the exact seamless playback second when switching between Room and Document PiP
-    // so media continues continuously without restarting from 00:00.
-    const computeSeamlessStartSeconds = useCallback(() => {
-        const wp = watchPartyRef.current || watchParty;
-        if (!wp || !wp.url) return 0;
-
-        const baseTime = typeof wp.currentTime === 'number' ? wp.currentTime : 0;
-        const refTs = wp.serverTimestamp || wp.lastUpdated;
-        let serverExpected = baseTime;
-        if (wp.isPlaying && !wp.isLive && refTs) {
-            serverExpected = baseTime + Math.max(0, (getServerNow() - refTs) / 1000);
-        }
-
-        const liveClock = typeof window !== 'undefined' ? window.__oxypaceWpLiveClock : null;
-        if (liveClock && liveClock.url === wp.url && typeof liveClock.time === 'number' && liveClock.time >= 0) {
-            const ageSec = Math.max(0, (Date.now() - (liveClock.capturedAt || 0)) / 1000);
-            if (ageSec < 12) {
-                const projected = liveClock.time + (wp.isPlaying ? ageSec : 0);
-                // Prefer the fresher live local/PiP clock if server state lags behind
-                if (projected > 0.5 && (serverExpected <= 0.5 || Math.abs(projected - serverExpected) > 1.2)) {
-                    return projected;
-                }
-            }
-        }
-        return Math.max(0, serverExpected);
-    }, [watchParty, getServerNow]);
 
     const postYouTubeCommand = useCallback((func, args = []) => {
         const win = directYtIframeRef.current?.contentWindow;
         if (!win) return;
         try {
-            if (inDocPip) {
-                win.postMessage({ source: 'oxypace-pip-yt', func, args }, '*');
-            } else {
-                win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
-            }
+            win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
         } catch (_) {}
-    }, [inDocPip]);
+    }, []);
 
-    // Continuously record live playback position so Room <-> Document PiP transitions stay frame-synced
+    // Continuously publish live playback position for Document PiP's muted visual mirror
+    // (main WatchPartyPlayer stays mounted continuously and owns all audio/playback).
     useEffect(() => {
         if (!watchParty?.url) return undefined;
         mountSyncGuardUntilRef.current = Date.now() + 2200;
 
-        const recordClock = (t) => {
-            if (typeof t !== 'number' || Number.isNaN(t) || t < 0) return;
-            window.__oxypaceWpLiveClock = {
-                url: watchParty.url,
-                time: t,
-                capturedAt: Date.now(),
-                isPlaying: !!watchParty.isPlaying,
-            };
-        };
-
         const sampleCurrentTime = () => {
             try {
-                if (inDocPip && typeof latestDirectYtTimeRef.current === 'number') {
-                    recordClock(latestDirectYtTimeRef.current);
-                    return;
-                }
+                let t = null;
                 if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
-                    const t = playerRef.current.getCurrentTime();
-                    if (typeof t === 'number' && !Number.isNaN(t) && t > 0) {
-                        recordClock(t);
-                        return;
-                    }
+                    const val = playerRef.current.getCurrentTime();
+                    if (typeof val === 'number' && !Number.isNaN(val) && val >= 0) t = val;
+                } else if (videoRef.current && typeof videoRef.current.currentTime === 'number' && !Number.isNaN(videoRef.current.currentTime)) {
+                    t = videoRef.current.currentTime;
                 }
-                if (videoRef.current && typeof videoRef.current.currentTime === 'number' && videoRef.current.currentTime > 0) {
-                    recordClock(videoRef.current.currentTime);
+                if (t !== null) {
+                    window.__oxypaceWpLiveClock = {
+                        url: watchParty.url,
+                        time: t,
+                        capturedAt: Date.now(),
+                        isPlaying: !!watchParty.isPlaying,
+                    };
                 }
             } catch (_) {}
         };
 
-        const handleDirectYtMessage = (ev) => {
-            const data = ev?.data;
-            if (data && data.source === 'oxypace-pip-yt-time' && typeof data.time === 'number' && !Number.isNaN(data.time)) {
-                latestDirectYtTimeRef.current = data.time;
-                recordClock(data.time);
-            }
-        };
-
-        window.addEventListener('message', handleDirectYtMessage);
+        sampleCurrentTime();
         const timer = setInterval(sampleCurrentTime, 400);
+        return () => clearInterval(timer);
+    }, [watchParty?.url, watchParty?.isPlaying]);
 
-        return () => {
-            sampleCurrentTime();
-            window.removeEventListener('message', handleDirectYtMessage);
-            clearInterval(timer);
-        };
-    }, [watchParty?.url, watchParty?.isPlaying, inDocPip]);
-
-    // Forward live room seek / sync updates to direct YouTube iframe (Document PiP bridge)
-    useEffect(() => {
-        if (!inDocPip || !watchParty?.url) return undefined;
-        const handleImperativeSync = (e) => {
-            const detail = e?.detail;
-            if (!detail) return;
-            if (typeof detail.isPlaying === 'boolean') {
-                postYouTubeCommand(detail.isPlaying ? 'playVideo' : 'pauseVideo', []);
+    // Stable memoized ReactPlayer config (prevents unnecessary player re-initialization on re-renders)
+    const reactPlayerConfig = React.useMemo(() => ({
+        youtube: {
+            playerVars: {
+                autoplay: 1,
+                playsinline: 1,
+                enablejsapi: 1,
+                rel: 0,
+                modestbranding: 1,
+                disablekb: 0,
+                origin: getSafeYouTubeOrigin()
             }
-            if (typeof detail.time === 'number' && !Number.isNaN(detail.time)) {
-                const refTs = typeof detail.serverTimestamp === 'number' && detail.serverTimestamp > 0
-                    ? detail.serverTimestamp
-                    : getServerNow();
-                const target = detail.time + (detail.isPlaying ? Math.max(0, (getServerNow() - refTs) / 1000) : 0);
-                const cur = typeof latestDirectYtTimeRef.current === 'number' ? latestDirectYtTimeRef.current : null;
-                if (cur === null || Math.abs(cur - target) > 2.0) {
-                    latestDirectYtTimeRef.current = target;
-                    postYouTubeCommand('seekTo', [target, true]);
-                }
-            }
-        };
-        window.addEventListener('watchparty:imperative-sync', handleImperativeSync);
-        return () => window.removeEventListener('watchparty:imperative-sync', handleImperativeSync);
-    }, [inDocPip, watchParty?.url, getServerNow, postYouTubeCommand]);
+        }
+    }), []);
 
     const triggerReconnect = () => {
         if (reconnectTimerRef.current) return;
@@ -1906,6 +1842,11 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                 const currentTime = player.getCurrentTime();
                 if (typeof currentTime !== 'number') return;
 
+                if (Date.now() < mountSyncGuardUntilRef.current) {
+                    lastPolledTimeRef.current = currentTime;
+                    return;
+                }
+
                 if (lastPolledTimeRef.current !== null && !isSyncingRef.current) {
                     const expectedProgress = watchParty?.isPlaying ? 1.0 : 0;
                     const diff = Math.abs(currentTime - lastPolledTimeRef.current - expectedProgress);
@@ -1930,12 +1871,12 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
     useEffect(() => {
         if (!watchParty?.url || isLive || isStream || !isPlatform || isIframePlatform(watchParty?.url)) return;
         if (isReady || platformError) return;
-        if (isYouTube && ytFallbackTier >= 2) return;
+        if (isYouTube && ytFallbackTier >= 1) return;
 
         const timer = setTimeout(() => {
-            if (isYouTube && youtubeVideoId && ytFallbackTier < 2) {
-                console.warn(`[WatchPartyPlayer] YouTube tier ${ytFallbackTier} timed out after 7s, escalating to tier ${ytFallbackTier + 1}...`);
-                setYtFallbackTier((t) => Math.min(2, t + 1));
+            if (isYouTube && youtubeVideoId && ytFallbackTier < 1) {
+                console.warn(`[WatchPartyPlayer] YouTube tier 0 timed out after 7s, escalating to clean direct iframe...`);
+                setYtFallbackTier(1);
                 return;
             }
             if (!platformAutoRetryRef.current) {
@@ -1984,7 +1925,7 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                 playerRef.current.seekTo?.(expectedTime, 'seconds', !!watchParty.isPlaying);
                 setTimeout(() => {
                     isSyncingRef.current = false;
-                }, 600);
+                }, 1800);
             }
         };
 
@@ -4071,54 +4012,34 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                                  referrerPolicy="strict-origin-when-cross-origin"
                              />
                           ) : isPlatform ? (
-                            isYouTube && youtubeVideoId && (inDocPip || ytFallbackTier >= 2) ? (() => {
-                              // Freeze iframe src per video/mount so sync updates never reload the iframe;
-                              // live play/pause/mute/volume are pushed smoothly via YouTube postMessage API.
-                              // In Document PiP (about:blank), host YouTube inside our same-origin
-                              // /yt-pip-frame.html bridge so Chrome sends a real https://oxypace.com.tr Referer
-                              // (preventing YouTube Error 153).
-                              const cacheKey = `${youtubeVideoId}-${inDocPip ? 'docpip' : 'main'}-${platformReloadKey}`;
+                            isYouTube && youtubeVideoId && ytFallbackTier >= 1 ? (() => {
+                              const cacheKey = `${youtubeVideoId}-fallback-${platformReloadKey}`;
                               if (directYtInitialConfigRef.current.key !== cacheKey) {
-                                  const seamlessSec = computeSeamlessStartSeconds();
-                                  const startSec = Math.floor(seamlessSec);
-                                  latestDirectYtTimeRef.current = seamlessSec;
+                                  const baseTime = typeof watchParty?.currentTime === 'number' ? watchParty.currentTime : 0;
+                                  const refTs = watchParty?.serverTimestamp || watchParty?.lastUpdated;
+                                  const elapsed = (watchParty?.isPlaying && !watchParty?.isLive && refTs)
+                                      ? Math.max(0, (getServerNow() - refTs) / 1000)
+                                      : 0;
+                                  const startSec = Math.floor(baseTime + elapsed);
                                   const safeOrig = getSafeYouTubeOrigin();
-                                  const volPct = Math.round(Math.max(0, Math.min(1, volume)) * 100);
-
-                                  let embedSrc = '';
-                                  if (inDocPip && typeof window !== 'undefined' && window.location?.origin?.startsWith('http')) {
-                                      const bridgeParams = new URLSearchParams({
-                                          v: youtubeVideoId,
-                                          autoplay: watchParty?.isPlaying ? '1' : '0',
-                                          mute: (localMuted || volume === 0) ? '1' : '0',
-                                          volume: String(volPct),
-                                      });
-                                      if (startSec > 1) {
-                                          bridgeParams.set('start', String(startSec));
-                                      }
-                                      embedSrc = `${window.location.origin}/yt-pip-frame.html?${bridgeParams.toString()}`;
-                                  } else {
-                                      const params = new URLSearchParams({
-                                          autoplay: watchParty?.isPlaying ? '1' : '0',
-                                          enablejsapi: '1',
-                                          playsinline: '1',
-                                          rel: '0',
-                                          modestbranding: '1',
-                                          iv_load_policy: '3',
-                                          mute: (localMuted || volume === 0) ? '1' : '0',
-                                      });
-                                      if (startSec > 1) {
-                                          params.set('start', String(startSec));
-                                      }
-                                      if (safeOrig) {
-                                          params.set('origin', safeOrig);
-                                      }
-                                      embedSrc = `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?${params.toString()}`;
+                                  const params = new URLSearchParams({
+                                      autoplay: watchParty?.isPlaying ? '1' : '0',
+                                      enablejsapi: '1',
+                                      playsinline: '1',
+                                      rel: '0',
+                                      modestbranding: '1',
+                                      iv_load_policy: '3',
+                                      mute: (localMuted || volume === 0) ? '1' : '0',
+                                  });
+                                  if (startSec > 1) {
+                                      params.set('start', String(startSec));
                                   }
-
+                                  if (safeOrig) {
+                                      params.set('origin', safeOrig);
+                                  }
                                   directYtInitialConfigRef.current = {
                                       key: cacheKey,
-                                      src: embedSrc,
+                                      src: `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?${params.toString()}`,
                                   };
                               }
                               return (
@@ -4153,11 +4074,7 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                               <ReactPlayer
                                   key={`${normalizedPlatformUrl}-t${ytFallbackTier}-${platformReloadKey}`}
                                   ref={playerRef}
-                                  url={
-                                      isYouTube && youtubeVideoId && ytFallbackTier === 1
-                                          ? `https://www.youtube-nocookie.com/watch?v=${youtubeVideoId}`
-                                          : normalizedPlatformUrl
-                                  }
+                                  url={normalizedPlatformUrl}
                                   playing={!!watchParty.isPlaying}
                                   volume={volume}
                                   muted={localMuted}
@@ -4167,16 +4084,12 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                                   height="100%"
                                   onError={(e) => {
                                       console.warn(`[WatchPartyPlayer] ReactPlayer error (tier ${ytFallbackTier}):`, e);
-                                      // YouTube error 101 / 150 / 152 / 153 / 5 is frequently triggered by
-                                      // third-party cookie blocking, logged-out sessions, or origin/Referer mismatches
-                                      // (e.g. Android WebView https://localhost or strict privacy browsers) — NOT always
-                                      // an actual owner embed block. Escalate automatically through nocookie -> direct iframe.
                                       const isRecoverableYouTubeEmbedErr =
                                           isYouTube && youtubeVideoId && (e === 101 || e === 150 || e === 152 || e === 153 || e === 5);
-                                      if (isRecoverableYouTubeEmbedErr && ytFallbackTier < 2) {
+                                      if (isRecoverableYouTubeEmbedErr && ytFallbackTier < 1) {
                                           setIsReady(false);
                                           setPlatformError(null);
-                                          setYtFallbackTier((t) => Math.min(2, t + 1));
+                                          setYtFallbackTier(1);
                                           return;
                                       }
                                       if (e === 100) {
@@ -4197,41 +4110,12 @@ const WatchPartyPlayer = ({ inDocPip = false }) => {
                                               iframeEl.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
                                               iframeEl.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
                                           }
-                                          const targetSec = computeSeamlessStartSeconds();
-                                          const cur = playerRef.current?.getCurrentTime?.() || 0;
-                                          if (targetSec > 1.0 && Math.abs(cur - targetSec) > 1.2) {
-                                              isSyncingRef.current = true;
-                                              lastProgrammaticSeekTimeRef.current = targetSec;
-                                              playerRef.current?.seekTo?.(targetSec, 'seconds', !!watchPartyRef.current?.isPlaying);
-                                              setTimeout(() => { isSyncingRef.current = false; }, 700);
-                                          }
                                       } catch (_) {}
                                   }}
                                   onPlay={handlePlay}
                                   onPause={handlePause}
                                   onSeek={handleSeek}
-                                  config={(() => {
-                                      const rpKey = `${normalizedPlatformUrl}-t${ytFallbackTier}-${platformReloadKey}`;
-                                      if (reactPlayerStartRef.current.key !== rpKey) {
-                                          reactPlayerStartRef.current = {
-                                              key: rpKey,
-                                              startSec: Math.floor(computeSeamlessStartSeconds()),
-                                          };
-                                      }
-                                      const ytVars = {
-                                          autoplay: watchParty.isPlaying ? 1 : 0,
-                                          playsinline: 1,
-                                          enablejsapi: 1,
-                                          rel: 0,
-                                          modestbranding: 1,
-                                          disablekb: 0,
-                                          origin: getSafeYouTubeOrigin()
-                                      };
-                                      if (reactPlayerStartRef.current.startSec > 1) {
-                                          ytVars.start = reactPlayerStartRef.current.startSec;
-                                      }
-                                      return { youtube: { playerVars: ytVars } };
-                                  })()}
+                                  config={reactPlayerConfig}
                               />
                               {!isReady && !platformError && (
                                   <div className="native-loader-overlay" style={{ background: 'rgba(0,0,0,0.65)', zIndex: 12, pointerEvents: 'none' }}>
@@ -4485,32 +4369,19 @@ export const GlobalWatchPartyWrapper = () => {
     const { watchParty } = useVoice();
     const [coords, setCoords] = useState(null);
     const [hasVisibleLayout, setHasVisibleLayout] = useState(false);
-    const [docPipMediaSlot, setDocPipMediaSlot] = useState(() =>
-        typeof window !== 'undefined' ? window.__oxypaceDocPipMediaSlot || null : null
-    );
     const [docPipMirrorActive, setDocPipMirrorActive] = useState(() =>
         typeof window !== 'undefined' ? Boolean(window.__oxypaceDocPipMediaMirrorActive) : false
     );
 
     useEffect(() => {
         if (!watchParty || !watchParty.url) {
-            setDocPipMediaSlot(null);
             setDocPipMirrorActive(false);
             return;
         }
         const syncDocPipState = () => {
-            const slot = typeof window !== 'undefined' ? window.__oxypaceDocPipMediaSlot || null : null;
-            const validSlot =
-                slot &&
-                slot.isConnected &&
-                slot.ownerDocument?.defaultView &&
-                !slot.ownerDocument.defaultView.closed
-                    ? slot
-                    : null;
-            setDocPipMediaSlot(validSlot);
             const mirrorActive = typeof window !== 'undefined' && Boolean(window.__oxypaceDocPipMediaMirrorActive);
             setDocPipMirrorActive(mirrorActive);
-            if (validSlot || mirrorActive) {
+            if (mirrorActive) {
                 setHasVisibleLayout(true);
             }
         };
@@ -4644,14 +4515,11 @@ export const GlobalWatchPartyWrapper = () => {
 
     if (!watchParty || !watchParty.url) return null;
 
-    const isDocPipPortaled = !!(
-        docPipMediaSlot &&
-        docPipMediaSlot.isConnected &&
-        docPipMediaSlot.ownerDocument?.defaultView &&
-        !docPipMediaSlot.ownerDocument.defaultView.closed
-    );
-    const isRoomVisible = !isDocPipPortaled && !!(coords?.visible && coords.mode === 'room' && coords.width > 0 && coords.height > 0);
-    const isPipDockedInPage = !isDocPipPortaled && !!(coords?.visible && coords.mode === 'pip' && coords.width > 0 && coords.height > 0);
+    // Single persistent <WatchPartyPlayer /> instance in the entire app:
+    // NEVER unmount/portal it when Document PiP opens or closes so audio, playback time,
+    // and YouTube IFrame API stay 100% continuous with zero reloads or seek loops.
+    const isRoomVisible = !!(coords?.visible && coords.mode === 'room' && coords.width > 0 && coords.height > 0);
+    const isPipDockedInPage = !!(coords?.visible && coords.mode === 'pip' && coords.width > 0 && coords.height > 0);
     const isVisible = isRoomVisible || isPipDockedInPage;
 
     // NEVER mount YouTube / ReactPlayer inside an offscreen 1x1 hidden container on initial load:
@@ -4659,26 +4527,7 @@ export const GlobalWatchPartyWrapper = () => {
     // when initialized at 1px x 1px + visibility:hidden + top:-9999px.
     // Wait until the real placeholder layout has been measured at least once; keep mounted afterward
     // so navigating away from the room preserves persistent audio/playback.
-    if (!isVisible && !isDocPipPortaled && !docPipMirrorActive && !hasVisibleLayout) return null;
-
-    if (isDocPipPortaled) {
-        return ReactDOM.createPortal(
-            <div
-                className="is-pip-docked"
-                style={{
-                    width: '100%',
-                    height: '100%',
-                    display: 'block',
-                    overflow: 'hidden',
-                    position: 'relative',
-                    background: '#000000',
-                }}
-            >
-                <WatchPartyPlayer inDocPip={true} />
-            </div>,
-            docPipMediaSlot
-        );
-    }
+    if (!isVisible && !docPipMirrorActive && !hasVisibleLayout) return null;
 
     const isCarouselDocked = isRoomVisible && coords.height <= 220;
 

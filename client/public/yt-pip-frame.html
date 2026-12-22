@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Oxypace Media</title>
+  <title>Oxypace Media Mirror</title>
   <style>
     html, body, #yt-frame {
       margin: 0;
@@ -25,30 +25,13 @@
       var rawId = (params.get('v') || '').trim();
       if (!/^[A-Za-z0-9_-]{11}$/.test(rawId)) return;
 
-      var autoplay = params.get('autoplay') === '1';
-      var initialMute = params.get('mute') === '1';
-      var initialVolume = Math.max(0, Math.min(100, parseInt(params.get('volume') || '50', 10) || 50));
+      // Always muted visual mirror for Document PiP: Chrome guarantees instant autoplay
+      // for muted embeds, while the single main-window WatchPartyPlayer handles all audio seamlessly.
+      var currentPlaying = params.get('autoplay') !== '0';
       var startSec = Math.max(0, parseFloat(params.get('start') || '0') || 0);
-
       var triedNocookie = false;
-      var currentMuted = initialMute;
-      var currentVolume = initialVolume;
-      var currentPlaying = autoplay;
       var lastReportedTime = startSec;
       var iframe = null;
-
-      function notifyHost(payload) {
-        try {
-          if (window.parent && window.parent !== window) {
-            window.parent.postMessage(payload, '*');
-          }
-        } catch (_) {}
-        try {
-          if (window.parent && window.parent.opener && !window.parent.opener.closed) {
-            window.parent.opener.postMessage(payload, window.location.origin);
-          }
-        } catch (_) {}
-      }
 
       function sendYt(func, args) {
         if (!iframe || !iframe.contentWindow) return;
@@ -60,7 +43,7 @@
         } catch (_) {}
       }
 
-      function syncPlayerState() {
+      function syncMirrorState() {
         if (!iframe || !iframe.contentWindow) return;
         try {
           iframe.contentWindow.postMessage(
@@ -68,8 +51,7 @@
             '*'
           );
         } catch (_) {}
-        sendYt('setVolume', [currentVolume]);
-        sendYt(currentMuted || currentVolume === 0 ? 'mute' : 'unMute', []);
+        sendYt('mute', []);
         if (currentPlaying) {
           sendYt('playVideo', []);
         } else {
@@ -89,8 +71,10 @@
           rel: '0',
           modestbranding: '1',
           iv_load_policy: '3',
-          controls: '1',
-          mute: (currentMuted || currentVolume === 0) ? '1' : '0'
+          controls: '0',
+          disablekb: '1',
+          fs: '0',
+          mute: '1'
         });
         if (!useNocookie && window.location.origin && window.location.origin.indexOf('https://') === 0) {
           embedParams.set('origin', window.location.origin);
@@ -104,16 +88,15 @@
         iframe.id = 'yt-frame';
         iframe.src = host + '/embed/' + rawId + '?' + embedParams.toString();
         iframe.setAttribute('frameborder', '0');
-        iframe.setAttribute('allowfullscreen', '');
         iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         iframe.setAttribute(
           'allow',
-          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+          'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
         );
         iframe.onload = function () {
-          syncPlayerState();
-          setTimeout(syncPlayerState, 400);
-          setTimeout(syncPlayerState, 1000);
+          syncMirrorState();
+          setTimeout(syncMirrorState, 400);
+          setTimeout(syncMirrorState, 1100);
         };
         document.body.appendChild(iframe);
       }
@@ -123,13 +106,21 @@
         if (data && typeof data === 'object' && data.source === 'oxypace-pip-yt') {
           var fn = data.func;
           var args = Array.isArray(data.args) ? data.args : [];
-          if (fn === 'mute') currentMuted = true;
-          else if (fn === 'unMute') currentMuted = false;
-          else if (fn === 'setVolume' && typeof args[0] === 'number') currentVolume = args[0];
-          else if (fn === 'playVideo') currentPlaying = true;
-          else if (fn === 'pauseVideo') currentPlaying = false;
-          else if (fn === 'seekTo' && typeof args[0] === 'number') lastReportedTime = args[0];
-          sendYt(fn, args);
+          if (fn === 'playVideo') {
+            currentPlaying = true;
+            sendYt('mute', []);
+            sendYt('playVideo', []);
+          } else if (fn === 'pauseVideo') {
+            currentPlaying = false;
+            sendYt('pauseVideo', []);
+          } else if (fn === 'seekTo' && typeof args[0] === 'number') {
+            var target = Math.max(0, args[0]);
+            if (Math.abs(target - lastReportedTime) > 2.2) {
+              lastReportedTime = target;
+              sendYt('seekTo', [target, true]);
+              if (currentPlaying) sendYt('playVideo', []);
+            }
+          }
           return;
         }
 
@@ -137,19 +128,9 @@
           try {
             var parsed = JSON.parse(data);
             if (!parsed) return;
-
-            if (parsed.event === 'infoDelivery' && parsed.info) {
-              if (typeof parsed.info.currentTime === 'number' && !isNaN(parsed.info.currentTime)) {
-                lastReportedTime = parsed.info.currentTime;
-                notifyHost({
-                  source: 'oxypace-pip-yt-time',
-                  videoId: rawId,
-                  time: parsed.info.currentTime,
-                  playerState: parsed.info.playerState
-                });
-              }
+            if (parsed.event === 'infoDelivery' && parsed.info && typeof parsed.info.currentTime === 'number' && !isNaN(parsed.info.currentTime)) {
+              lastReportedTime = parsed.info.currentTime;
             }
-
             if (
               !triedNocookie &&
               parsed.event === 'onError' &&

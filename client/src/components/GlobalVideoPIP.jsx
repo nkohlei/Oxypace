@@ -230,10 +230,26 @@ const getMediaSourceMeta = (watchParty) => {
     };
 };
 
+const extractPipYouTubeId = (url) => {
+    if (!url || typeof url !== 'string') return null;
+    const trimmed = url.trim();
+    const patterns = [
+        /(?:youtube(?:-nocookie|education)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i,
+        /[?&]v=([A-Za-z0-9_-]{11})/i,
+    ];
+    for (const re of patterns) {
+        const m = trimmed.match(re);
+        if (m && m[1]) return m[1];
+    }
+    return null;
+};
+
 // Desktop Web Live Room Media Card rendered inside the floating PiP window.
-// Supports zero-reload video mirroring via captureStream() for native videos in Document PiP
-// (with automatic black-frame fallback to live portal rendering), direct portal docking for
-// YouTube/iframe media, inline horizontal volume control, and source branding icon.
+// NEVER unmounts the main WatchPartyPlayer:
+// - Document PiP + YouTube: renders a muted visual mirror via same-origin /yt-pip-frame.html
+//   synced continuously to the single live main-window player (zero autoplay block, zero reload, zero double audio).
+// - Document PiP + Native/HLS Video: mirrors live video tracks via captureStream().
+// - In-Page Floating PiP: docks the single WatchPartyPlayer directly over #pip-watch-party-slot.
 const PipWatchPartyMediaCard = React.memo(({
     watchParty,
     sourceMeta,
@@ -246,13 +262,16 @@ const PipWatchPartyMediaCard = React.memo(({
     isPopoverOpen,
 }) => {
     const mirrorVideoRef = useRef(null);
-    const portalSlotRef = useRef(null);
+    const ytMirrorIframeRef = useRef(null);
+    const ytMirrorSrcRef = useRef({ key: null, src: '' });
     const volumeWrapRef = useRef(null);
     const volumeTrackRef = useRef(null);
     const isDraggingVolRef = useRef(false);
     const volumeCloseTimerRef = useRef(null);
     const [renderMode, setRenderMode] = useState(isDocumentPiPActive ? 'checking' : 'inpage');
     const [isVolumeSliderOpen, setIsVolumeSliderOpen] = useState(false);
+
+    const ytVideoId = React.useMemo(() => extractPipYouTubeId(watchParty?.url), [watchParty?.url]);
 
     const scheduleVolumeClose = useCallback(() => {
         if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
@@ -296,18 +315,25 @@ const PipWatchPartyMediaCard = React.memo(({
 
         if (!isDocumentPiPActive) {
             setRenderMode('inpage');
-            if (window.__oxypaceDocPipMediaSlot || window.__oxypaceDocPipMediaMirrorActive) {
-                window.__oxypaceDocPipMediaSlot = null;
+            if (window.__oxypaceDocPipMediaMirrorActive) {
                 window.__oxypaceDocPipMediaMirrorActive = false;
                 notifyPipMediaSlotChange();
             }
             return undefined;
         }
 
+        // Case 1: YouTube in Document PiP -> lightweight muted visual mirror via /yt-pip-frame.html
+        if (ytVideoId) {
+            window.__oxypaceDocPipMediaMirrorActive = false;
+            notifyPipMediaSlotChange();
+            setRenderMode('yt-mirror');
+            return undefined;
+        }
+
+        // Case 2: Native / HLS / MP4 video -> zero-reload captureStream() video-track mirror
         let cancelled = false;
         let capturedStream = null;
         let retryTimer = null;
-        let watchdogTimer = null;
         let boundSourceVideo = null;
         let boundOnReady = null;
 
@@ -323,26 +349,10 @@ const PipWatchPartyMediaCard = React.memo(({
             }
         };
 
-        const activatePortalFallback = () => {
-            if (cancelled) return;
-            if (watchdogTimer) {
-                clearTimeout(watchdogTimer);
-                watchdogTimer = null;
-            }
-            stopCapturedStream();
-            setRenderMode('portal');
-            window.__oxypaceDocPipMediaMirrorActive = false;
-            if (portalSlotRef.current) {
-                window.__oxypaceDocPipMediaSlot = portalSlotRef.current;
-            }
-            notifyPipMediaSlotChange();
-        };
-
         const tryAttachMirror = () => {
             if (cancelled) return false;
             const srcVideo = findActiveWatchPartyVideo();
             if (!srcVideo) return false;
-            // Require decoded video dimensions before choosing captureStream mirror to prevent black frames
             if (srcVideo.readyState < 2 || srcVideo.videoWidth <= 0 || srcVideo.ended) return false;
             const captureFn = srcVideo.captureStream || srcVideo.mozCaptureStream;
             if (typeof captureFn !== 'function') return false;
@@ -353,7 +363,6 @@ const PipWatchPartyMediaCard = React.memo(({
                 if (vTracks.length === 0) return false;
 
                 capturedStream = new MediaStream(vTracks);
-                window.__oxypaceDocPipMediaSlot = null;
                 window.__oxypaceDocPipMediaMirrorActive = true;
                 setRenderMode('mirror');
                 notifyPipMediaSlotChange();
@@ -364,17 +373,6 @@ const PipWatchPartyMediaCard = React.memo(({
                     mirrorVideoRef.current.muted = true;
                     mirrorVideoRef.current.play().catch(() => {});
                 });
-
-                // Black-frame watchdog: if captured stream fails to produce painted frames (e.g. backgrounded tab
-                // compositor throttle or CORS/DRM restriction), fall back immediately to direct portal inside pipWin.
-                if (watchdogTimer) clearTimeout(watchdogTimer);
-                watchdogTimer = setTimeout(() => {
-                    if (cancelled) return;
-                    const mv = mirrorVideoRef.current;
-                    if (!mv || mv.videoWidth <= 0 || mv.readyState < 2) {
-                        activatePortalFallback();
-                    }
-                }, 900);
                 return true;
             } catch (_) {
                 return false;
@@ -395,18 +393,17 @@ const PipWatchPartyMediaCard = React.memo(({
                 srcVideo.addEventListener('playing', boundOnReady, { once: true });
                 retryTimer = setTimeout(() => {
                     if (!cancelled && !tryAttachMirror()) {
-                        activatePortalFallback();
+                        setRenderMode('audio-only');
                     }
-                }, 650);
+                }, 900);
             }
         } else {
-            activatePortalFallback();
+            setRenderMode('audio-only');
         }
 
         return () => {
             cancelled = true;
             if (retryTimer) clearTimeout(retryTimer);
-            if (watchdogTimer) clearTimeout(watchdogTimer);
             if (boundSourceVideo && boundOnReady) {
                 boundSourceVideo.removeEventListener('loadeddata', boundOnReady);
                 boundSourceVideo.removeEventListener('playing', boundOnReady);
@@ -414,25 +411,69 @@ const PipWatchPartyMediaCard = React.memo(({
                 boundOnReady = null;
             }
             stopCapturedStream();
-            if (portalSlotRef.current && window.__oxypaceDocPipMediaSlot === portalSlotRef.current) {
-                window.__oxypaceDocPipMediaSlot = null;
-            }
             window.__oxypaceDocPipMediaMirrorActive = false;
             notifyPipMediaSlotChange();
         };
-    }, [watchParty?.url, isDocumentPiPActive]);
+    }, [watchParty?.url, ytVideoId, isDocumentPiPActive]);
 
-    // Ensure portal ref is published once mounted if renderMode switches to 'portal'
+    // Keep Document PiP's muted YouTube visual mirror synchronized to main window's live playback clock
     useEffect(() => {
-        if (isDocumentPiPActive && renderMode === 'portal' && portalSlotRef.current) {
-            window.__oxypaceDocPipMediaSlot = portalSlotRef.current;
-            window.__oxypaceDocPipMediaMirrorActive = false;
-            notifyPipMediaSlotChange();
-        }
-    }, [isDocumentPiPActive, renderMode]);
+        if (!isDocumentPiPActive || renderMode !== 'yt-mirror' || !ytVideoId) return undefined;
+
+        const sendMirrorCmd = (func, args = []) => {
+            const win = ytMirrorIframeRef.current?.contentWindow;
+            if (!win) return;
+            try {
+                win.postMessage({ source: 'oxypace-pip-yt', func, args }, '*');
+            } catch (_) {}
+        };
+
+        sendMirrorCmd(watchParty?.isPlaying ? 'playVideo' : 'pauseVideo', []);
+
+        const syncInterval = setInterval(() => {
+            const liveClock = window.__oxypaceWpLiveClock;
+            if (liveClock && liveClock.url === watchParty?.url && typeof liveClock.time === 'number') {
+                const ageSec = Math.max(0, (Date.now() - (liveClock.capturedAt || 0)) / 1000);
+                const liveTarget = liveClock.time + (liveClock.isPlaying ? ageSec : 0);
+                sendMirrorCmd('seekTo', [liveTarget]);
+                sendMirrorCmd(liveClock.isPlaying ? 'playVideo' : 'pauseVideo', []);
+            }
+        }, 1200);
+
+        return () => clearInterval(syncInterval);
+    }, [isDocumentPiPActive, renderMode, ytVideoId, watchParty?.url, watchParty?.isPlaying]);
 
     const mediaTitle = watchParty?.title || sourceMeta?.label || 'Canlı Medya';
     const effectiveVolume = isMuted ? 0 : mediaVolume;
+
+    let ytMirrorSrc = '';
+    if (isDocumentPiPActive && renderMode === 'yt-mirror' && ytVideoId) {
+        const key = `${ytVideoId}-docpip`;
+        if (ytMirrorSrcRef.current.key !== key) {
+            const liveClock = typeof window !== 'undefined' ? window.__oxypaceWpLiveClock : null;
+            let startSec = 0;
+            if (liveClock && liveClock.url === watchParty?.url && typeof liveClock.time === 'number') {
+                const ageSec = Math.max(0, (Date.now() - (liveClock.capturedAt || 0)) / 1000);
+                startSec = Math.floor(liveClock.time + (liveClock.isPlaying ? ageSec : 0));
+            } else if (typeof watchParty?.currentTime === 'number') {
+                startSec = Math.floor(watchParty.currentTime);
+            }
+            const bridgeParams = new URLSearchParams({
+                v: ytVideoId,
+                autoplay: watchParty?.isPlaying ? '1' : '0',
+                mute: '1',
+            });
+            if (startSec > 1) bridgeParams.set('start', String(startSec));
+            const origin = (typeof window !== 'undefined' && window.location?.origin?.startsWith('http'))
+                ? window.location.origin
+                : 'https://oxypace.com.tr';
+            ytMirrorSrcRef.current = {
+                key,
+                src: `${origin}/yt-pip-frame.html?${bridgeParams.toString()}`,
+            };
+        }
+        ytMirrorSrc = ytMirrorSrcRef.current.src;
+    }
 
     return (
         <div
@@ -442,6 +483,18 @@ const PipWatchPartyMediaCard = React.memo(({
             <div className="pip-media-viewport">
                 {isDocumentPiPActive ? (
                     <>
+                        {renderMode === 'yt-mirror' && ytMirrorSrc && (
+                            <iframe
+                                ref={ytMirrorIframeRef}
+                                key={`pip-yt-mirror-${ytVideoId}`}
+                                src={ytMirrorSrc}
+                                className="pip-media-mirror-video"
+                                style={{ border: 0, width: '100%', height: '100%', pointerEvents: 'none', display: 'block', background: '#000' }}
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                referrerPolicy="strict-origin-when-cross-origin"
+                                title={mediaTitle}
+                            />
+                        )}
                         {renderMode === 'mirror' && (
                             <video
                                 ref={mirrorVideoRef}
@@ -451,10 +504,14 @@ const PipWatchPartyMediaCard = React.memo(({
                                 muted
                             />
                         )}
-                        <div
-                            ref={portalSlotRef}
-                            className={`pip-media-portal-slot ${renderMode === 'portal' ? 'active' : ''}`}
-                        />
+                        {renderMode === 'audio-only' && (
+                            <div className="pip-media-loading">
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                    {sourceMeta?.renderIcon?.(15)}
+                                    <span>Canlı Medya Oynatılıyor</span>
+                                </span>
+                            </div>
+                        )}
                         {renderMode === 'checking' && (
                             <div className="pip-media-loading">Medya bağlanıyor...</div>
                         )}
@@ -1263,7 +1320,9 @@ const GlobalVideoPIP = () => {
             }
 
             if (document.visibilityState === 'visible') {
-                armMediaSessionAutoPiP();
+                if (!isAutoPiPSuppressed()) {
+                    armMediaSessionAutoPiP();
+                }
 
                 if (tabReturnCloseTimerRef.current) clearTimeout(tabReturnCloseTimerRef.current);
                 tabReturnCloseTimerRef.current = setTimeout(() => {
@@ -1303,7 +1362,9 @@ const GlobalVideoPIP = () => {
         };
 
         const handleWindowFocus = () => {
-            armMediaSessionAutoPiP();
+            if (!isAutoPiPSuppressed()) {
+                armMediaSessionAutoPiP();
+            }
             if (tabReturnCloseTimerRef.current) clearTimeout(tabReturnCloseTimerRef.current);
             tabReturnCloseTimerRef.current = setTimeout(() => {
                 tabReturnCloseTimerRef.current = null;
@@ -1318,14 +1379,53 @@ const GlobalVideoPIP = () => {
             }, 250);
         };
 
+        let suppressRearmTimer = null;
+
+        const disarmAutoPiP = () => {
+            if (autoPipCarrierVideoRef.current) {
+                try { autoPipCarrierVideoRef.current.autoPictureInPicture = false; } catch (_) {}
+            }
+            if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+                try { navigator.mediaSession.setActionHandler('enterpictureinpicture', null); } catch (_) {}
+            }
+        };
+
+        const rearmAutoPiP = () => {
+            if (isAutoPiPSuppressed()) return;
+            if (autoPipCarrierVideoRef.current) {
+                try { autoPipCarrierVideoRef.current.autoPictureInPicture = true; } catch (_) {}
+            }
+            armMediaSessionAutoPiP();
+        };
+
+        const handleSuppressAutoPiPEvent = (e) => {
+            const detail = e?.detail || {};
+            if (suppressRearmTimer) {
+                clearTimeout(suppressRearmTimer);
+                suppressRearmTimer = null;
+            }
+            if (detail.active) {
+                disarmAutoPiP();
+            } else {
+                const waitMs = typeof detail.graceMs === 'number' ? Math.max(0, detail.graceMs) : 2000;
+                suppressRearmTimer = setTimeout(() => {
+                    suppressRearmTimer = null;
+                    rearmAutoPiP();
+                }, waitMs);
+            }
+        };
+
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('blur', handleWindowBlur);
         window.addEventListener('focus', handleWindowFocus);
+        window.addEventListener('oxypace:suppress-autopip', handleSuppressAutoPiPEvent);
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('blur', handleWindowBlur);
             window.removeEventListener('focus', handleWindowFocus);
+            window.removeEventListener('oxypace:suppress-autopip', handleSuppressAutoPiPEvent);
+            if (suppressRearmTimer) clearTimeout(suppressRearmTimer);
             if (tabReturnCloseTimerRef.current) {
                 clearTimeout(tabReturnCloseTimerRef.current);
                 tabReturnCloseTimerRef.current = null;
