@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
 import { subscribeVoiceStageVisibility } from '../utils/voiceStageVisibility';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown, Eye, EyeOff, Film } from 'lucide-react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import axios from 'axios';
 import './GlobalVideoPIP.css';
@@ -87,6 +87,229 @@ const VideoRenderer = React.memo(({ participant, className }) => {
     );
 });
 
+const notifyPipMediaSlotChange = () => {
+    try {
+        window.dispatchEvent(new Event('oxypace:pip-media-slot-change'));
+    } catch (_) {}
+};
+
+const findActiveWatchPartyVideo = () => {
+    if (typeof document === 'undefined') return null;
+    const primary = document.querySelector('[data-watchparty-native-video="true"]:not(.hidden)');
+    if (primary && (primary.src || primary.currentSrc || primary.srcObject)) {
+        return primary;
+    }
+    const candidates = Array.from(document.querySelectorAll('.watch-party-player-wrapper video')).filter((v) => {
+        if (!v || v.dataset?.autopipCarrier === 'true' || v.classList.contains('hidden')) return false;
+        const st = window.getComputedStyle(v);
+        if (st.display === 'none' || st.opacity === '0') return false;
+        return !!(v.src || v.currentSrc || v.srcObject);
+    });
+    if (candidates.length === 0) return null;
+    return candidates.find((v) => v.readyState >= 1 && v.videoWidth > 0) || candidates[0];
+};
+
+// Desktop Web Live Room Media Card rendered inside the floating PiP window.
+// Supports zero-reload video mirroring via captureStream() for native videos in Document PiP,
+// seamless portal docking for YouTube/iframe/CORS media, and fixed overlay docking in in-page PiP.
+const PipWatchPartyMediaCard = React.memo(({
+    watchParty,
+    isDocumentPiPActive,
+    isMuted,
+    onToggleMute,
+    onHide,
+    isPopoverOpen,
+}) => {
+    const mirrorVideoRef = useRef(null);
+    const portalSlotRef = useRef(null);
+    const [renderMode, setRenderMode] = useState(isDocumentPiPActive ? 'checking' : 'inpage');
+
+    useEffect(() => {
+        if (!watchParty?.url) return undefined;
+
+        if (!isDocumentPiPActive) {
+            setRenderMode('inpage');
+            if (window.__oxypaceDocPipMediaSlot || window.__oxypaceDocPipMediaMirrorActive) {
+                window.__oxypaceDocPipMediaSlot = null;
+                window.__oxypaceDocPipMediaMirrorActive = false;
+                notifyPipMediaSlotChange();
+            }
+            return undefined;
+        }
+
+        let cancelled = false;
+        let capturedStream = null;
+        let retryTimer = null;
+        let boundSourceVideo = null;
+        let boundOnReady = null;
+
+        const activatePortalFallback = () => {
+            if (cancelled) return;
+            setRenderMode('portal');
+            window.__oxypaceDocPipMediaMirrorActive = false;
+            if (portalSlotRef.current) {
+                window.__oxypaceDocPipMediaSlot = portalSlotRef.current;
+            }
+            notifyPipMediaSlotChange();
+        };
+
+        const tryAttachMirror = () => {
+            if (cancelled) return false;
+            const srcVideo = findActiveWatchPartyVideo();
+            if (!srcVideo) return false;
+            const captureFn = srcVideo.captureStream || srcVideo.mozCaptureStream;
+            if (typeof captureFn !== 'function') return false;
+
+            try {
+                const raw = captureFn.call(srcVideo);
+                const vTracks = raw?.getVideoTracks?.() || [];
+                if (vTracks.length === 0) return false;
+
+                capturedStream = new MediaStream(vTracks);
+                window.__oxypaceDocPipMediaSlot = null;
+                window.__oxypaceDocPipMediaMirrorActive = true;
+                setRenderMode('mirror');
+                notifyPipMediaSlotChange();
+
+                requestAnimationFrame(() => {
+                    if (cancelled || !mirrorVideoRef.current) return;
+                    mirrorVideoRef.current.srcObject = capturedStream;
+                    mirrorVideoRef.current.muted = true;
+                    mirrorVideoRef.current.play().catch(() => {});
+                });
+                return true;
+            } catch (_) {
+                return false;
+            }
+        };
+
+        const srcVideo = findActiveWatchPartyVideo();
+        if (srcVideo) {
+            if (!tryAttachMirror()) {
+                boundSourceVideo = srcVideo;
+                boundOnReady = () => {
+                    if (tryAttachMirror() && retryTimer) {
+                        clearTimeout(retryTimer);
+                        retryTimer = null;
+                    }
+                };
+                srcVideo.addEventListener('loadeddata', boundOnReady, { once: true });
+                srcVideo.addEventListener('playing', boundOnReady, { once: true });
+                retryTimer = setTimeout(() => {
+                    if (!cancelled && !tryAttachMirror()) {
+                        activatePortalFallback();
+                    }
+                }, 650);
+            }
+        } else {
+            activatePortalFallback();
+        }
+
+        return () => {
+            cancelled = true;
+            if (retryTimer) clearTimeout(retryTimer);
+            if (boundSourceVideo && boundOnReady) {
+                boundSourceVideo.removeEventListener('loadeddata', boundOnReady);
+                boundSourceVideo.removeEventListener('playing', boundOnReady);
+                boundSourceVideo = null;
+                boundOnReady = null;
+            }
+            if (mirrorVideoRef.current) {
+                mirrorVideoRef.current.srcObject = null;
+            }
+            if (capturedStream) {
+                try {
+                    capturedStream.getTracks().forEach((t) => t.stop());
+                } catch (_) {}
+                capturedStream = null;
+            }
+            if (portalSlotRef.current && window.__oxypaceDocPipMediaSlot === portalSlotRef.current) {
+                window.__oxypaceDocPipMediaSlot = null;
+            }
+            window.__oxypaceDocPipMediaMirrorActive = false;
+            notifyPipMediaSlotChange();
+        };
+    }, [watchParty?.url, isDocumentPiPActive]);
+
+    // Ensure portal ref is published once mounted if renderMode switches to 'portal'
+    useEffect(() => {
+        if (isDocumentPiPActive && renderMode === 'portal' && portalSlotRef.current) {
+            window.__oxypaceDocPipMediaSlot = portalSlotRef.current;
+            window.__oxypaceDocPipMediaMirrorActive = false;
+            notifyPipMediaSlotChange();
+        }
+    }, [isDocumentPiPActive, renderMode]);
+
+    const mediaTitle = watchParty?.title || 'Canlı Medya';
+
+    return (
+        <div
+            className="pip-media-card"
+            onMouseDown={(e) => e.stopPropagation()}
+        >
+            <div className="pip-media-viewport">
+                {isDocumentPiPActive ? (
+                    <>
+                        {renderMode === 'mirror' && (
+                            <video
+                                ref={mirrorVideoRef}
+                                className="pip-media-mirror-video"
+                                autoPlay
+                                playsInline
+                                muted
+                            />
+                        )}
+                        <div
+                            ref={portalSlotRef}
+                            className={`pip-media-portal-slot ${renderMode === 'portal' ? 'active' : ''}`}
+                        />
+                        {renderMode === 'checking' && (
+                            <div className="pip-media-loading">Medya bağlanıyor...</div>
+                        )}
+                    </>
+                ) : (
+                    <div
+                        id="pip-watch-party-slot"
+                        className="pip-media-slot"
+                        data-obscured={isPopoverOpen ? 'true' : 'false'}
+                    />
+                )}
+            </div>
+
+            <div className="pip-media-card-bar">
+                <div className="pip-media-title-wrap" title={mediaTitle}>
+                    <Film size={11} className="pip-media-title-icon" />
+                    <span className="pip-media-title-text">{mediaTitle}</span>
+                </div>
+                <div className="pip-media-bar-actions">
+                    <button
+                        type="button"
+                        className={`pip-media-action-btn ${isMuted ? 'is-muted' : ''}`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleMute();
+                        }}
+                        title={isMuted ? 'Medya Sesini Aç' : 'Medyayı Sustur'}
+                    >
+                        {isMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                    </button>
+                    <button
+                        type="button"
+                        className="pip-media-action-btn"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onHide();
+                        }}
+                        title="Medyayı Gizle"
+                    >
+                        <EyeOff size={12} />
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+});
+
 const GlobalVideoPIP = () => {
     const { user } = useAuth();
     const {
@@ -94,6 +317,7 @@ const GlobalVideoPIP = () => {
         connectionState,
         participants,
         localState,
+        watchParty,
         toggleMicrophone,
         toggleCamera,
         toggleScreenShare,
@@ -148,6 +372,48 @@ const GlobalVideoPIP = () => {
             return next;
         });
     };
+
+    // Desktop Web live room Watch Party media visibility & mute sync inside PiP
+    const hasActiveWatchParty = Boolean(watchParty && watchParty.url);
+    const [isPipMediaHidden, setIsPipMediaHidden] = useState(false);
+    const [isWatchPartyMuted, setIsWatchPartyMuted] = useState(() => {
+        try {
+            return localStorage.getItem('watchPartyMuted') === 'true';
+        } catch (_) {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        if (!hasActiveWatchParty) {
+            setIsPipMediaHidden(false);
+        }
+    }, [hasActiveWatchParty]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const handleMutedChanged = (e) => {
+            if (typeof e?.detail?.muted === 'boolean') {
+                setIsWatchPartyMuted(e.detail.muted);
+            }
+        };
+        window.addEventListener('watchparty:muted-changed', handleMutedChanged);
+        return () => window.removeEventListener('watchparty:muted-changed', handleMutedChanged);
+    }, []);
+
+    const toggleWatchPartyMute = useCallback(() => {
+        setIsWatchPartyMuted((prev) => {
+            const next = !prev;
+            try {
+                window.dispatchEvent(new CustomEvent('watchparty:set-muted', { detail: { muted: next } }));
+            } catch (_) {}
+            return next;
+        });
+    }, []);
+
+    const togglePipMediaHidden = useCallback(() => {
+        setIsPipMediaHidden((prev) => !prev);
+    }, []);
 
     // Custom participant reordering state
     const [customOrder, setCustomOrder] = useState([]);
@@ -279,6 +545,11 @@ const GlobalVideoPIP = () => {
         pipWindowRef.current = null;
         isOpeningDocPiPRef.current = false;
         autoOpenedDocPiPRef.current = false;
+        if (typeof window !== 'undefined') {
+            window.__oxypaceDocPipMediaSlot = null;
+            window.__oxypaceDocPipMediaMirrorActive = false;
+            notifyPipMediaSlotChange();
+        }
         setPipContainer(null);
         setIsDocumentPiPActive(false);
     }, []);
@@ -989,9 +1260,12 @@ const GlobalVideoPIP = () => {
         setIsMinimized(false);
     };
 
+    const showDesktopPipMedia = !isNative && hasActiveWatchParty && !isInNativePiP;
+    const isAnyPipPopoverOpen = isPipInviteOpen || isPipChatOpen || isPipVolumeOpen;
+
     const content = (
         <div 
-            className={`global-video-pip-window vertical-mode ${isMinimized ? 'minimized' : ''} ${showOverlayControls ? 'show-controls' : ''} ${isInNativePiP ? 'native-pip' : ''} ${isDocumentPiPActive ? 'document-pip' : ''} ${isNative ? 'is-mobile-pip' : ''}`}
+            className={`global-video-pip-window vertical-mode ${isMinimized ? 'minimized' : ''} ${showOverlayControls ? 'show-controls' : ''} ${isInNativePiP ? 'native-pip' : ''} ${isDocumentPiPActive ? 'document-pip' : ''} ${isNative ? 'is-mobile-pip' : ''} ${showDesktopPipMedia && !isPipMediaHidden ? 'has-pip-media' : ''}`}
             style={windowStyle}
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
@@ -1030,6 +1304,15 @@ const GlobalVideoPIP = () => {
                             </div>
                             
                             <div className="pip-header-actions">
+                                {showDesktopPipMedia && (
+                                    <button
+                                        className={`pip-header-btn ${isPipMediaHidden ? 'active' : ''}`}
+                                        onClick={togglePipMediaHidden}
+                                        title={isPipMediaHidden ? 'Canlı Medyayı Göster' : 'Canlı Medyayı Gizle'}
+                                    >
+                                        <Film size={14} />
+                                    </button>
+                                )}
                                 {!isNative && (
                                     <button
                                         className={`pip-header-btn ${hideSelfView ? 'active' : ''}`}
@@ -1194,6 +1477,57 @@ const GlobalVideoPIP = () => {
                                 />
                                 <span style={{ fontSize: '10px', color: 'white', minWidth: '28px', textAlign: 'right' }}>{Math.round(userVolume * 100)}%</span>
                             </div>
+                        </div>
+                    )}
+
+                    {showDesktopPipMedia && (
+                        <div className="pip-media-pinned-wrap">
+                            {!isPipMediaHidden ? (
+                                <PipWatchPartyMediaCard
+                                    watchParty={watchParty}
+                                    isDocumentPiPActive={isDocumentPiPActive}
+                                    isMuted={isWatchPartyMuted}
+                                    onToggleMute={toggleWatchPartyMute}
+                                    onHide={togglePipMediaHidden}
+                                    isPopoverOpen={isAnyPipPopoverOpen}
+                                />
+                            ) : (
+                                <div
+                                    className="pip-media-collapsed-bar"
+                                    onMouseDown={(e) => e.stopPropagation()}
+                                >
+                                    <div className="pip-media-title-wrap" title={watchParty?.title || 'Canlı Medya'}>
+                                        <Film size={11} className="pip-media-title-icon" />
+                                        <span className="pip-media-title-text">
+                                            {watchParty?.title || 'Canlı Medya'}
+                                        </span>
+                                    </div>
+                                    <div className="pip-media-bar-actions">
+                                        <button
+                                            type="button"
+                                            className={`pip-media-action-btn ${isWatchPartyMuted ? 'is-muted' : ''}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                toggleWatchPartyMute();
+                                            }}
+                                            title={isWatchPartyMuted ? 'Medya Sesini Aç' : 'Medyayı Sustur'}
+                                        >
+                                            {isWatchPartyMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="pip-media-action-btn pip-media-show-btn"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                togglePipMediaHidden();
+                                            }}
+                                            title="Medyayı Göster"
+                                        >
+                                            <Eye size={12} />
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )}
 

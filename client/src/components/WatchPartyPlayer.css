@@ -44,6 +44,33 @@
     display: none !important;
 }
 
+/* Desktop Web Floating PiP compact media dock */
+.is-pip-docked .watch-party-player-wrapper {
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #000000 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+.is-pip-docked .watch-party-header,
+.is-pip-docked .native-controls-overlay,
+.is-pip-docked .watch-party-edge-handle,
+.is-pip-docked .watch-party-unmute-badge,
+.is-pip-docked .custom-video-controls-overlay {
+    display: none !important;
+}
+
+.is-pip-docked .watch-party-player-container,
+.is-pip-docked .watch-party-embed-stage,
+.is-pip-docked .watch-party-embed-stage iframe,
+.is-pip-docked .watch-party-native-video {
+    border-radius: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
 .watch-party-header {
     display: flex;
     justify-content: space-between;

@@ -1311,6 +1311,7 @@ const WatchPartyPlayer = () => {
     // 0: youtube.com (ReactPlayer sync), 1: youtube-nocookie.com (ReactPlayer sync), 2: direct clean embed iframe
     const [ytFallbackTier, setYtFallbackTier] = useState(0);
     const platformAutoRetryRef = useRef(false);
+    const directYtIframeRef = useRef(null);
 
     const triggerReconnect = () => {
         if (reconnectTimerRef.current) return;
@@ -1330,9 +1331,36 @@ const WatchPartyPlayer = () => {
             if ('webkitPreservesPitch' in videoRef.current) videoRef.current.webkitPreservesPitch = true;
             if ('mozPreservesPitch' in videoRef.current) videoRef.current.mozPreservesPitch = true;
         }
+        if (directYtIframeRef.current?.contentWindow) {
+            try {
+                directYtIframeRef.current.contentWindow.postMessage(
+                    JSON.stringify({ event: 'command', func: localMuted ? 'mute' : 'unMute', args: [] }),
+                    '*'
+                );
+            } catch (_) {}
+        }
         localStorage.setItem('watchPartyVolume', volume.toString());
         localStorage.setItem('watchPartyMuted', localMuted.toString());
+        try {
+            window.dispatchEvent(new CustomEvent('watchparty:muted-changed', {
+                detail: { muted: localMuted, volume }
+            }));
+        } catch (_) {}
     }, [volume, localMuted]);
+
+    // Allow external controls (e.g. Desktop Web floating PiP window) to mute/unmute media cleanly
+    useEffect(() => {
+        const handleExternalMute = (e) => {
+            const detail = e?.detail || {};
+            if (detail.toggle) {
+                setLocalMuted((prev) => !prev);
+            } else if (typeof detail.muted === 'boolean') {
+                setLocalMuted(detail.muted);
+            }
+        };
+        window.addEventListener('watchparty:set-muted', handleExternalMute);
+        return () => window.removeEventListener('watchparty:set-muted', handleExternalMute);
+    }, []);
 
     // Reset states when the URL changes
     useEffect(() => {
@@ -3518,6 +3546,7 @@ const WatchPartyPlayer = () => {
                 
                 <video
                     ref={videoRef}
+                    data-watchparty-native-video="true"
                     className={`watch-party-native-video ${(isLive || isStream) ? '' : 'hidden'}`}
                     controls={false}
                     playsInline
@@ -3902,8 +3931,9 @@ const WatchPartyPlayer = () => {
                           ) : isPlatform ? (
                             isYouTube && youtubeVideoId && ytFallbackTier >= 2 ? (
                               <iframe
+                                  ref={directYtIframeRef}
                                   key={`yt-direct-${youtubeVideoId}-${platformReloadKey}`}
-                                  src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=${watchParty.isPlaying ? 1 : 0}&playsinline=1&rel=0&modestbranding=1${Math.floor(watchParty.currentTime || 0) > 1 ? `&start=${Math.floor(watchParty.currentTime || 0)}` : ''}`}
+                                  src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=${watchParty.isPlaying ? 1 : 0}&enablejsapi=1&playsinline=1&rel=0&modestbranding=1${Math.floor(watchParty.currentTime || 0) > 1 ? `&start=${Math.floor(watchParty.currentTime || 0)}` : ''}`}
                                   width="100%"
                                   height="100%"
                                   frameBorder="0"
@@ -4236,6 +4266,39 @@ export const GlobalWatchPartyWrapper = () => {
     const { watchParty } = useVoice();
     const [coords, setCoords] = useState(null);
     const [hasVisibleLayout, setHasVisibleLayout] = useState(false);
+    const [docPipMediaSlot, setDocPipMediaSlot] = useState(() =>
+        typeof window !== 'undefined' ? window.__oxypaceDocPipMediaSlot || null : null
+    );
+    const [docPipMirrorActive, setDocPipMirrorActive] = useState(() =>
+        typeof window !== 'undefined' ? Boolean(window.__oxypaceDocPipMediaMirrorActive) : false
+    );
+
+    useEffect(() => {
+        if (!watchParty || !watchParty.url) {
+            setDocPipMediaSlot(null);
+            setDocPipMirrorActive(false);
+            return;
+        }
+        const syncDocPipState = () => {
+            const slot = typeof window !== 'undefined' ? window.__oxypaceDocPipMediaSlot || null : null;
+            const validSlot =
+                slot &&
+                slot.isConnected &&
+                slot.ownerDocument?.defaultView &&
+                !slot.ownerDocument.defaultView.closed
+                    ? slot
+                    : null;
+            setDocPipMediaSlot(validSlot);
+            const mirrorActive = typeof window !== 'undefined' && Boolean(window.__oxypaceDocPipMediaMirrorActive);
+            setDocPipMirrorActive(mirrorActive);
+            if (validSlot || mirrorActive) {
+                setHasVisibleLayout(true);
+            }
+        };
+        syncDocPipState();
+        window.addEventListener('oxypace:pip-media-slot-change', syncDocPipState);
+        return () => window.removeEventListener('oxypace:pip-media-slot-change', syncDocPipState);
+    }, [watchParty?.url]);
 
     useLayoutEffect(() => {
         if (!watchParty || !watchParty.url) {
@@ -4246,6 +4309,7 @@ export const GlobalWatchPartyWrapper = () => {
 
         const isElementVisible = (el) => {
             if (!el) return false;
+            if (el.dataset?.obscured === 'true') return false;
             // Check if element or any ancestor is hidden by mobile class or display: none
             if (el.closest('.mobile-content-hidden') || el.closest('.mobile-hidden')) {
                 return false;
@@ -4269,21 +4333,31 @@ export const GlobalWatchPartyWrapper = () => {
         let resizeObs = null;
 
         const updateCoords = () => {
-            const placeholder = document.getElementById('watch-party-portal-placeholder') || document.getElementById('watch-party-portal-target');
-            if (placeholder !== currentPlaceholder) {
+            const roomPlaceholder =
+                document.getElementById('watch-party-portal-placeholder') ||
+                document.getElementById('watch-party-portal-target');
+            const pipPlaceholder = document.getElementById('pip-watch-party-slot');
+
+            const roomVisible = roomPlaceholder && isElementVisible(roomPlaceholder);
+            const pipVisible = !roomVisible && pipPlaceholder && isElementVisible(pipPlaceholder);
+            const targetEl = roomVisible ? roomPlaceholder : pipVisible ? pipPlaceholder : (roomPlaceholder || pipPlaceholder);
+
+            if (targetEl !== currentPlaceholder) {
                 if (resizeObs) {
                     resizeObs.disconnect();
                     resizeObs = null;
                 }
-                currentPlaceholder = placeholder;
+                currentPlaceholder = targetEl;
                 if (currentPlaceholder && typeof ResizeObserver !== 'undefined') {
                     resizeObs = new ResizeObserver(scheduleUpdate);
                     resizeObs.observe(currentPlaceholder);
                 }
             }
 
-            if (placeholder && isElementVisible(placeholder)) {
-                const rect = placeholder.getBoundingClientRect();
+            if (roomVisible || pipVisible) {
+                const activeEl = roomVisible ? roomPlaceholder : pipPlaceholder;
+                const mode = roomVisible ? 'room' : 'pip';
+                const rect = activeEl.getBoundingClientRect();
                 if (rect.width > 0 && rect.height > 0) {
                     const top = Math.round(rect.top);
                     const left = Math.round(rect.left);
@@ -4293,17 +4367,18 @@ export const GlobalWatchPartyWrapper = () => {
                     setCoords((prev) =>
                         prev &&
                         prev.visible &&
+                        prev.mode === mode &&
                         prev.top === top &&
                         prev.left === left &&
                         prev.width === width &&
                         prev.height === height
                             ? prev
-                            : { top, left, width, height, visible: true }
+                            : { top, left, width, height, visible: true, mode }
                     );
                     return;
                 }
             }
-            setCoords((prev) => (prev && !prev.visible ? prev : { visible: false }));
+            setCoords((prev) => (prev && !prev.visible ? prev : { visible: false, mode: 'offscreen' }));
         };
 
         const scheduleUpdate = () => {
@@ -4322,12 +4397,13 @@ export const GlobalWatchPartyWrapper = () => {
             childList: true,
             subtree: true,
             attributes: true,
-            attributeFilter: ['class', 'style'],
+            attributeFilter: ['class', 'style', 'data-obscured'],
         });
 
         window.addEventListener('resize', scheduleUpdate);
         window.addEventListener('orientationchange', scheduleUpdate);
         window.addEventListener('scroll', scheduleUpdate, true);
+        window.addEventListener('oxypace:pip-media-slot-change', scheduleUpdate);
         document.addEventListener('fullscreenchange', scheduleUpdate);
         document.addEventListener('webkitfullscreenchange', scheduleUpdate);
 
@@ -4340,6 +4416,7 @@ export const GlobalWatchPartyWrapper = () => {
             window.removeEventListener('resize', scheduleUpdate);
             window.removeEventListener('orientationchange', scheduleUpdate);
             window.removeEventListener('scroll', scheduleUpdate, true);
+            window.removeEventListener('oxypace:pip-media-slot-change', scheduleUpdate);
             document.removeEventListener('fullscreenchange', scheduleUpdate);
             document.removeEventListener('webkitfullscreenchange', scheduleUpdate);
             clearInterval(interval);
@@ -4348,17 +4425,40 @@ export const GlobalWatchPartyWrapper = () => {
 
     if (!watchParty || !watchParty.url) return null;
 
-    const isVisible = !!(coords?.visible && coords.width > 0 && coords.height > 0);
+    const isRoomVisible = !!(coords?.visible && coords.mode === 'room' && coords.width > 0 && coords.height > 0);
+    const isPipDockedInPage = !!(coords?.visible && coords.mode === 'pip' && coords.width > 0 && coords.height > 0);
+    const isDocPipPortaled = !isRoomVisible && !!(docPipMediaSlot && docPipMediaSlot.isConnected && !docPipMediaSlot.ownerDocument?.defaultView?.closed);
+    const isVisible = isRoomVisible || isPipDockedInPage;
+
     // NEVER mount YouTube / ReactPlayer inside an offscreen 1x1 hidden container on initial load:
     // Chromium/WebView GPU compositors and YouTube's IFrame API render a pitch-black surface
     // when initialized at 1px x 1px + visibility:hidden + top:-9999px.
     // Wait until the real placeholder layout has been measured at least once; keep mounted afterward
     // so navigating away from the room preserves persistent audio/playback.
-    if (!isVisible && !hasVisibleLayout) return null;
+    if (!isVisible && !isDocPipPortaled && !docPipMirrorActive && !hasVisibleLayout) return null;
 
-    const isCarouselDocked = isVisible && coords.height <= 220;
+    if (isDocPipPortaled) {
+        return ReactDOM.createPortal(
+            <div
+                className="is-pip-docked"
+                style={{
+                    width: '100%',
+                    height: '100%',
+                    display: 'block',
+                    overflow: 'hidden',
+                    position: 'relative',
+                    background: '#000000',
+                }}
+            >
+                <WatchPartyPlayer />
+            </div>,
+            docPipMediaSlot
+        );
+    }
 
-    const style = isVisible ? {
+    const isCarouselDocked = isRoomVisible && coords.height <= 220;
+
+    const style = isRoomVisible ? {
         position: 'fixed',
         top: `${coords.top}px`,
         left: `${coords.left}px`,
@@ -4371,6 +4471,32 @@ export const GlobalWatchPartyWrapper = () => {
         overflow: 'hidden',
         borderRadius: isCarouselDocked ? '12px' : '16px',
         pointerEvents: 'auto',
+        transition: 'none'
+    } : isPipDockedInPage ? {
+        position: 'fixed',
+        top: `${coords.top}px`,
+        left: `${coords.left}px`,
+        width: `${coords.width}px`,
+        height: `${coords.height}px`,
+        display: 'block',
+        visibility: 'visible',
+        opacity: 1,
+        zIndex: 12005,
+        overflow: 'hidden',
+        borderRadius: '0px',
+        pointerEvents: 'auto',
+        transition: 'none'
+    } : docPipMirrorActive ? {
+        position: 'fixed',
+        top: '0px',
+        left: '0px',
+        width: '320px',
+        height: '180px',
+        opacity: 0.001,
+        pointerEvents: 'none',
+        visibility: 'visible',
+        zIndex: -1,
+        overflow: 'hidden',
         transition: 'none'
     } : {
         position: 'fixed',
@@ -4385,8 +4511,14 @@ export const GlobalWatchPartyWrapper = () => {
         transition: 'none'
     };
 
+    const wrapperClass = isPipDockedInPage
+        ? 'is-pip-docked'
+        : isCarouselDocked
+            ? 'is-carousel-docked'
+            : '';
+
     return (
-        <div className={isCarouselDocked ? 'is-carousel-docked' : ''} style={style}>
+        <div className={wrapperClass} style={style}>
             <WatchPartyPlayer />
         </div>
     );
