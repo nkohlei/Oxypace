@@ -69,6 +69,11 @@ const notificationSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        inviteStatus: {
+            type: String,
+            enum: ['pending', 'accepted', 'declined'],
+            default: 'pending',
+        },
     },
     {
         timestamps: true,

@@ -340,6 +340,48 @@
     background-color: rgba(0, 0, 0, 0.09);
 }
 
+.notif-btn-secondary.compact.notif-btn-decline {
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.35);
+    background-color: rgba(239, 68, 68, 0.12);
+}
+
+.notif-btn-secondary.compact.notif-btn-decline:hover {
+    background-color: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+}
+
+[data-theme='light'] .notif-btn-secondary.compact.notif-btn-decline {
+    color: #b91c1c;
+    border-color: rgba(220, 38, 38, 0.35);
+    background-color: rgba(220, 38, 38, 0.08);
+}
+
+[data-theme='light'] .notif-btn-secondary.compact.notif-btn-decline:hover {
+    background-color: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+}
+
+.notif-voice-declined-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.28);
+}
+
+[data-theme='light'] .notif-voice-declined-pill {
+    color: #b91c1c;
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.28);
+}
+
 .delete-notif-btn {
     background: transparent;
     border: none;

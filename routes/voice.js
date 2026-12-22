@@ -7,6 +7,11 @@ import { getVoiceRoomData, getVoiceRoomParticipantsFromRedis } from '../sockets/
 import Notification from '../models/Notification.js';
 import { sendPushNotification } from '../utils/firebase.js';
 import { isInAppNotificationEnabledForUser } from '../utils/notificationPreferences.js';
+import {
+    setUserInviteDeclined,
+    getUserInviteDeclineUntil,
+    setRoomUserInviteCooldown,
+} from '../utils/voiceInviteManager.js';
 
 const router = express.Router();
 
@@ -320,6 +325,7 @@ router.post('/invite', protect, async (req, res) => {
         }
 
         const notifications = [];
+        const blockedUsers = [];
         const io = req.app.get('io');
 
         const targetUsers = await User.find({ _id: { $in: targetUserIds } }).select('_id settings').lean();
@@ -327,6 +333,19 @@ router.post('/invite', protect, async (req, res) => {
 
         for (const targetId of targetUserIds) {
             if (targetId.toString() === req.user._id.toString()) continue;
+
+            // Enforce 10-minute global block if the target user explicitly declined a live room invite
+            const declineStatus = await getUserInviteDeclineUntil(targetId);
+            if (declineStatus.blocked) {
+                blockedUsers.push({
+                    userId: String(targetId),
+                    reason: 'declined',
+                    remainingSeconds: declineStatus.remainingSeconds,
+                    expiresAt: declineStatus.expiresAt,
+                });
+                continue;
+            }
+
             const targetUserDoc = targetUserMap.get(String(targetId));
             if (targetUserDoc && !isInAppNotificationEnabledForUser(targetUserDoc, 'voice_invite')) {
                 continue;
@@ -338,20 +357,25 @@ router.post('/invite', protect, async (req, res) => {
                 type: 'voice_invite',
                 portal: portalId,
                 channel: channelId,
+                inviteStatus: 'pending',
                 link: `/portal/${portalId}?channel=${channelId}&joinVoice=true`,
                 content: `${req.user.profile?.displayName || req.user.username} seni ${portal.name} portalındaki ${channel.name} görüntülü konuşma odasına davet etti.`,
             });
 
             const populated = await notification.populate('sender', 'username profile.displayName profile.avatar');
 
+            await setRoomUserInviteCooldown(portalId, channelId, targetId, req.user._id);
+
             if (io) {
                 io.to(targetId.toString()).emit('newNotification', populated);
-                // Also emit a specific direct call event so the app displays a modal if it's currently open
+                // Also emit a specific direct call event so the app displays a live invite banner if currently open
                 io.to(targetId.toString()).emit('voice:incoming-invite', {
-                    portalId,
-                    channelId,
+                    notificationId: notification._id.toString(),
+                    portalId: String(portalId),
+                    channelId: String(channelId),
                     channelName: channel.name,
                     portalName: portal.name,
+                    senderId: String(req.user._id),
                     senderName: req.user.profile?.displayName || req.user.username,
                     senderAvatar: req.user.profile?.avatar || '',
                     link: `/portal/${portalId}?channel=${channelId}&joinVoice=true`,
@@ -361,10 +385,93 @@ router.post('/invite', protect, async (req, res) => {
             notifications.push(populated);
         }
 
-        res.json({ message: 'Invitations sent successfully', count: notifications.length });
+        if (notifications.length === 0 && blockedUsers.length > 0) {
+            const firstBlocked = blockedUsers[0];
+            const mins = Math.floor(firstBlocked.remainingSeconds / 60);
+            const secs = firstBlocked.remainingSeconds % 60;
+            const timeLabel = mins > 0 ? `${mins} dk ${secs} sn` : `${secs} sn`;
+            return res.status(429).json({
+                message: `Bu kullanıcı görüntülü sohbet davetini reddettiği için ${timeLabel} boyunca davet edilemez.`,
+                reason: 'declined',
+                remainingSeconds: firstBlocked.remainingSeconds,
+                expiresAt: firstBlocked.expiresAt,
+                blockedUsers,
+            });
+        }
+
+        res.json({
+            message: 'Invitations sent successfully',
+            count: notifications.length,
+            blockedUsers,
+        });
     } catch (error) {
         console.error('Voice invite error:', error);
         res.status(500).json({ message: 'Failed to send invitations' });
+    }
+});
+
+/**
+ * POST /api/voice/invite/decline
+ * Explicitly decline a live voice/video room invitation.
+ * Blocks ALL users from sending live room invites to this user for 10 minutes.
+ * Body: { notificationId?, portalId?, channelId? }
+ */
+router.post('/invite/decline', protect, async (req, res) => {
+    try {
+        const { notificationId, portalId, channelId } = req.body || {};
+        const userId = String(req.user._id);
+
+        // Set global 10-minute invite block for this user
+        const blockState = await setUserInviteDeclined(userId);
+
+        // Mark matching voice_invite notification(s) as declined and read
+        try {
+            if (notificationId) {
+                await Notification.updateOne(
+                    { _id: notificationId, recipient: req.user._id, type: 'voice_invite' },
+                    { $set: { inviteStatus: 'declined', read: true } }
+                );
+            }
+            const recentFilter = {
+                recipient: req.user._id,
+                type: 'voice_invite',
+                inviteStatus: { $ne: 'declined' },
+                createdAt: { $gte: new Date(Date.now() - 15 * 60 * 1000) },
+            };
+            if (portalId) recentFilter.portal = portalId;
+            if (channelId) recentFilter.channel = String(channelId);
+            await Notification.updateMany(recentFilter, {
+                $set: { inviteStatus: 'declined', read: true },
+            });
+        } catch (notifErr) {
+            console.warn('Voice invite decline notification update warning:', notifErr?.message || notifErr);
+        }
+
+        const io = req.app.get('io');
+        if (io) {
+            const payload = {
+                targetUserId: userId,
+                notificationId: notificationId ? String(notificationId) : null,
+                portalId: portalId ? String(portalId) : null,
+                channelId: channelId ? String(channelId) : null,
+                expiresAt: blockState.expiresAt,
+                remainingSeconds: blockState.remainingSeconds,
+            };
+            // Dismiss banner / update notification UI across all tabs/devices of the declining user
+            io.to(userId).emit('voice:invite-declined-self', payload);
+            // Inform active rooms so nobody can invite this user for 10 minutes
+            io.emit('voice:invite-declined-global', payload);
+        }
+
+        res.json({
+            success: true,
+            blockedUntil: blockState.expiresAt,
+            remainingSeconds: blockState.remainingSeconds,
+            message: 'Görüntülü sohbet daveti reddedildi. 10 dakika boyunca kimse size davet gönderemez.',
+        });
+    } catch (error) {
+        console.error('Voice invite decline error:', error);
+        res.status(500).json({ message: 'Davet reddedilemedi' });
     }
 });
 

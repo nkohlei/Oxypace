@@ -2670,6 +2670,7 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
         String route       = getOrDefault(data, "route",       "");
         String portalId    = getOrDefault(data, "portalId",    "");
         String channelId   = getOrDefault(data, "channelId",   "");
+        String notificationId = getOrDefault(data, "notificationId", "");
 
         if ((route == null || route.isEmpty()) && !portalId.isEmpty() && !channelId.isEmpty()) {
             route = "/portal/" + portalId + "?channel=" + channelId + "&joinVoice=true";
@@ -2717,12 +2718,27 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             avatarBitmap = createInitialAvatarWithBadge(senderName);
         }
 
-        // v2.1.1: Single "Katıl" (Join) action only — no Decline button.
-        // Notification is NOT ongoing so user can swipe it away if they don't want to join.
+        // "Katıl" (Join) + "Reddet" (Decline -> triggers 10-minute invite block on server)
         NotificationCompat.Action joinAction = new NotificationCompat.Action.Builder(
             smallIcon,
             "Katıl",
             joinPI
+        ).build();
+
+        Intent declineIntent = new Intent(this, CallActionReceiver.class);
+        declineIntent.setAction(CallActionReceiver.ACTION_DECLINE_INVITE);
+        declineIntent.putExtra("notificationId", notificationId);
+        declineIntent.putExtra("portalId", portalId);
+        declineIntent.putExtra("channelId", channelId);
+        PendingIntent declinePI = PendingIntent.getBroadcast(
+            this, 13, declineIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        NotificationCompat.Action declineAction = new NotificationCompat.Action.Builder(
+            smallIcon,
+            "Reddet",
+            declinePI
         ).build();
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, VOICE_INVITE_CHANNEL_ID)
@@ -2741,7 +2757,8 @@ public class OxypaceMessagingService extends FirebaseMessagingService {
             .setFullScreenIntent(fullScreenPI, true)
             .setContentIntent(joinPI)  // Tapping the notification body also joins
             .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
-            .addAction(joinAction);  // Only the Join button
+            .addAction(joinAction)
+            .addAction(declineAction);
 
         if (avatarBitmap != null) {
             builder.setLargeIcon(avatarBitmap);

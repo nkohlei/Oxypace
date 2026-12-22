@@ -103,6 +103,53 @@ const Notifications = () => {
         }
     };
 
+    const handleDeclineVoiceInvite = async (e, notif) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isGhost || !notif?._id || handlingRequests[notif._id]) return;
+
+        setHandlingRequests((prev) => ({ ...prev, [notif._id]: 'decline' }));
+        try {
+            await axios.post('/api/voice/invite/decline', {
+                notificationId: notif._id,
+                portalId: notif.portal?._id || notif.portal || null,
+                channelId: notif.channel || null,
+            });
+            setNotifications((prev) =>
+                prev.map((n) =>
+                    n._id === notif._id ||
+                    (n.type === 'voice_invite' &&
+                        String(n.portal?._id || n.portal || '') === String(notif.portal?._id || notif.portal || '') &&
+                        String(n.channel || '') === String(notif.channel || ''))
+                        ? { ...n, inviteStatus: 'declined', read: true }
+                        : n
+                )
+            );
+        } catch (err) {
+            console.error('Voice invite decline error:', err);
+        } finally {
+            setHandlingRequests((prev) => {
+                const copy = { ...prev };
+                delete copy[notif._id];
+                return copy;
+            });
+        }
+    };
+
+    const handleJoinVoiceInvite = (e, notif, targetUrl) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const portalId = notif.portal?._id || notif.portal || null;
+        const channelId = notif.channel || null;
+        try {
+            sessionStorage.setItem(
+                'pending_auto_join_voice',
+                JSON.stringify({ portalId, channelId, timestamp: Date.now() })
+            );
+        } catch (_) {}
+        navigate(targetUrl);
+    };
+
     const isGhost = typeof window !== 'undefined' && !!localStorage.getItem('admin_backup_token');
 
     const handleDelete = async (e, id) => {
@@ -143,15 +190,35 @@ const Notifications = () => {
     useEffect(() => {
         if (!socket) return;
 
-        socket.on('newNotification', (newNotif) => {
+        const onNewNotif = (newNotif) => {
             setNotifications((prev) => {
                 if (prev.some((n) => n._id === newNotif._id)) return prev;
                 return [newNotif, ...prev];
             });
-        });
+        };
+
+        const onVoiceDeclinedSelf = (payload) => {
+            if (!payload) return;
+            setNotifications((prev) =>
+                prev.map((n) => {
+                    if (n.type !== 'voice_invite') return n;
+                    const matchesId = payload.notificationId && String(n._id) === String(payload.notificationId);
+                    const matchesRoom =
+                        payload.portalId &&
+                        payload.channelId &&
+                        String(n.portal?._id || n.portal || '') === String(payload.portalId) &&
+                        String(n.channel || '') === String(payload.channelId);
+                    return matchesId || matchesRoom ? { ...n, inviteStatus: 'declined', read: true } : n;
+                })
+            );
+        };
+
+        socket.on('newNotification', onNewNotif);
+        socket.on('voice:invite-declined-self', onVoiceDeclinedSelf);
 
         return () => {
-            socket.off('newNotification');
+            socket.off('newNotification', onNewNotif);
+            socket.off('voice:invite-declined-self', onVoiceDeclinedSelf);
         };
     }, [socket]);
 
@@ -437,6 +504,36 @@ const Notifications = () => {
                                                             <span>{notif.content || ' Yeni bir bildiriminiz var.'}</span>
                                                         )}
                                                     </p>
+
+                                                    {/* Voice Room Invite Actions: Katıl & Reddet */}
+                                                    {notif.type === 'voice_invite' && !isGhost && (
+                                                        <div className="notif-actions">
+                                                            {notif.inviteStatus === 'declined' ? (
+                                                                <span className="notif-voice-declined-pill">
+                                                                    Reddedildi
+                                                                </span>
+                                                            ) : (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="notif-btn-primary compact"
+                                                                        disabled={!!handlingRequests[notif._id]}
+                                                                        onClick={(e) => handleJoinVoiceInvite(e, notif, targetUrl)}
+                                                                    >
+                                                                        Katıl
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="notif-btn-secondary compact notif-btn-decline"
+                                                                        disabled={!!handlingRequests[notif._id]}
+                                                                        onClick={(e) => handleDeclineVoiceInvite(e, notif)}
+                                                                    >
+                                                                        {handlingRequests[notif._id] === 'decline' ? '...' : 'Reddet'}
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    )}
 
                                                     {/* Follow Request Actions inline & compact */}
                                                     {(notif.type === 'follow_request' || notif.type === 'friend_request') && (

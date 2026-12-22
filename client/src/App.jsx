@@ -115,6 +115,7 @@ const Feedback = lazyWithRetry(() => import('./pages/Feedback'));
 const Home = lazyWithRetry(() => import('./pages/Home'));
 const DesktopOverlay = lazyWithRetry(() => import('./pages/DesktopOverlay'));
 const GlobalVideoPIP = lazyWithRetry(() => import('./components/GlobalVideoPIP'));
+const VoiceInviteBanner = lazyWithRetry(() => import('./components/VoiceInviteBanner'));
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { initPerformanceMode, isPerfLiteActive } from './utils/performanceMode';
@@ -268,8 +269,8 @@ const requestNativePermissions = async () => {
                                 foreground: true
                             },
                             {
-                                id: 'dismiss',
-                                title: 'Kapat',
+                                id: 'decline',
+                                title: 'Reddet',
                                 foreground: false,
                                 destructive: true
                             }
@@ -387,14 +388,54 @@ const requestNativePermissions = async () => {
             await LocalNotifications.removeAllListeners();
         } catch (e) { }
 
-        await LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+        await LocalNotifications.addListener('localNotificationActionPerformed', async (action) => {
             console.log('Local notification action performed:', action);
             if (action.actionId === 'dismiss') return;
+            if (action.actionId === 'decline') {
+                const extra = action.notification?.extra || {};
+                const authToken = localStorage.getItem('token');
+                if (authToken) {
+                    try {
+                        await axios.post(
+                            '/api/voice/invite/decline',
+                            {
+                                notificationId: extra.notificationId || null,
+                                portalId: extra.portalId || null,
+                                channelId: extra.channelId || null,
+                            },
+                            { headers: { Authorization: `Bearer ${authToken}` } }
+                        );
+                    } catch (err) {
+                        console.warn('Foreground local notification voice decline error:', err?.message || err);
+                    }
+                }
+                return;
+            }
             handleNotificationRoute(action.notification?.extra, action.actionId);
         });
 
-        await PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
+        await PushNotifications.addListener('pushNotificationActionPerformed', async (notification) => {
             console.log('Push notification action performed:', notification);
+            if (notification.actionId === 'decline') {
+                const data = notification.notification?.data || {};
+                const authToken = localStorage.getItem('token');
+                if (authToken) {
+                    try {
+                        await axios.post(
+                            '/api/voice/invite/decline',
+                            {
+                                notificationId: data.notificationId || null,
+                                portalId: data.portalId || null,
+                                channelId: data.channelId || null,
+                            },
+                            { headers: { Authorization: `Bearer ${authToken}` } }
+                        );
+                    } catch (err) {
+                        console.warn('Push notification voice decline error:', err?.message || err);
+                    }
+                }
+                return;
+            }
             handleNotificationRoute(notification.notification?.data, notification.actionId);
         });
 
@@ -1276,6 +1317,7 @@ const AppLayout = () => {
             )}
             <Suspense fallback={null}>
                 <GlobalVideoPIP />
+                <VoiceInviteBanner />
             </Suspense>
             <UpdateModal />
             {globalPortalModal && (

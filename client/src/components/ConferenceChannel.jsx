@@ -527,7 +527,18 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                 targetUserIds: [targetUserId]
             });
         } catch (error) {
-            console.error("Failed to send call invitation:", error);
+            const errData = error?.response?.data;
+            if (error?.response?.status === 429 && errData?.remainingSeconds) {
+                setInviteCooldowns(prev => ({ ...prev, [targetUserId]: errData.remainingSeconds }));
+                alert(errData.message || 'Bu kullanıcı daveti reddettiği için şu an davet edilemez.');
+            } else {
+                setInviteCooldowns(prev => {
+                    const next = { ...prev };
+                    delete next[targetUserId];
+                    return next;
+                });
+                console.error("Failed to send call invitation:", error);
+            }
         }
     };
 

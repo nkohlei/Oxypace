@@ -197,6 +197,10 @@ const GlobalVideoPIP = () => {
             });
             setInvitedUserIds(prev => [...prev, targetUserId]);
         } catch (error) {
+            const errData = error?.response?.data;
+            if (error?.response?.status === 429 && errData?.message) {
+                alert(errData.message);
+            }
             console.error("[PiP Invite] Send invite error:", error);
         }
     };
