@@ -920,6 +920,7 @@ const GlobalVideoPIP = () => {
     const isDragging = useRef(false);
     const isResizingRef = useRef(false);
     const userManuallyResizedRef = useRef(false);
+    const pendingAutoResizeRef = useRef(false);
     const programmaticResizeUntilRef = useRef(0);
     const lastProgrammaticDocSizeRef = useRef({ width: DEFAULT_PIP_WIDTH, height: 176 });
     const resizeStartRef = useRef({ x: 0, y: 0, width: DEFAULT_PIP_WIDTH, height: 176 });
@@ -986,6 +987,7 @@ const GlobalVideoPIP = () => {
         isOpeningDocPiPRef.current = false;
         autoOpenedDocPiPRef.current = false;
         userManuallyResizedRef.current = false;
+        pendingAutoResizeRef.current = false;
         setPendingDocPipExpand(null);
         if (typeof window !== 'undefined') {
             window.__oxypaceDocPipMediaSlot = null;
@@ -1020,6 +1022,7 @@ const GlobalVideoPIP = () => {
         });
 
         if (Math.abs(currentInnerH - targetInnerH) <= 10) {
+            pendingAutoResizeRef.current = false;
             setPendingDocPipExpand(null);
             return true;
         }
@@ -1044,10 +1047,14 @@ const GlobalVideoPIP = () => {
             const afterH = pipWin.innerHeight || 0;
             if (!threw && Math.abs(afterH - targetInnerH) <= 22) {
                 lastProgrammaticDocSizeRef.current = { width: pipWin.innerWidth || currentInnerW, height: afterH };
+                pendingAutoResizeRef.current = false;
                 setPendingDocPipExpand(null);
                 return;
             }
-            // Chrome blocked silent resizeTo() without a user gesture: if cards are clipped below, show 1-click expand pill
+            // Chrome blocked silent resizeTo() without a user gesture:
+            // mark pending so the next real click inside pipWin applies the target height immediately,
+            // and if new participants are clipped below, surface a 1-click expand pill.
+            pendingAutoResizeRef.current = true;
             if (targetInnerH > afterH + 24) {
                 const innerW = Math.max(220, currentInnerW - 20);
                 const isFive = cardCount >= MAX_AUTO_VISIBLE_CARDS;
@@ -1125,15 +1132,31 @@ const GlobalVideoPIP = () => {
                 const prev = lastProgrammaticDocSizeRef.current;
                 if (Math.abs(w - prev.width) > 10 || Math.abs(h - prev.height) > 10) {
                     userManuallyResizedRef.current = true;
+                    pendingAutoResizeRef.current = false;
                     setPendingDocPipExpand(null);
                 }
             };
             pipWin.addEventListener('resize', handleDocPipResize);
 
+            // On any genuine user click inside Document PiP while a resize is pending,
+            // seamlessly apply the target vertical height using Chrome's real user activation.
+            const handleDocPipTrustedClick = (ev) => {
+                if (!ev?.isTrusted) return;
+                if (!pendingAutoResizeRef.current || userManuallyResizedRef.current) return;
+                pendingAutoResizeRef.current = false;
+                applyDocPipTargetResize({
+                    cardCount: initialCardCountRef.current,
+                    hasVisibleMedia: hasVisibleMediaRef.current,
+                    fromUserGesture: true,
+                });
+            };
+            pipWin.document.addEventListener('click', handleDocPipTrustedClick, true);
+
             pipWin.addEventListener(
                 'pagehide',
                 () => {
                     pipWin.removeEventListener('resize', handleDocPipResize);
+                    try { pipWin.document.removeEventListener('click', handleDocPipTrustedClick, true); } catch (_) {}
                     cleanupDocPiPState();
                 },
                 { once: true }
@@ -1159,7 +1182,7 @@ const GlobalVideoPIP = () => {
         } finally {
             isOpeningDocPiPRef.current = false;
         }
-    }, [cleanupDocPiPState]);
+    }, [cleanupDocPiPState, applyDocPipTargetResize]);
 
     // Fallback for desktop browsers without Document PiP (e.g. Safari/Firefox)
     const openHtmlVideoPiPFallback = useCallback(async () => {

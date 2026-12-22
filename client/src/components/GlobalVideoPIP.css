@@ -79,6 +79,18 @@
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
     transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
     white-space: nowrap;
+    animation: pipExpandPillPulse 2s ease-in-out infinite;
+}
+
+@keyframes pipExpandPillPulse {
+    0%, 100% {
+        border-color: rgba(129, 140, 248, 0.55);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 0 0 rgba(99, 102, 241, 0.45);
+    }
+    50% {
+        border-color: rgba(165, 180, 252, 0.95);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), 0 0 10px 1px rgba(99, 102, 241, 0.45);
+    }
 }
 
 .pip-auto-expand-pill:hover {
