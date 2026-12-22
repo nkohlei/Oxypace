@@ -831,22 +831,6 @@
     height: clamp(152px, calc(34px + 46cqi), 460px);
 }
 
-/* Adaptive 5-frame vertical fit when 5+ frames (media + participants) are active so all 5 fit cleanly inside Chrome's max PiP height on any display */
-.global-video-pip-window:not(.is-mobile-pip):not(.native-pip) .pip-vertical-participants-container.fit-five-cards {
-    padding: 8px;
-    gap: 6px;
-}
-
-.global-video-pip-window:not(.is-mobile-pip):not(.native-pip) .pip-vertical-participants-container.fit-five-cards .pip-participant-card {
-    height: clamp(var(--pip-five-card-h, 112px), calc(var(--pip-five-card-h, 112px) + (100cqi - 260px) * 0.42), 380px);
-    min-height: 92px;
-}
-
-.global-video-pip-window:not(.is-mobile-pip):not(.native-pip) .pip-vertical-participants-container.fit-five-cards .pip-participant-card.is-screen-card {
-    height: clamp(var(--pip-five-card-h, 114px), calc(var(--pip-five-card-h, 114px) + (100cqi - 260px) * 0.46), 420px);
-    min-height: 94px;
-}
-
 .pip-participant-card.speaking {
     border-color: #10b981;
     box-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
