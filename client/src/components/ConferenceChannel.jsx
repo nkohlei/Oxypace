@@ -8,6 +8,7 @@ import VoiceChatSidebar from './VoiceChatSidebar';
 import { getImageUrl } from '../utils/imageUtils';
 import { Crown, Shield, X, Mic, MicOff, Video, VideoOff, PhoneOff, Settings, Users, MessageCircle, Check, Hand, Volume2, RefreshCw, ChevronUp, ChevronDown, VolumeX, MonitorUp, Link, Clipboard, UserPlus, Radio, Globe, PictureInPicture, Film, Headphones, Ban } from 'lucide-react';
 import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
+import { makeVoiceStageKey, setVoiceStageVisible } from '../utils/voiceStageVisibility';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Clipboard as CapClipboard } from '@capacitor/clipboard';
 import WatchPartyPlayer from './WatchPartyPlayer';
@@ -311,6 +312,39 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
     const [isInviteOpen, setIsInviteOpen] = useState(false);
     const [portalMembers, setPortalMembers] = useState([]);
     const [loadingMembers, setLoadingMembers] = useState(false);
+    const stageContainerRef = useRef(null);
+
+    // Report live conference stage visibility to GlobalVideoPIP (for Desktop Web auto-floating PiP)
+    useEffect(() => {
+        if (!isActiveRoom || !portalId || !channelId) return;
+        const stageKey = makeVoiceStageKey(portalId, channelId);
+        let currentlyReportedVisible = true;
+        setVoiceStageVisible(stageKey, true);
+
+        let observer = null;
+        const el = stageContainerRef.current;
+        if (el && typeof IntersectionObserver !== 'undefined') {
+            observer = new IntersectionObserver(
+                (entries) => {
+                    const entry = entries[0];
+                    const nextVisible = Boolean(entry && entry.isIntersecting && entry.intersectionRatio >= 0.12);
+                    if (nextVisible !== currentlyReportedVisible) {
+                        currentlyReportedVisible = nextVisible;
+                        setVoiceStageVisible(stageKey, nextVisible);
+                    }
+                },
+                { threshold: [0, 0.12, 0.25] }
+            );
+            observer.observe(el);
+        }
+
+        return () => {
+            if (observer) observer.disconnect();
+            if (currentlyReportedVisible) {
+                setVoiceStageVisible(stageKey, false);
+            }
+        };
+    }, [isActiveRoom, portalId, channelId]);
 
     // Room-wide synchronized invite countdowns (30s invite + 10m decline block)
     const { getInviteState, sendInvite: handleSendInvite, inviteNotice } = useRoomInviteStates(
@@ -605,7 +639,7 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
     const activeFocusIdentity = screenSharer ? screenSharer.identity : focusedIdentity;
 
     return (
-        <div className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`.trim()}>
+        <div ref={stageContainerRef} className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`.trim()}>
             <div className={`vc-top-right-controls ${isIdle && !hasOpenOverlay ? 'vc-controls-idle' : ''}`}>
                 {isAdmin && (
                     <button type="button" className={`vc-ctrl-btn ${isListenersOpen ? 'active' : ''}`} onClick={() => { setIsListenersOpen(!isListenersOpen); setIsChatOpen(false); setIsInviteOpen(false); setIsVolumeOpen(false); }} title="Dinleyiciler">
