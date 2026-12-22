@@ -156,13 +156,19 @@ const GlobalVideoPIP = () => {
     const isNative = Capacitor.isNativePlatform();
     const isDesktopWeb = !isNative && isDesktopViewport;
     const activeStageKey = makeVoiceStageKey(activeRoom?.portalId, activeRoom?.channelId);
+    const activeChannelName = activeRoom?.channelName || 'Oxypace Canlı Oda';
+    const currentLocationKey = `${location.pathname}${location.search}`;
 
     const autoOpenedFloatingRef = useRef(false);
     const autoOpenedDocPiPRef = useRef(false);
     const autoOpenedHtmlVideoPiPRef = useRef(false);
-    const dismissedAwayRef = useRef(false);
+    const isOpeningDocPiPRef = useRef(false);
+    const dismissedLocationRef = useRef(null);
+    const currentLocationKeyRef = useRef(currentLocationKey);
+    currentLocationKeyRef.current = currentLocationKey;
     const isStageVisibleRef = useRef(true);
     const wasDraggedRef = useRef(false);
+    const tabReturnCloseTimerRef = useRef(null);
 
     // Mobile: hide self camera. Desktop web: preserve full participant list with local user.
     const orderedParticipants = React.useMemo(() => {
@@ -237,13 +243,37 @@ const GlobalVideoPIP = () => {
         });
     };
 
-    const openDocumentPiPWindow = useCallback(async ({ autoOpened = false } = {}) => {
-        if (!('documentPictureInPicture' in window) || pipWindowRef.current) return false;
+    const getLiveDocPiPWindow = () => {
+        if (typeof window === 'undefined') return null;
+        const win = window.documentPictureInPicture?.window || pipWindowRef.current;
+        if (win && !win.closed) return win;
+        return null;
+    };
 
+    const cleanupDocPiPState = useCallback(() => {
+        pipWindowRef.current = null;
+        isOpeningDocPiPRef.current = false;
+        autoOpenedDocPiPRef.current = false;
+        setPipContainer(null);
+        setIsDocumentPiPActive(false);
+    }, []);
+
+    const openDocumentPiPWindow = useCallback(async ({ autoOpened = false } = {}) => {
+        if (typeof window === 'undefined' || !('documentPictureInPicture' in window)) return false;
+        if (isOpeningDocPiPRef.current) return true;
+
+        const existingWin = getLiveDocPiPWindow();
+        if (existingWin) {
+            pipWindowRef.current = existingWin;
+            return true;
+        }
+
+        isOpeningDocPiPRef.current = true;
         try {
             const pipWin = await window.documentPictureInPicture.requestWindow({
                 width: 300,
-                height: 460
+                height: 460,
+                disallowReturnToOpener: false,
             });
 
             pipWindowRef.current = pipWin;
@@ -254,12 +284,13 @@ const GlobalVideoPIP = () => {
             }
             copyStylesToDocument(pipWin.document);
 
-            pipWin.addEventListener('pagehide', () => {
-                pipWindowRef.current = null;
-                autoOpenedDocPiPRef.current = false;
-                setPipContainer(null);
-                setIsDocumentPiPActive(false);
-            });
+            pipWin.addEventListener(
+                'pagehide',
+                () => {
+                    cleanupDocPiPState();
+                },
+                { once: true }
+            );
 
             const container = pipWin.document.createElement('div');
             container.id = 'pip-portal-root';
@@ -278,8 +309,10 @@ const GlobalVideoPIP = () => {
                 console.error('[DocumentPiP] Failed to open window:', err);
             }
             return false;
+        } finally {
+            isOpeningDocPiPRef.current = false;
         }
-    }, []);
+    }, [cleanupDocPiPState]);
 
     // Fallback for desktop browsers without Document PiP (e.g. Safari/Firefox)
     const openHtmlVideoPiPFallback = useCallback(async () => {
@@ -321,7 +354,25 @@ const GlobalVideoPIP = () => {
         return () => window.removeEventListener('resize', handleResize);
     }, [isNative]);
 
-    // Subscribe to live room stage visibility (mount/unmount + IntersectionObserver)
+    // Self-healing live room stage visibility check (DOM rect + visibility registry)
+    const computeStageVisibleNow = useCallback((stageKey) => {
+        if (!stageKey || typeof document === 'undefined') return true;
+        const stageEl = document.querySelector(`[data-voice-stage-key="${stageKey}"]`);
+        if (stageEl) {
+            const rect = stageEl.getBoundingClientRect();
+            const isBoxVisible =
+                rect.width > 40 &&
+                rect.height > 40 &&
+                rect.bottom > 20 &&
+                rect.top < window.innerHeight - 20 &&
+                rect.right > 20 &&
+                rect.left < window.innerWidth - 20;
+            return isBoxVisible && isVoiceStageVisible(stageKey);
+        }
+        return isVoiceStageVisible(stageKey);
+    }, []);
+
+    // Subscribe to live room stage visibility (mount/unmount + IntersectionObserver + route changes)
     useEffect(() => {
         if (!isConnected || !activeStageKey) {
             setIsStageVisible(true);
@@ -329,45 +380,49 @@ const GlobalVideoPIP = () => {
             return;
         }
         const syncStage = () => {
-            const vis = isVoiceStageVisible(activeStageKey);
+            const vis = computeStageVisibleNow(activeStageKey);
             setIsStageVisible(vis);
             isStageVisibleRef.current = vis;
         };
+
         syncStage();
+        const rafId = requestAnimationFrame(syncStage);
+        const settleTimer = setTimeout(syncStage, 120);
         const unsub = subscribeVoiceStageVisibility(syncStage);
-        return unsub;
-    }, [isConnected, activeStageKey, location.pathname, location.search]);
+
+        return () => {
+            cancelAnimationFrame(rafId);
+            clearTimeout(settleTimer);
+            unsub();
+        };
+    }, [isConnected, activeStageKey, currentLocationKey, computeStageVisibleNow]);
 
     // Desktop Web Auto-Float on In-Site Navigation / Channel Switch / Stage Obscured
     useEffect(() => {
-        if (!isDesktopWeb || !isConnected || !activeRoom) return;
+        if (!isDesktopWeb || !isConnected || !activeStageKey) return;
 
         if (isStageVisible) {
-            dismissedAwayRef.current = false;
+            dismissedLocationRef.current = null;
             if (autoOpenedFloatingRef.current) {
                 autoOpenedFloatingRef.current = false;
                 setIsFloatingActive(false);
                 setIsMinimized(false);
             }
-            if (
-                autoOpenedDocPiPRef.current &&
-                pipWindowRef.current &&
-                typeof document !== 'undefined' &&
-                document.visibilityState === 'visible'
-            ) {
-                try {
-                    pipWindowRef.current.close();
-                } catch (_) {}
-            }
             return;
         }
 
         // Stage is NOT visible (navigated to another page, channel, portal, or scrolled/hidden)
-        if (dismissedAwayRef.current || isDocumentPiPActive) return;
+        if (dismissedLocationRef.current === currentLocationKey) return;
+        if (isDocumentPiPActive || getLiveDocPiPWindow()) return;
 
-        // Brief 200ms debounce avoids flicker during initial room connection mount
+        // Instant (60ms) open avoids mount race while feeling immediate on every single exit
         const timer = setTimeout(() => {
-            if (!isStageVisibleRef.current && !dismissedAwayRef.current && !pipWindowRef.current) {
+            const stillHidden = !computeStageVisibleNow(activeStageKey);
+            if (
+                stillHidden &&
+                dismissedLocationRef.current !== currentLocationKey &&
+                !getLiveDocPiPWindow()
+            ) {
                 autoOpenedFloatingRef.current = true;
                 setIsMinimized(false);
                 setPosition((prev) => ({
@@ -376,75 +431,111 @@ const GlobalVideoPIP = () => {
                 }));
                 setIsFloatingActive(true);
             }
-        }, 200);
+        }, 60);
 
         return () => clearTimeout(timer);
-    }, [isDesktopWeb, isConnected, activeRoom, isStageVisible, isDocumentPiPActive]);
+    }, [isDesktopWeb, isConnected, activeStageKey, isStageVisible, isDocumentPiPActive, currentLocationKey, computeStageVisibleNow]);
 
-    // Desktop Web Auto Picture-in-Picture on Browser Tab Switch / Window Background
+    // Desktop Web Auto Picture-in-Picture on Browser Tab Switch / App Occlusion (MediaSession)
     useEffect(() => {
-        if (!isDesktopWeb || !isConnected || !activeRoom) return;
+        if (!isDesktopWeb || !isConnected || !activeStageKey) return;
 
-        let mediaSessionRegistered = false;
-        if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        const armMediaSessionAutoPiP = () => {
+            if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return false;
             try {
                 if (typeof window.MediaMetadata === 'function') {
                     navigator.mediaSession.metadata = new window.MediaMetadata({
-                        title: activeRoom.channelName || 'Oxypace Canlı Oda',
+                        title: activeChannelName,
                         artist: 'Oxypace Görüntülü Sohbet',
                     });
                 }
                 navigator.mediaSession.playbackState = 'playing';
-                // Official Chrome/Edge Auto Picture-in-Picture handler: fires automatically on tab switch
+                // Official Chrome/Edge Auto Picture-in-Picture handler:
+                // Fires EVERY time the user switches tabs or another app occludes the browser.
+                // Must NOT be raced with visibilitychange requestWindow() calls.
                 navigator.mediaSession.setActionHandler('enterpictureinpicture', async () => {
+                    if (tabReturnCloseTimerRef.current) {
+                        clearTimeout(tabReturnCloseTimerRef.current);
+                        tabReturnCloseTimerRef.current = null;
+                    }
                     const openedDoc = await openDocumentPiPWindow({ autoOpened: true });
                     if (!openedDoc) {
                         await openHtmlVideoPiPFallback();
                     }
                 });
-                mediaSessionRegistered = true;
+                return true;
             } catch (_) {
-                // Browser does not support enterpictureinpicture action handler
-            }
-        }
-
-        const handleVisibilityChange = async () => {
-            if (document.visibilityState === 'hidden') {
-                // If user switched tabs or minimized the browser, attempt OS-level Document PiP / Video PiP
-                if (!pipWindowRef.current) {
-                    const opened = await openDocumentPiPWindow({ autoOpened: true });
-                    if (!opened) {
-                        await openHtmlVideoPiPFallback();
-                    }
-                }
-            } else if (document.visibilityState === 'visible') {
-                // User returned to the Oxypace tab: gracefully dock auto-opened OS PiP
-                if (autoOpenedDocPiPRef.current && pipWindowRef.current) {
-                    try {
-                        pipWindowRef.current.close();
-                    } catch (_) {}
-                    pipWindowRef.current = null;
-                    autoOpenedDocPiPRef.current = false;
-                    setPipContainer(null);
-                    setIsDocumentPiPActive(false);
-
-                    // If they returned to a non-room page, seamlessly keep the in-page floating camera window open
-                    if (!isStageVisibleRef.current && !dismissedAwayRef.current) {
-                        autoOpenedFloatingRef.current = true;
-                        setIsFloatingActive(true);
-                    }
-                }
-                if (autoOpenedHtmlVideoPiPRef.current && document.pictureInPictureElement) {
-                    autoOpenedHtmlVideoPiPRef.current = false;
-                    document.exitPictureInPicture().catch(() => {});
-                }
+                return false;
             }
         };
 
+        const mediaSessionRegistered = armMediaSessionAutoPiP();
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') {
+                if (tabReturnCloseTimerRef.current) {
+                    clearTimeout(tabReturnCloseTimerRef.current);
+                    tabReturnCloseTimerRef.current = null;
+                }
+                // Do NOT call requestWindow() here — it lacks user gesture and conflicts
+                // with Chrome's native `enterpictureinpicture` MediaSession auto-trigger.
+                return;
+            }
+
+            if (document.visibilityState === 'visible') {
+                // Re-arm MediaSession state so subsequent tab switches remain 100% eligible
+                armMediaSessionAutoPiP();
+
+                // Allow Chrome's native AutoPictureInPictureTabHelper to auto-close first;
+                // if an auto-opened PiP window is still lingering after 250ms while back in the room, close it gently.
+                if (tabReturnCloseTimerRef.current) clearTimeout(tabReturnCloseTimerRef.current);
+                tabReturnCloseTimerRef.current = setTimeout(() => {
+                    tabReturnCloseTimerRef.current = null;
+                    if (document.visibilityState !== 'visible') return;
+
+                    const liveWin = getLiveDocPiPWindow();
+                    if (autoOpenedDocPiPRef.current && liveWin) {
+                        if (computeStageVisibleNow(activeStageKey)) {
+                            try {
+                                liveWin.close();
+                            } catch (_) {}
+                            cleanupDocPiPState();
+                        } else {
+                            // Returned to Oxypace on a non-room page: hand off smoothly to in-page floating window
+                            try {
+                                liveWin.close();
+                            } catch (_) {}
+                            cleanupDocPiPState();
+                            if (dismissedLocationRef.current !== currentLocationKeyRef.current) {
+                                autoOpenedFloatingRef.current = true;
+                                setIsFloatingActive(true);
+                            }
+                        }
+                    }
+
+                    if (autoOpenedHtmlVideoPiPRef.current && document.pictureInPictureElement) {
+                        autoOpenedHtmlVideoPiPRef.current = false;
+                        document.exitPictureInPicture().catch(() => {});
+                    }
+                }, 250);
+            }
+        };
+
+        // Re-verify MediaSession eligibility when browser regains focus after app switch
+        const handleWindowFocus = () => {
+            armMediaSessionAutoPiP();
+        };
+
         document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('focus', handleWindowFocus);
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('focus', handleWindowFocus);
+            if (tabReturnCloseTimerRef.current) {
+                clearTimeout(tabReturnCloseTimerRef.current);
+                tabReturnCloseTimerRef.current = null;
+            }
             if (mediaSessionRegistered && 'mediaSession' in navigator) {
                 try {
                     navigator.mediaSession.setActionHandler('enterpictureinpicture', null);
@@ -452,11 +543,20 @@ const GlobalVideoPIP = () => {
                 } catch (_) {}
             }
         };
-    }, [isDesktopWeb, isConnected, activeRoom, openDocumentPiPWindow, openHtmlVideoPiPFallback]);
+    }, [
+        isDesktopWeb,
+        isConnected,
+        activeStageKey,
+        activeChannelName,
+        openDocumentPiPWindow,
+        openHtmlVideoPiPFallback,
+        cleanupDocPiPState,
+        computeStageVisibleNow,
+    ]);
 
     useEffect(() => {
         const handleManualPipTrigger = () => {
-            dismissedAwayRef.current = false;
+            dismissedLocationRef.current = null;
             autoOpenedFloatingRef.current = false;
             if ('documentPictureInPicture' in window) {
                 openDocumentPiPWindow({ autoOpened: false });
@@ -476,23 +576,21 @@ const GlobalVideoPIP = () => {
 
     useEffect(() => {
         if (!isConnected || !activeRoom) {
-            if (pipWindowRef.current) {
-                try { pipWindowRef.current.close(); } catch (_) {}
-                pipWindowRef.current = null;
-                setPipContainer(null);
-                setIsDocumentPiPActive(false);
+            const liveWin = getLiveDocPiPWindow();
+            if (liveWin) {
+                try { liveWin.close(); } catch (_) {}
             }
+            cleanupDocPiPState();
             if (autoOpenedHtmlVideoPiPRef.current && typeof document !== 'undefined' && document.pictureInPictureElement) {
                 document.exitPictureInPicture().catch(() => {});
             }
             autoOpenedFloatingRef.current = false;
-            autoOpenedDocPiPRef.current = false;
             autoOpenedHtmlVideoPiPRef.current = false;
-            dismissedAwayRef.current = false;
+            dismissedLocationRef.current = null;
             setIsFloatingActive(false);
             setIsInNativePiP(false);
         }
-    }, [isConnected, activeRoom]);
+    }, [isConnected, activeRoom, cleanupDocPiPState]);
 
     useEffect(() => {
         const handleCallEnded = () => {
@@ -667,21 +765,25 @@ const GlobalVideoPIP = () => {
     const handleReturnToRoom = () => {
         if (!activeRoom?.portalId || !activeRoom?.channelId) return;
         const targetRoute = `/portal/${activeRoom.portalId}?channel=${activeRoom.channelId}`;
-        if (pipWindowRef.current) {
+        const liveWin = getLiveDocPiPWindow();
+        if (liveWin) {
             try {
                 window.focus();
-                pipWindowRef.current.close();
+                liveWin.close();
             } catch (_) {}
+            cleanupDocPiPState();
         }
         autoOpenedFloatingRef.current = false;
-        dismissedAwayRef.current = false;
+        dismissedLocationRef.current = null;
         setIsFloatingActive(false);
         setIsMinimized(false);
         navigate(targetRoute);
     };
 
     const handleCloseFloating = () => {
-        dismissedAwayRef.current = true;
+        if (!isStageVisibleRef.current) {
+            dismissedLocationRef.current = currentLocationKey;
+        }
         autoOpenedFloatingRef.current = false;
         setIsFloatingActive(false);
         setIsMinimized(false);

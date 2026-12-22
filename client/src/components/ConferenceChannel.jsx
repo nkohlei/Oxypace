@@ -316,7 +316,7 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
 
     // Report live conference stage visibility to GlobalVideoPIP (for Desktop Web auto-floating PiP)
     useEffect(() => {
-        if (!isActiveRoom || !portalId || !channelId) return;
+        if (!isActiveRoom || isConnecting || !portalId || !channelId) return;
         const stageKey = makeVoiceStageKey(portalId, channelId);
         let currentlyReportedVisible = true;
         setVoiceStageVisible(stageKey, true);
@@ -344,7 +344,7 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                 setVoiceStageVisible(stageKey, false);
             }
         };
-    }, [isActiveRoom, portalId, channelId]);
+    }, [isActiveRoom, isConnecting, portalId, channelId]);
 
     // Room-wide synchronized invite countdowns (30s invite + 10m decline block)
     const { getInviteState, sendInvite: handleSendInvite, inviteNotice } = useRoomInviteStates(
@@ -639,7 +639,11 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
     const activeFocusIdentity = screenSharer ? screenSharer.identity : focusedIdentity;
 
     return (
-        <div ref={stageContainerRef} className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`.trim()}>
+        <div
+            ref={stageContainerRef}
+            data-voice-stage-key={makeVoiceStageKey(portalId, channelId)}
+            className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`.trim()}
+        >
             <div className={`vc-top-right-controls ${isIdle && !hasOpenOverlay ? 'vc-controls-idle' : ''}`}>
                 {isAdmin && (
                     <button type="button" className={`vc-ctrl-btn ${isListenersOpen ? 'active' : ''}`} onClick={() => { setIsListenersOpen(!isListenersOpen); setIsChatOpen(false); setIsInviteOpen(false); setIsVolumeOpen(false); }} title="Dinleyiciler">

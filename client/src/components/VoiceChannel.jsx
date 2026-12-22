@@ -495,7 +495,7 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
 
     // Report live room stage visibility to GlobalVideoPIP (for Desktop Web auto-floating PiP)
     useEffect(() => {
-        if (!isActiveRoom || !portalId || !channelId) return;
+        if (!isActiveRoom || isConnecting || !portalId || !channelId) return;
         const stageKey = makeVoiceStageKey(portalId, channelId);
         let currentlyReportedVisible = true;
         setVoiceStageVisible(stageKey, true);
@@ -523,7 +523,7 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
                 setVoiceStageVisible(stageKey, false);
             }
         };
-    }, [isActiveRoom, portalId, channelId]);
+    }, [isActiveRoom, isConnecting, portalId, channelId]);
 
     // Room-wide synchronized invite countdowns (30s invite + 10m decline block)
     const { getInviteState, sendInvite: handleSendInvite, inviteNotice } = useRoomInviteStates(
@@ -911,7 +911,12 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
         : `layout-dynamic grid-${Math.min(displayParticipants.length, 4)}`;
 
     return (
-        <div ref={stageContainerRef} className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`} onClick={handleContainerClick}>
+        <div
+            ref={stageContainerRef}
+            data-voice-stage-key={makeVoiceStageKey(portalId, channelId)}
+            className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`}
+            onClick={handleContainerClick}
+        >
             <div className={`vc-top-right-controls ${isIdle && !hasOpenOverlay ? 'vc-controls-idle' : ''}`}>
                 <button
                     type="button"
