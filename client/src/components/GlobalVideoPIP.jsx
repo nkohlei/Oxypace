@@ -637,18 +637,33 @@ const PipWatchPartyMediaCard = React.memo(({
 const DEFAULT_PIP_WIDTH = 280;
 const MAX_AUTO_VISIBLE_FRAMES = 5;
 
-const shouldUseCompactFiveMode = (totalFrames) => {
-    if (totalFrames < MAX_AUTO_VISIBLE_FRAMES) return false;
-    if (typeof window === 'undefined') return false;
-    const avail = window.screen?.availHeight || window.innerHeight || 900;
-    // On compact laptop displays (< 920px available height), slightly tighten 5-card height so all 5 still fit;
-    // on standard 1080p+ monitors, keep full 152px cards since 5 full frames fit cleanly.
-    return avail < 920;
+const getMaxPipInnerHeight = (isInPageFloating = false) => {
+    if (typeof window === 'undefined') return 760;
+    if (isInPageFloating) {
+        return Math.max(220, window.innerHeight - 40);
+    }
+    // Chrome caps Document PiP OS windows at ~80% of display work area height (including ~44px titlebar).
+    // Matching Chrome's real usable ceiling ensures 5 frames fit cleanly on any display without silent clamping.
+    const screenAvail = window.screen?.availHeight || window.innerHeight || 900;
+    return Math.max(240, Math.floor(screenAvail * 0.80) - 44);
 };
 
-const computePipCardHeight = (innerWidth, totalFrames = 1) => {
-    if (shouldUseCompactFiveMode(totalFrames)) {
-        return Math.round(Math.max(118, Math.min(380, 26 + 0.36 * innerWidth)));
+const computeAdaptiveFiveCardHeight = ({ hasVisibleMedia = false, innerWidth = 260, isInPageFloating = false }) => {
+    const maxInnerH = getMaxPipInnerHeight(isInPageFloating);
+    const topPad = isInPageFloating && hasVisibleMedia ? 44 : 8;
+    const bottomPad = 8;
+    const gap = 6;
+    const mediaH = hasVisibleMedia ? (Math.round(Math.max(146, Math.min(440, 24 + 0.48 * innerWidth))) + 30) : 0;
+    const cardsToFit = hasVisibleMedia ? MAX_AUTO_VISIBLE_FRAMES - 1 : MAX_AUTO_VISIBLE_FRAMES;
+    const usedByChrome = topPad + bottomPad + (hasVisibleMedia ? mediaH + gap : 0) + Math.max(0, cardsToFit - 1) * gap + 4;
+    const perCard = Math.floor((maxInnerH - usedByChrome) / Math.max(1, cardsToFit));
+    return Math.max(94, Math.min(152, perCard));
+};
+
+const computePipCardHeight = (innerWidth, totalFrames = 1, hasVisibleMedia = false, isInPageFloating = false) => {
+    if (totalFrames >= MAX_AUTO_VISIBLE_FRAMES) {
+        const adaptiveBase = computeAdaptiveFiveCardHeight({ hasVisibleMedia, innerWidth, isInPageFloating });
+        return Math.round(Math.max(adaptiveBase, Math.min(380, adaptiveBase + (innerWidth - 260) * 0.42)));
     }
     return Math.round(Math.max(152, Math.min(420, 42 + 0.42 * innerWidth)));
 };
@@ -671,11 +686,11 @@ const computePipTargetHeight = ({
         ? Math.max(0, cappedTotalFrames - 1)
         : cappedTotalFrames;
 
-    const isCompactFive = shouldUseCompactFiveMode(cappedTotalFrames);
-    const topPad = isInPageFloating && hasVisibleMedia ? 44 : (isCompactFive ? 8 : 10);
-    const bottomPad = isCompactFive ? 8 : 10;
-    const gap = isCompactFive ? 6 : 8;
-    const cardH = computePipCardHeight(innerWidth, cappedTotalFrames);
+    const isFiveMode = cappedTotalFrames >= MAX_AUTO_VISIBLE_FRAMES;
+    const topPad = isInPageFloating && hasVisibleMedia ? 44 : (isFiveMode ? 8 : 10);
+    const bottomPad = isFiveMode ? 8 : 10;
+    const gap = isFiveMode ? 6 : 8;
+    const cardH = computePipCardHeight(innerWidth, cappedTotalFrames, hasVisibleMedia, isInPageFloating);
     const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerWidth) : 0;
 
     let contentH = 0;
@@ -690,17 +705,7 @@ const computePipTargetHeight = ({
     }
 
     const rawHeight = topPad + contentH + bottomPad + 4;
-    const screenAvail = typeof window !== 'undefined'
-        ? (window.screen?.availHeight || window.innerHeight || 900)
-        : 900;
-    const maxAvail = typeof window !== 'undefined'
-        ? Math.max(
-            220,
-            isInPageFloating
-                ? Math.max(220, window.innerHeight - 48)
-                : Math.max(220, screenAvail - 60)
-        )
-        : 880;
+    const maxAvail = getMaxPipInnerHeight(isInPageFloating);
 
     return Math.max(176, Math.min(rawHeight, maxAvail));
 };
@@ -1071,10 +1076,10 @@ const GlobalVideoPIP = () => {
             if (targetInnerH > afterH + 24) {
                 const innerW = Math.max(220, currentInnerW - 20);
                 const totalFrames = Math.min(cardCount + (hasVisibleMedia ? 1 : 0), MAX_AUTO_VISIBLE_FRAMES);
-                const isCompactFive = shouldUseCompactFiveMode(totalFrames);
-                const cardH = computePipCardHeight(innerW, totalFrames);
-                const gapPx = isCompactFive ? 6 : 8;
-                const padPx = isCompactFive ? 16 : 20;
+                const isFiveMode = totalFrames >= MAX_AUTO_VISIBLE_FRAMES;
+                const cardH = computePipCardHeight(innerW, totalFrames, hasVisibleMedia, false);
+                const gapPx = isFiveMode ? 6 : 8;
+                const padPx = isFiveMode ? 16 : 20;
                 const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerW) + gapPx : 0;
                 const fitCards = Math.max(0, Math.floor((afterH - padPx - mediaH + gapPx) / (cardH + gapPx)));
                 const targetCards = hasVisibleMedia ? Math.max(0, totalFrames - 1) : totalFrames;
@@ -2246,7 +2251,22 @@ const GlobalVideoPIP = () => {
                         </div>
                     )}
 
-                    <div className={`pip-vertical-participants-container custom-scrollbar ${!isNative && shouldUseCompactFiveMode(orderedParticipants.length + (showDesktopPipMedia && !isPipMediaHidden ? 1 : 0)) ? 'fit-five-cards' : ''}`}>
+                    {(() => {
+                        const visibleMediaFlag = Boolean(showDesktopPipMedia && !isPipMediaHidden);
+                        const totalVisibleFrames = orderedParticipants.length + (visibleMediaFlag ? 1 : 0);
+                        const useFiveFit = !isNative && totalVisibleFrames >= MAX_AUTO_VISIBLE_FRAMES;
+                        const adaptiveFiveCardH = useFiveFit
+                            ? computeAdaptiveFiveCardHeight({
+                                hasVisibleMedia: visibleMediaFlag,
+                                innerWidth: Math.max(220, (isDocumentPiPActive ? DEFAULT_PIP_WIDTH : floatingSize.width) - 20),
+                                isInPageFloating: !isDocumentPiPActive,
+                            })
+                            : 152;
+                        return (
+                    <div
+                        className={`pip-vertical-participants-container custom-scrollbar ${useFiveFit ? 'fit-five-cards' : ''}`}
+                        style={useFiveFit ? { '--pip-five-card-h': `${adaptiveFiveCardH}px` } : undefined}
+                    >
                         {showDesktopPipMedia && !isPipMediaHidden && (
                             <PipWatchPartyMediaCard
                                 watchParty={watchParty}
@@ -2327,6 +2347,8 @@ const GlobalVideoPIP = () => {
                             </div>
                         ) : null}
                     </div>
+                        );
+                    })()}
 
                     {isDocumentPiPActive && pendingDocPipExpand && (
                         <button
