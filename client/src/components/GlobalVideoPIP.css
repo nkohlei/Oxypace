@@ -56,6 +56,42 @@
     opacity: 1;
 }
 
+/* Compact 1-click vertical expand pill when Chrome blocks gestureless Document PiP resize */
+.pip-auto-expand-pill {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(129, 140, 248, 0.55);
+    background: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #e0e7ff;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+}
+
+.pip-auto-expand-pill:hover {
+    background: rgba(79, 70, 229, 0.92);
+    border-color: rgba(165, 180, 252, 0.9);
+    color: #ffffff;
+    transform: translateX(-50%) translateY(-1px);
+}
+
+.show-controls .pip-auto-expand-pill {
+    bottom: 54px;
+}
+
 /* Vertical Full PiP Mode dimensions */
 .global-video-pip-window:not(.minimized) {
     width: 270px;

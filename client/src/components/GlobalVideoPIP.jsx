@@ -635,6 +635,7 @@ const PipWatchPartyMediaCard = React.memo(({
 });
 
 const DEFAULT_PIP_WIDTH = 280;
+const MAX_AUTO_VISIBLE_CARDS = 5;
 
 const computePipCardHeight = (innerWidth) => {
     return Math.round(Math.max(152, Math.min(420, 42 + 0.42 * innerWidth)));
@@ -655,7 +656,7 @@ const computePipTargetHeight = ({
     const topPad = isInPageFloating && hasVisibleMedia ? 44 : 10;
     const bottomPad = 10;
     const gap = 8;
-    const safeCards = Math.max(0, cardCount);
+    const safeCards = Math.min(Math.max(0, cardCount), MAX_AUTO_VISIBLE_CARDS);
     const cardH = computePipCardHeight(innerWidth);
     const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerWidth) : 0;
 
@@ -671,15 +672,18 @@ const computePipTargetHeight = ({
     }
 
     const rawHeight = topPad + contentH + bottomPad + 4;
+    const screenAvail = typeof window !== 'undefined'
+        ? (window.screen?.availHeight || window.innerHeight || 900)
+        : 900;
     const maxAvail = typeof window !== 'undefined'
         ? Math.max(
             220,
             Math.min(
-                (window.screen?.availHeight || window.innerHeight || 900) - 110,
-                isInPageFloating ? window.innerHeight - 80 : 860
+                screenAvail - 48,
+                isInPageFloating ? Math.max(220, window.innerHeight - 48) : 840
             )
         )
-        : 760;
+        : 840;
 
     return Math.max(176, Math.min(rawHeight, maxAvail));
 };
@@ -713,6 +717,7 @@ const GlobalVideoPIP = () => {
         height: 176,
     }));
     const [isResizingFloating, setIsResizingFloating] = useState(false);
+    const [pendingDocPipExpand, setPendingDocPipExpand] = useState(null);
     const [position, setPosition] = useState(() => {
         if (typeof window !== 'undefined' && window.innerWidth > 768) {
             return { x: Math.max(20, window.innerWidth - (DEFAULT_PIP_WIDTH + 24)), y: 84 };
@@ -977,6 +982,7 @@ const GlobalVideoPIP = () => {
         isOpeningDocPiPRef.current = false;
         autoOpenedDocPiPRef.current = false;
         userManuallyResizedRef.current = false;
+        setPendingDocPipExpand(null);
         if (typeof window !== 'undefined') {
             window.__oxypaceDocPipMediaSlot = null;
             window.__oxypaceDocPipMediaMirrorActive = false;
@@ -984,6 +990,75 @@ const GlobalVideoPIP = () => {
         }
         setPipContainer(null);
         setIsDocumentPiPActive(false);
+    }, []);
+
+    // Attempts to resize an open Document PiP window vertically to fit up to MAX_AUTO_VISIBLE_CARDS.
+    // Note: Chromium requires a user gesture inside pipWin for resizeTo(); when triggered by a remote
+    // participant joining over WebSocket (no gesture), we surface a compact 1-click expand pill.
+    const applyDocPipTargetResize = useCallback(({ cardCount, hasVisibleMedia, fromUserGesture = false }) => {
+        const pipWin = getLiveDocPiPWindow();
+        if (!pipWin) {
+            setPendingDocPipExpand(null);
+            return false;
+        }
+        if (userManuallyResizedRef.current && !fromUserGesture) {
+            setPendingDocPipExpand(null);
+            return false;
+        }
+
+        const currentInnerW = Math.max(240, pipWin.innerWidth || DEFAULT_PIP_WIDTH);
+        const currentInnerH = pipWin.innerHeight || 0;
+        const targetInnerH = computePipTargetHeight({
+            width: currentInnerW,
+            cardCount,
+            hasVisibleMedia,
+            isInPageFloating: false,
+        });
+
+        if (Math.abs(currentInnerH - targetInnerH) <= 10) {
+            setPendingDocPipExpand(null);
+            return true;
+        }
+
+        const chromeW = Math.max(0, (pipWin.outerWidth || currentInnerW) - currentInnerW);
+        const chromeH = Math.max(0, (pipWin.outerHeight || currentInnerH) - currentInnerH);
+        programmaticResizeUntilRef.current = Date.now() + 650;
+        lastProgrammaticDocSizeRef.current = { width: currentInnerW, height: targetInnerH };
+
+        let threw = false;
+        try {
+            pipWin.resizeTo(
+                Math.round(currentInnerW + chromeW),
+                Math.round(targetInnerH + chromeH)
+            );
+        } catch (_) {
+            threw = true;
+        }
+
+        const checkAfter = () => {
+            if (pipWin.closed) return;
+            const afterH = pipWin.innerHeight || 0;
+            if (!threw && Math.abs(afterH - targetInnerH) <= 22) {
+                lastProgrammaticDocSizeRef.current = { width: pipWin.innerWidth || currentInnerW, height: afterH };
+                setPendingDocPipExpand(null);
+                return;
+            }
+            // Chrome blocked silent resizeTo() without a user gesture: if cards are clipped below, show 1-click expand pill
+            if (targetInnerH > afterH + 24) {
+                const innerW = Math.max(220, currentInnerW - 20);
+                const cardH = computePipCardHeight(innerW);
+                const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerW) + 8 : 0;
+                const fitCards = Math.max(0, Math.floor((afterH - 20 - mediaH + 8) / (cardH + 8)));
+                const targetCards = Math.min(cardCount, MAX_AUTO_VISIBLE_CARDS);
+                const hiddenCount = Math.max(1, targetCards - fitCards);
+                setPendingDocPipExpand({ targetHeight: targetInnerH, hiddenCount });
+            } else {
+                setPendingDocPipExpand(null);
+            }
+        };
+
+        setTimeout(checkAfter, 80);
+        return !threw;
     }, []);
 
     const openDocumentPiPWindow = useCallback(async ({ autoOpened = false } = {}) => {
@@ -1042,6 +1117,7 @@ const GlobalVideoPIP = () => {
                 const prev = lastProgrammaticDocSizeRef.current;
                 if (Math.abs(w - prev.width) > 10 || Math.abs(h - prev.height) > 10) {
                     userManuallyResizedRef.current = true;
+                    setPendingDocPipExpand(null);
                 }
             };
             pipWin.addEventListener('resize', handleDocPipResize);
@@ -1561,12 +1637,13 @@ const GlobalVideoPIP = () => {
 
     // Desktop Web Auto Vertical Expansion / Contraction:
     // Automatically shapes the floating PiP window vertically as participants join/leave
-    // or live media is shown/hidden, while respecting any manual user resize.
+    // or live media is shown/hidden (up to MAX_AUTO_VISIBLE_CARDS = 5), while respecting manual resize.
     useEffect(() => {
         if (isNative || !isDesktopViewport) return;
 
         if (!isDocumentPiPActive && !isFloatingActive) {
             userManuallyResizedRef.current = false;
+            setPendingDocPipExpand(null);
             return;
         }
 
@@ -1576,30 +1653,11 @@ const GlobalVideoPIP = () => {
         const visibleCardsNow = orderedParticipants.length;
 
         if (isDocumentPiPActive) {
-            const pipWin = getLiveDocPiPWindow();
-            if (!pipWin) return;
-
-            const currentInnerW = Math.max(240, pipWin.innerWidth || DEFAULT_PIP_WIDTH);
-            const currentInnerH = pipWin.innerHeight || 0;
-            const targetInnerH = computePipTargetHeight({
-                width: currentInnerW,
+            applyDocPipTargetResize({
                 cardCount: visibleCardsNow,
                 hasVisibleMedia: visibleMediaNow,
-                isInPageFloating: false,
+                fromUserGesture: false,
             });
-
-            if (Math.abs(currentInnerH - targetInnerH) > 6) {
-                const chromeW = Math.max(0, (pipWin.outerWidth || currentInnerW) - currentInnerW);
-                const chromeH = Math.max(0, (pipWin.outerHeight || currentInnerH) - currentInnerH);
-                programmaticResizeUntilRef.current = Date.now() + 650;
-                lastProgrammaticDocSizeRef.current = { width: currentInnerW, height: targetInnerH };
-                try {
-                    pipWin.resizeTo(
-                        Math.round(currentInnerW + chromeW),
-                        Math.round(targetInnerH + chromeH)
-                    );
-                } catch (_) {}
-            }
             return;
         }
 
@@ -1626,6 +1684,7 @@ const GlobalVideoPIP = () => {
         orderedParticipants.length,
         hasActiveWatchParty,
         isPipMediaHidden,
+        applyDocPipTargetResize,
     ]);
 
     useEffect(() => {
@@ -2223,6 +2282,26 @@ const GlobalVideoPIP = () => {
                             </div>
                         ) : null}
                     </div>
+
+                    {isDocumentPiPActive && pendingDocPipExpand && (
+                        <button
+                            type="button"
+                            className="pip-auto-expand-pill"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                userManuallyResizedRef.current = false;
+                                applyDocPipTargetResize({
+                                    cardCount: orderedParticipants.length,
+                                    hasVisibleMedia: Boolean(hasActiveWatchParty && !isPipMediaHidden),
+                                    fromUserGesture: true,
+                                });
+                            }}
+                            title="Yeni katılımcıları görmek için pencereyi genişlet"
+                        >
+                            <span>+{pendingDocPipExpand.hiddenCount} katılımcı</span>
+                            <ChevronDown size={12} />
+                        </button>
+                    )}
 
                     {!isNative && !isDocumentPiPActive && !isInNativePiP && !isMinimized && (
                         <div
