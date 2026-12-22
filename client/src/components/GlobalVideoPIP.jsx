@@ -637,7 +637,10 @@ const PipWatchPartyMediaCard = React.memo(({
 const DEFAULT_PIP_WIDTH = 280;
 const MAX_AUTO_VISIBLE_CARDS = 5;
 
-const computePipCardHeight = (innerWidth) => {
+const computePipCardHeight = (innerWidth, cardCount = 1) => {
+    if (cardCount >= MAX_AUTO_VISIBLE_CARDS) {
+        return Math.round(Math.max(118, Math.min(380, 26 + 0.36 * innerWidth)));
+    }
     return Math.round(Math.max(152, Math.min(420, 42 + 0.42 * innerWidth)));
 };
 
@@ -653,11 +656,12 @@ const computePipTargetHeight = ({
     isInPageFloating = false,
 }) => {
     const innerWidth = Math.max(220, width - 20);
-    const topPad = isInPageFloating && hasVisibleMedia ? 44 : 10;
-    const bottomPad = 10;
-    const gap = 8;
+    const isFiveMode = cardCount >= MAX_AUTO_VISIBLE_CARDS;
+    const topPad = isInPageFloating && hasVisibleMedia ? 44 : (isFiveMode ? 8 : 10);
+    const bottomPad = isFiveMode ? 8 : 10;
+    const gap = isFiveMode ? 6 : 8;
     const safeCards = Math.min(Math.max(0, cardCount), MAX_AUTO_VISIBLE_CARDS);
-    const cardH = computePipCardHeight(innerWidth);
+    const cardH = computePipCardHeight(innerWidth, cardCount);
     const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerWidth) : 0;
 
     let contentH = 0;
@@ -679,11 +683,11 @@ const computePipTargetHeight = ({
         ? Math.max(
             220,
             Math.min(
-                screenAvail - 48,
-                isInPageFloating ? Math.max(220, window.innerHeight - 48) : 840
+                Math.floor(screenAvail * 0.78),
+                isInPageFloating ? Math.max(220, window.innerHeight - 48) : 680
             )
         )
-        : 840;
+        : 680;
 
     return Math.max(176, Math.min(rawHeight, maxAvail));
 };
@@ -1046,9 +1050,12 @@ const GlobalVideoPIP = () => {
             // Chrome blocked silent resizeTo() without a user gesture: if cards are clipped below, show 1-click expand pill
             if (targetInnerH > afterH + 24) {
                 const innerW = Math.max(220, currentInnerW - 20);
-                const cardH = computePipCardHeight(innerW);
-                const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerW) + 8 : 0;
-                const fitCards = Math.max(0, Math.floor((afterH - 20 - mediaH + 8) / (cardH + 8)));
+                const isFive = cardCount >= MAX_AUTO_VISIBLE_CARDS;
+                const cardH = computePipCardHeight(innerW, cardCount);
+                const gapPx = isFive ? 6 : 8;
+                const padPx = isFive ? 16 : 20;
+                const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerW) + gapPx : 0;
+                const fitCards = Math.max(0, Math.floor((afterH - padPx - mediaH + gapPx) / (cardH + gapPx)));
                 const targetCards = Math.min(cardCount, MAX_AUTO_VISIBLE_CARDS);
                 const hiddenCount = Math.max(1, targetCards - fitCards);
                 setPendingDocPipExpand({ targetHeight: targetInnerH, hiddenCount });
@@ -1087,6 +1094,7 @@ const GlobalVideoPIP = () => {
             const pipWin = await window.documentPictureInPicture.requestWindow({
                 width: initWidth,
                 height: initHeight,
+                preferInitialWindowPlacement: true,
             });
 
             pipWindowRef.current = pipWin;
@@ -2201,7 +2209,7 @@ const GlobalVideoPIP = () => {
                         </div>
                     )}
 
-                    <div className="pip-vertical-participants-container custom-scrollbar">
+                    <div className={`pip-vertical-participants-container custom-scrollbar ${!isNative && orderedParticipants.length >= MAX_AUTO_VISIBLE_CARDS ? 'fit-five-cards' : ''}`}>
                         {showDesktopPipMedia && !isPipMediaHidden && (
                             <PipWatchPartyMediaCard
                                 watchParty={watchParty}
