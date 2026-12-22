@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useVoice } from '../context/VoiceContext';
 import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
+import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Minimize2, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown } from 'lucide-react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import axios from 'axios';
@@ -159,7 +160,13 @@ const GlobalVideoPIP = () => {
     const [portalMembers, setPortalMembers] = useState([]);
     const [inviteSearchQuery, setInviteSearchQuery] = useState('');
     const [loadingMembers, setLoadingMembers] = useState(false);
-    const [invitedUserIds, setInvitedUserIds] = useState([]);
+
+    // Room-wide synchronized invite countdowns (30s invite + 10m decline block)
+    const { getInviteState, sendInvite: handleSendDirectInvite, inviteNotice } = useRoomInviteStates(
+        activeRoom?.portalId,
+        activeRoom?.channelId,
+        isPipInviteOpen
+    );
 
     const isDragging = useRef(false);
     const dragStart = useRef({ x: 0, y: 0 });
@@ -186,24 +193,6 @@ const GlobalVideoPIP = () => {
                 .finally(() => setLoadingMembers(false));
         }
     }, [isPipInviteOpen, activeRoom?.portalId, user]);
-
-    const handleSendDirectInvite = async (targetUserId) => {
-        if (!activeRoom?.portalId || !activeRoom?.channelId) return;
-        try {
-            await axios.post('/api/voice/invite', {
-                portalId: activeRoom.portalId,
-                channelId: activeRoom.channelId,
-                targetUserIds: [targetUserId]
-            });
-            setInvitedUserIds(prev => [...prev, targetUserId]);
-        } catch (error) {
-            const errData = error?.response?.data;
-            if (error?.response?.status === 429 && errData?.message) {
-                alert(errData.message);
-            }
-            console.error("[PiP Invite] Send invite error:", error);
-        }
-    };
 
     const copyStylesToDocument = (targetDoc) => {
         [...document.styleSheets].forEach((styleSheet) => {
@@ -543,13 +532,18 @@ const GlobalVideoPIP = () => {
                                 )}
                             </div>
                             <div className="pip-member-list custom-scrollbar">
+                                {inviteNotice && (
+                                    <div className="pip-invite-notice">{inviteNotice}</div>
+                                )}
                                 {loadingMembers ? (
                                     <div className="pip-popover-status">Yükleniyor...</div>
                                 ) : searchedMembers.length === 0 ? (
                                     <div className="pip-popover-status">Üye bulunamadı.</div>
                                 ) : (
                                     searchedMembers.map(m => {
-                                        const isInvited = invitedUserIds.includes(m._id);
+                                        const invState = getInviteState(m._id);
+                                        const isBlocked = invState.active;
+                                        const isDeclined = invState.type === 'declined';
                                         const name = m.profile?.displayName || m.username;
                                         return (
                                             <div key={m._id} className="pip-member-item">
@@ -558,11 +552,22 @@ const GlobalVideoPIP = () => {
                                                     <span>{name}</span>
                                                 </div>
                                                 <button 
-                                                    disabled={isInvited}
+                                                    disabled={isBlocked}
                                                     onClick={() => handleSendDirectInvite(m._id)}
-                                                    className={`pip-invite-btn ${isInvited ? 'invited' : ''}`}
+                                                    className={`pip-invite-btn ${isBlocked ? (isDeclined ? 'declined' : 'invited') : ''}`}
+                                                    title={
+                                                        isBlocked
+                                                            ? isDeclined
+                                                                ? `Reddetti (${invState.formattedTimer} davet engelli)`
+                                                                : `${invState.formattedTimer} sonra tekrar davet edilebilir`
+                                                            : `${name} davet et`
+                                                    }
                                                 >
-                                                    {isInvited ? 'Davet Edildi' : 'Davet Et'}
+                                                    {isBlocked
+                                                        ? isDeclined
+                                                            ? `Reddetti (${invState.formattedTimer})`
+                                                            : invState.formattedTimer
+                                                        : 'Davet Et'}
                                                 </button>
                                             </div>
                                         );

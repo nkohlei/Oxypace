@@ -11,6 +11,8 @@ import {
     setUserInviteDeclined,
     getUserInviteDeclineUntil,
     setRoomUserInviteCooldown,
+    getRoomUserInviteCooldown,
+    getRoomInviteStates,
 } from '../utils/voiceInviteManager.js';
 
 const router = express.Router();
@@ -298,6 +300,51 @@ router.post('/rooms/:portalId/:channelId/raise-hand', protect, async (req, res) 
 });
 
 /**
+ * GET /api/voice/invite-status/:portalId/:channelId
+ * Returns active room-wide invite countdowns (30s) and global 10-min decline blocks
+ * for all members of the portal so every participant in the live room sees the same live timers.
+ */
+router.get('/invite-status/:portalId/:channelId', protect, async (req, res) => {
+    try {
+        const { portalId, channelId } = req.params;
+        if (!portalId || !channelId) {
+            return res.status(400).json({ message: 'portalId and channelId are required' });
+        }
+
+        const portal = await Portal.findById(portalId).select('_id owner admins members').lean();
+        if (!portal) {
+            return res.status(404).json({ message: 'Portal not found' });
+        }
+
+        const userRole = getUserRole(portal, req.user._id);
+        if (userRole === 'guest') {
+            return res.status(403).json({ message: 'You must be a member to view invite status' });
+        }
+
+        const memberIds = new Set();
+        if (portal.owner) memberIds.add(String(portal.owner));
+        if (Array.isArray(portal.admins)) portal.admins.forEach((a) => memberIds.add(String(a)));
+        if (Array.isArray(portal.members)) {
+            portal.members.forEach((m) => {
+                const id = m?.user ? String(m.user) : String(m);
+                if (id) memberIds.add(id);
+            });
+        }
+
+        const states = await getRoomInviteStates(portalId, channelId, Array.from(memberIds));
+        res.json({
+            portalId: String(portalId),
+            channelId: String(channelId),
+            serverNow: Date.now(),
+            states,
+        });
+    } catch (error) {
+        console.error('Voice invite status error:', error);
+        res.status(500).json({ message: 'Davet durumları alınamadı' });
+    }
+});
+
+/**
  * POST /api/voice/invite
  * Send a video/voice call invitation notification
  * Body: { portalId, channelId, targetUserIds } (targetUserIds is an array of user IDs)
@@ -326,19 +373,23 @@ router.post('/invite', protect, async (req, res) => {
 
         const notifications = [];
         const blockedUsers = [];
+        const cooldowns = {};
         const io = req.app.get('io');
+        const roomName = getRoomName(portalId, channelId);
+        const senderDisplayName = req.user.profile?.displayName || req.user.username;
 
         const targetUsers = await User.find({ _id: { $in: targetUserIds } }).select('_id settings').lean();
         const targetUserMap = new Map(targetUsers.map((u) => [String(u._id), u]));
 
         for (const targetId of targetUserIds) {
-            if (targetId.toString() === req.user._id.toString()) continue;
+            const targetIdStr = String(targetId);
+            if (targetIdStr === req.user._id.toString()) continue;
 
-            // Enforce 10-minute global block if the target user explicitly declined a live room invite
-            const declineStatus = await getUserInviteDeclineUntil(targetId);
+            // 1. Enforce 10-minute global block if the target user explicitly declined a live room invite
+            const declineStatus = await getUserInviteDeclineUntil(targetIdStr);
             if (declineStatus.blocked) {
                 blockedUsers.push({
-                    userId: String(targetId),
+                    userId: targetIdStr,
                     reason: 'declined',
                     remainingSeconds: declineStatus.remainingSeconds,
                     expiresAt: declineStatus.expiresAt,
@@ -346,7 +397,20 @@ router.post('/invite', protect, async (req, res) => {
                 continue;
             }
 
-            const targetUserDoc = targetUserMap.get(String(targetId));
+            // 2. Enforce room-wide 30s cooldown so multiple participants cannot spam-invite the same user
+            const roomCooldown = await getRoomUserInviteCooldown(portalId, channelId, targetIdStr);
+            if (roomCooldown.active) {
+                blockedUsers.push({
+                    userId: targetIdStr,
+                    reason: 'invited',
+                    remainingSeconds: roomCooldown.remainingSeconds,
+                    expiresAt: roomCooldown.expiresAt,
+                    invitedBy: roomCooldown.invitedBy,
+                });
+                continue;
+            }
+
+            const targetUserDoc = targetUserMap.get(targetIdStr);
             if (targetUserDoc && !isInAppNotificationEnabledForUser(targetUserDoc, 'voice_invite')) {
                 continue;
             }
@@ -359,26 +423,45 @@ router.post('/invite', protect, async (req, res) => {
                 channel: channelId,
                 inviteStatus: 'pending',
                 link: `/portal/${portalId}?channel=${channelId}&joinVoice=true`,
-                content: `${req.user.profile?.displayName || req.user.username} seni ${portal.name} portalındaki ${channel.name} görüntülü konuşma odasına davet etti.`,
+                content: `${senderDisplayName} seni ${portal.name} portalındaki ${channel.name} görüntülü konuşma odasına davet etti.`,
             });
 
             const populated = await notification.populate('sender', 'username profile.displayName profile.avatar');
 
-            await setRoomUserInviteCooldown(portalId, channelId, targetId, req.user._id);
+            const cooldownState = await setRoomUserInviteCooldown(portalId, channelId, targetIdStr, req.user._id, senderDisplayName);
+            cooldowns[targetIdStr] = {
+                type: 'invited',
+                expiresAt: cooldownState.expiresAt,
+                remainingSeconds: cooldownState.remainingSeconds,
+                invitedBy: String(req.user._id),
+                invitedByName: senderDisplayName,
+            };
 
             if (io) {
-                io.to(targetId.toString()).emit('newNotification', populated);
-                // Also emit a specific direct call event so the app displays a live invite banner if currently open
-                io.to(targetId.toString()).emit('voice:incoming-invite', {
+                io.to(targetIdStr).emit('newNotification', populated);
+                // Direct in-app incoming invite banner for the invited user
+                io.to(targetIdStr).emit('voice:incoming-invite', {
                     notificationId: notification._id.toString(),
                     portalId: String(portalId),
                     channelId: String(channelId),
                     channelName: channel.name,
                     portalName: portal.name,
                     senderId: String(req.user._id),
-                    senderName: req.user.profile?.displayName || req.user.username,
+                    senderName: senderDisplayName,
                     senderAvatar: req.user.profile?.avatar || '',
                     link: `/portal/${portalId}?channel=${channelId}&joinVoice=true`,
+                });
+                // Broadcast synchronized countdown to ALL participants currently in this live room
+                io.to(`voice:${roomName}`).emit('voice:invite-cooldown-update', {
+                    portalId: String(portalId),
+                    channelId: String(channelId),
+                    targetUserId: targetIdStr,
+                    type: 'invited',
+                    expiresAt: cooldownState.expiresAt,
+                    remainingSeconds: cooldownState.remainingSeconds,
+                    invitedBy: String(req.user._id),
+                    invitedByName: senderDisplayName,
+                    serverNow: Date.now(),
                 });
             }
 
@@ -390,19 +473,26 @@ router.post('/invite', protect, async (req, res) => {
             const mins = Math.floor(firstBlocked.remainingSeconds / 60);
             const secs = firstBlocked.remainingSeconds % 60;
             const timeLabel = mins > 0 ? `${mins} dk ${secs} sn` : `${secs} sn`;
+            const msg =
+                firstBlocked.reason === 'declined'
+                    ? `Bu kullanıcı görüntülü sohbet davetini reddettiği için ${timeLabel} boyunca davet edilemez.`
+                    : `Bu kullanıcıya odadan az önce davet gönderildi. ${timeLabel} sonra tekrar davet edilebilir.`;
             return res.status(429).json({
-                message: `Bu kullanıcı görüntülü sohbet davetini reddettiği için ${timeLabel} boyunca davet edilemez.`,
-                reason: 'declined',
+                message: msg,
+                reason: firstBlocked.reason,
                 remainingSeconds: firstBlocked.remainingSeconds,
                 expiresAt: firstBlocked.expiresAt,
                 blockedUsers,
+                serverNow: Date.now(),
             });
         }
 
         res.json({
             message: 'Invitations sent successfully',
             count: notifications.length,
+            cooldowns,
             blockedUsers,
+            serverNow: Date.now(),
         });
     } catch (error) {
         console.error('Voice invite error:', error);

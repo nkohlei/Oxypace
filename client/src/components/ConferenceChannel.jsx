@@ -6,7 +6,8 @@ import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import VoiceChatSidebar from './VoiceChatSidebar';
 import { getImageUrl } from '../utils/imageUtils';
-import { Crown, Shield, X, Mic, MicOff, Video, VideoOff, PhoneOff, Settings, Users, MessageCircle, Check, Hand, Volume2, RefreshCw, ChevronUp, ChevronDown, VolumeX, MonitorUp, Link, Clipboard, UserPlus, Radio, Globe, PictureInPicture, Film, Headphones } from 'lucide-react';
+import { Crown, Shield, X, Mic, MicOff, Video, VideoOff, PhoneOff, Settings, Users, MessageCircle, Check, Hand, Volume2, RefreshCw, ChevronUp, ChevronDown, VolumeX, MonitorUp, Link, Clipboard, UserPlus, Radio, Globe, PictureInPicture, Film, Headphones, Ban } from 'lucide-react';
+import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Clipboard as CapClipboard } from '@capacitor/clipboard';
 import WatchPartyPlayer from './WatchPartyPlayer';
@@ -310,32 +311,13 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
     const [isInviteOpen, setIsInviteOpen] = useState(false);
     const [portalMembers, setPortalMembers] = useState([]);
     const [loadingMembers, setLoadingMembers] = useState(false);
-    const [inviteCooldowns, setInviteCooldowns] = useState({});
 
-    // Cooldown decrement timer for invitations
-    useEffect(() => {
-        const hasActiveCooldown = Object.values(inviteCooldowns).some(cd => cd > 0);
-        if (!hasActiveCooldown) return;
-
-        const interval = setInterval(() => {
-            setInviteCooldowns(prev => {
-                let changed = false;
-                const next = { ...prev };
-                Object.keys(next).forEach(id => {
-                    if (next[id] > 1) {
-                        next[id] -= 1;
-                        changed = true;
-                    } else if (next[id] === 1) {
-                        delete next[id];
-                        changed = true;
-                    }
-                });
-                return changed ? next : prev;
-            });
-        }, 1000);
-
-        return () => clearInterval(interval);
-    }, [inviteCooldowns]);
+    // Room-wide synchronized invite countdowns (30s invite + 10m decline block)
+    const { getInviteState, sendInvite: handleSendInvite, inviteNotice } = useRoomInviteStates(
+        portalId,
+        channelId,
+        isInviteOpen
+    );
 
     const { socket } = useSocket();
     const { user } = useAuth();
@@ -516,31 +498,6 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                 .finally(() => setLoadingMembers(false));
         }
     }, [isInviteOpen, portalId, user]);
-
-    const handleSendInvite = async (targetUserId) => {
-        if (inviteCooldowns[targetUserId]) return;
-        setInviteCooldowns(prev => ({ ...prev, [targetUserId]: 30 }));
-        try {
-            await axios.post('/api/voice/invite', {
-                portalId,
-                channelId,
-                targetUserIds: [targetUserId]
-            });
-        } catch (error) {
-            const errData = error?.response?.data;
-            if (error?.response?.status === 429 && errData?.remainingSeconds) {
-                setInviteCooldowns(prev => ({ ...prev, [targetUserId]: errData.remainingSeconds }));
-                alert(errData.message || 'Bu kullanıcı daveti reddettiği için şu an davet edilemez.');
-            } else {
-                setInviteCooldowns(prev => {
-                    const next = { ...prev };
-                    delete next[targetUserId];
-                    return next;
-                });
-                console.error("Failed to send call invitation:", error);
-            }
-        }
-    };
 
     const renderSpeakerCard = (p, isFocused = false) => {
         const isShowingScreen = !!(p.isScreenSharing || p.screenShareTrack || String(p.identity).endsWith('-screen'));
@@ -786,6 +743,9 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                             <div className="vc-invite-hint">
                                 Kullanıcılara dokunarak davet gönderebilirsiniz.
                             </div>
+                            {inviteNotice && (
+                                <div className="vc-invite-notice">{inviteNotice}</div>
+                            )}
                             {loadingMembers ? (
                                 <div style={{ textAlign: 'center', padding: '20px' }}>Yükleniyor...</div>
                             ) : portalMembers.length === 0 ? (
@@ -793,19 +753,25 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                             ) : (
                                 <div className="vc-invite-grid">
                                     {portalMembers.map(m => {
-                                        const cooldown = inviteCooldowns[m._id] || 0;
-                                        const isInvited = cooldown > 0;
+                                        const invState = getInviteState(m._id);
+                                        const isBlocked = invState.active;
+                                        const isDeclined = invState.type === 'declined';
                                         const displayName = m.profile?.displayName || m.username;
                                         const avatarSrc = getImageUrl(m.profile?.avatar) || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}`;
+                                        const cardTitle = isBlocked
+                                            ? isDeclined
+                                                ? `${displayName} daveti reddetti (${invState.formattedTimer} boyunca davet edilemez)`
+                                                : `${invState.invitedByName ? `${invState.invitedByName} tarafından davet edildi • ` : ''}${invState.formattedTimer} sonra tekrar davet edilebilir`
+                                            : `${displayName} davet et`;
 
                                         return (
                                             <button 
                                                 key={m._id}
                                                 type="button"
-                                                disabled={isInvited}
+                                                disabled={isBlocked}
                                                 onClick={() => handleSendInvite(m._id)}
-                                                className={`vc-invite-user-card ${isInvited ? 'invited' : ''}`}
-                                                title={isInvited ? `${cooldown}s sonra tekrar davet edilebilir` : `${displayName} davet et`}
+                                                className={`vc-invite-user-card ${isBlocked ? (isDeclined ? 'declined' : 'invited') : ''}`}
+                                                title={cardTitle}
                                             >
                                                 <div className="vc-invite-avatar-wrapper">
                                                     <img 
@@ -813,10 +779,10 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                                                         alt={displayName} 
                                                         className="vc-invite-avatar" 
                                                     />
-                                                    {isInvited && (
-                                                        <div className="vc-invite-badge">
-                                                            <Check size={14} strokeWidth={3} />
-                                                            <span className="vc-invite-timer">{cooldown}s</span>
+                                                    {isBlocked && (
+                                                        <div className={`vc-invite-badge ${isDeclined ? 'declined' : ''}`}>
+                                                            {isDeclined ? <Ban size={13} strokeWidth={2.5} /> : <Check size={14} strokeWidth={3} />}
+                                                            <span className="vc-invite-timer">{invState.formattedTimer}</span>
                                                         </div>
                                                     )}
                                                 </div>

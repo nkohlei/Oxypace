@@ -97,7 +97,7 @@ export async function getUserInviteDeclineUntil(userId) {
 /**
  * Record a room-scoped invite cooldown (30s) when someone in a live room sends an invite to targetUserId.
  */
-export async function setRoomUserInviteCooldown(portalId, channelId, targetUserId, invitedBy, durationMs = INVITE_COOLDOWN_MS) {
+export async function setRoomUserInviteCooldown(portalId, channelId, targetUserId, invitedBy, invitedByName = '', durationMs = INVITE_COOLDOWN_MS) {
     const pid = String(portalId || '').trim();
     const cid = String(channelId || '').trim();
     const tid = String(targetUserId || '').trim();
@@ -105,7 +105,11 @@ export async function setRoomUserInviteCooldown(portalId, channelId, targetUserI
 
     const now = Date.now();
     const expiresAt = now + durationMs;
-    const payload = { expiresAt, invitedBy: String(invitedBy || '') };
+    const payload = {
+        expiresAt,
+        invitedBy: String(invitedBy || ''),
+        invitedByName: String(invitedByName || ''),
+    };
     const localKey = `${pid}:${cid}:${tid}`;
     localRoomCooldowns.set(localKey, payload);
     pruneLocalMap(localRoomCooldowns, (v) => v?.expiresAt || 0);
@@ -215,6 +219,7 @@ export async function getRoomInviteStates(portalId, channelId, userIds = []) {
                                 expiresAt: Number(parsed.expiresAt),
                                 remainingSeconds: Math.max(1, Math.ceil((Number(parsed.expiresAt) - now) / 1000)),
                                 invitedBy: parsed.invitedBy || '',
+                                invitedByName: parsed.invitedByName || '',
                             };
                         }
                     } catch (_) {}
@@ -244,6 +249,7 @@ export async function getRoomInviteStates(portalId, channelId, userIds = []) {
                 expiresAt: roomRec.expiresAt,
                 remainingSeconds: Math.max(1, Math.ceil((roomRec.expiresAt - now) / 1000)),
                 invitedBy: roomRec.invitedBy || '',
+                invitedByName: roomRec.invitedByName || '',
             };
         }
     }
