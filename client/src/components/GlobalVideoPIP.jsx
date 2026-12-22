@@ -5,11 +5,7 @@ import { useVoice } from '../context/VoiceContext';
 import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
-import {
-    makeVoiceStageKey,
-    isVoiceStageVisible,
-    subscribeVoiceStageVisibility,
-} from '../utils/voiceStageVisibility';
+import { subscribeVoiceStageVisibility } from '../utils/voiceStageVisibility';
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Minimize2, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown, ArrowUpRight, PictureInPicture2 } from 'lucide-react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import axios from 'axios';
@@ -155,9 +151,18 @@ const GlobalVideoPIP = () => {
 
     const isNative = Capacitor.isNativePlatform();
     const isDesktopWeb = !isNative && isDesktopViewport;
-    const activeStageKey = makeVoiceStageKey(activeRoom?.portalId, activeRoom?.channelId);
+    const activeChannelId = activeRoom?.channelId ? String(activeRoom.channelId) : '';
     const activeChannelName = activeRoom?.channelName || 'Oxypace Canlı Oda';
     const currentLocationKey = `${location.pathname}${location.search}`;
+
+    // Only auto-open floating camera PiP when at least one OTHER participant is in the room
+    const hasOtherParticipants = React.useMemo(() => {
+        return (participants || []).some(
+            (p) => p && !p.isLocal && !String(p.identity || '').endsWith('-screen')
+        );
+    }, [participants]);
+    const hasOtherParticipantsRef = useRef(hasOtherParticipants);
+    hasOtherParticipantsRef.current = hasOtherParticipants;
 
     const autoOpenedFloatingRef = useRef(false);
     const autoOpenedDocPiPRef = useRef(false);
@@ -354,33 +359,36 @@ const GlobalVideoPIP = () => {
         return () => window.removeEventListener('resize', handleResize);
     }, [isNative]);
 
-    // Self-healing live room stage visibility check (DOM rect + visibility registry)
-    const computeStageVisibleNow = useCallback((stageKey) => {
-        if (!stageKey || typeof document === 'undefined') return true;
-        const stageEl = document.querySelector(`[data-voice-stage-key="${stageKey}"]`);
-        if (stageEl) {
-            const rect = stageEl.getBoundingClientRect();
-            const isBoxVisible =
-                rect.width > 40 &&
-                rect.height > 40 &&
-                rect.bottom > 20 &&
-                rect.top < window.innerHeight - 20 &&
-                rect.right > 20 &&
-                rect.left < window.innerWidth - 20;
-            return isBoxVisible && isVoiceStageVisible(stageKey);
+    // Self-healing DOM-authoritative live room stage visibility check.
+    // Never trusts stale ref-counts when the stage element is not actually in the DOM.
+    const computeStageVisibleNow = useCallback((channelIdStr) => {
+        if (!channelIdStr || typeof document === 'undefined') return true;
+        const stageEl = document.querySelector(`[data-voice-stage-channel="${channelIdStr}"]`);
+        if (!stageEl) return false;
+        const style = window.getComputedStyle(stageEl);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+            return false;
         }
-        return isVoiceStageVisible(stageKey);
+        const rect = stageEl.getBoundingClientRect();
+        return (
+            rect.width > 40 &&
+            rect.height > 40 &&
+            rect.bottom > 20 &&
+            rect.top < window.innerHeight - 20 &&
+            rect.right > 20 &&
+            rect.left < window.innerWidth - 20
+        );
     }, []);
 
-    // Subscribe to live room stage visibility (mount/unmount + IntersectionObserver + route changes)
+    // Subscribe to live room stage visibility (mount/unmount + IntersectionObserver + route changes + periodic DOM check)
     useEffect(() => {
-        if (!isConnected || !activeStageKey) {
+        if (!isConnected || !activeChannelId) {
             setIsStageVisible(true);
             isStageVisibleRef.current = true;
             return;
         }
         const syncStage = () => {
-            const vis = computeStageVisibleNow(activeStageKey);
+            const vis = computeStageVisibleNow(activeChannelId);
             setIsStageVisible(vis);
             isStageVisibleRef.current = vis;
         };
@@ -388,18 +396,38 @@ const GlobalVideoPIP = () => {
         syncStage();
         const rafId = requestAnimationFrame(syncStage);
         const settleTimer = setTimeout(syncStage, 120);
+        const pollTimer = isDesktopWeb ? setInterval(syncStage, 400) : null;
         const unsub = subscribeVoiceStageVisibility(syncStage);
 
         return () => {
             cancelAnimationFrame(rafId);
             clearTimeout(settleTimer);
+            if (pollTimer) clearInterval(pollTimer);
             unsub();
         };
-    }, [isConnected, activeStageKey, currentLocationKey, computeStageVisibleNow]);
+    }, [isDesktopWeb, isConnected, activeChannelId, currentLocationKey, computeStageVisibleNow]);
 
     // Desktop Web Auto-Float on In-Site Navigation / Channel Switch / Stage Obscured
+    // Strictly requires at least 2 participants (at least 1 remote participant).
     useEffect(() => {
-        if (!isDesktopWeb || !isConnected || !activeStageKey) return;
+        if (!isDesktopWeb || !isConnected || !activeChannelId) return;
+
+        // If alone in the room, never auto-open; auto-close any previously auto-opened PiP
+        if (!hasOtherParticipants) {
+            if (autoOpenedFloatingRef.current) {
+                autoOpenedFloatingRef.current = false;
+                setIsFloatingActive(false);
+                setIsMinimized(false);
+            }
+            if (autoOpenedDocPiPRef.current) {
+                const liveWin = getLiveDocPiPWindow();
+                if (liveWin) {
+                    try { liveWin.close(); } catch (_) {}
+                }
+                cleanupDocPiPState();
+            }
+            return;
+        }
 
         if (isStageVisible) {
             dismissedLocationRef.current = null;
@@ -411,16 +439,17 @@ const GlobalVideoPIP = () => {
             return;
         }
 
-        // Stage is NOT visible (navigated to another page, channel, portal, or scrolled/hidden)
+        // Stage is NOT visible (navigated to another page, channel, portal, or obscured)
         if (dismissedLocationRef.current === currentLocationKey) return;
         if (isDocumentPiPActive || getLiveDocPiPWindow()) return;
 
-        // Instant (60ms) open avoids mount race while feeling immediate on every single exit
+        // Instant (50ms) open avoids mount flicker while opening reliably on every single exit
         const timer = setTimeout(() => {
-            const stillHidden = !computeStageVisibleNow(activeStageKey);
+            const stillHidden = !computeStageVisibleNow(activeChannelId);
             if (
                 stillHidden &&
-                dismissedLocationRef.current !== currentLocationKey &&
+                hasOtherParticipantsRef.current &&
+                dismissedLocationRef.current !== currentLocationKeyRef.current &&
                 !getLiveDocPiPWindow()
             ) {
                 autoOpenedFloatingRef.current = true;
@@ -431,14 +460,25 @@ const GlobalVideoPIP = () => {
                 }));
                 setIsFloatingActive(true);
             }
-        }, 60);
+        }, 50);
 
         return () => clearTimeout(timer);
-    }, [isDesktopWeb, isConnected, activeStageKey, isStageVisible, isDocumentPiPActive, currentLocationKey, computeStageVisibleNow]);
+    }, [
+        isDesktopWeb,
+        isConnected,
+        activeChannelId,
+        hasOtherParticipants,
+        isStageVisible,
+        isDocumentPiPActive,
+        currentLocationKey,
+        computeStageVisibleNow,
+        cleanupDocPiPState,
+    ]);
 
     // Desktop Web Auto Picture-in-Picture on Browser Tab Switch / App Occlusion (MediaSession)
+    // Only armed when at least 1 other participant is in the live room.
     useEffect(() => {
-        if (!isDesktopWeb || !isConnected || !activeStageKey) return;
+        if (!isDesktopWeb || !isConnected || !activeChannelId || !hasOtherParticipants) return;
 
         const armMediaSessionAutoPiP = () => {
             if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return false;
@@ -452,8 +492,8 @@ const GlobalVideoPIP = () => {
                 navigator.mediaSession.playbackState = 'playing';
                 // Official Chrome/Edge Auto Picture-in-Picture handler:
                 // Fires EVERY time the user switches tabs or another app occludes the browser.
-                // Must NOT be raced with visibilitychange requestWindow() calls.
                 navigator.mediaSession.setActionHandler('enterpictureinpicture', async () => {
+                    if (!hasOtherParticipantsRef.current) return;
                     if (tabReturnCloseTimerRef.current) {
                         clearTimeout(tabReturnCloseTimerRef.current);
                         tabReturnCloseTimerRef.current = null;
@@ -477,17 +517,15 @@ const GlobalVideoPIP = () => {
                     clearTimeout(tabReturnCloseTimerRef.current);
                     tabReturnCloseTimerRef.current = null;
                 }
-                // Do NOT call requestWindow() here — it lacks user gesture and conflicts
-                // with Chrome's native `enterpictureinpicture` MediaSession auto-trigger.
                 return;
             }
 
             if (document.visibilityState === 'visible') {
-                // Re-arm MediaSession state so subsequent tab switches remain 100% eligible
+                // Re-arm MediaSession state so subsequent tab switches remain eligible
                 armMediaSessionAutoPiP();
 
                 // Allow Chrome's native AutoPictureInPictureTabHelper to auto-close first;
-                // if an auto-opened PiP window is still lingering after 250ms while back in the room, close it gently.
+                // if an auto-opened PiP window is still lingering after 250ms, close it cleanly.
                 if (tabReturnCloseTimerRef.current) clearTimeout(tabReturnCloseTimerRef.current);
                 tabReturnCloseTimerRef.current = setTimeout(() => {
                     tabReturnCloseTimerRef.current = null;
@@ -495,7 +533,7 @@ const GlobalVideoPIP = () => {
 
                     const liveWin = getLiveDocPiPWindow();
                     if (autoOpenedDocPiPRef.current && liveWin) {
-                        if (computeStageVisibleNow(activeStageKey)) {
+                        if (computeStageVisibleNow(activeChannelId)) {
                             try {
                                 liveWin.close();
                             } catch (_) {}
@@ -506,7 +544,10 @@ const GlobalVideoPIP = () => {
                                 liveWin.close();
                             } catch (_) {}
                             cleanupDocPiPState();
-                            if (dismissedLocationRef.current !== currentLocationKeyRef.current) {
+                            if (
+                                hasOtherParticipantsRef.current &&
+                                dismissedLocationRef.current !== currentLocationKeyRef.current
+                            ) {
                                 autoOpenedFloatingRef.current = true;
                                 setIsFloatingActive(true);
                             }
@@ -521,7 +562,6 @@ const GlobalVideoPIP = () => {
             }
         };
 
-        // Re-verify MediaSession eligibility when browser regains focus after app switch
         const handleWindowFocus = () => {
             armMediaSessionAutoPiP();
         };
@@ -546,7 +586,8 @@ const GlobalVideoPIP = () => {
     }, [
         isDesktopWeb,
         isConnected,
-        activeStageKey,
+        activeChannelId,
+        hasOtherParticipants,
         activeChannelName,
         openDocumentPiPWindow,
         openHtmlVideoPiPFallback,

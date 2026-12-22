@@ -642,6 +642,7 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
         <div
             ref={stageContainerRef}
             data-voice-stage-key={makeVoiceStageKey(portalId, channelId)}
+            data-voice-stage-channel={String(channelId || '')}
             className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`.trim()}
         >
             <div className={`vc-top-right-controls ${isIdle && !hasOpenOverlay ? 'vc-controls-idle' : ''}`}>

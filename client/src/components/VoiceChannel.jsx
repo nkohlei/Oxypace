@@ -914,6 +914,7 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
         <div
             ref={stageContainerRef}
             data-voice-stage-key={makeVoiceStageKey(portalId, channelId)}
+            data-voice-stage-channel={String(channelId || '')}
             className={`vc-container glass-container ${watchParty?.url ? 'vc-has-watchparty' : ''}`}
             onClick={handleContainerClick}
         >
