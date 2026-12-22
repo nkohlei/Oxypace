@@ -638,26 +638,32 @@ const DEFAULT_PIP_WIDTH = 280;
 const MAX_AUTO_VISIBLE_FRAMES = 5;
 
 const getMaxPipInnerHeight = (isInPageFloating = false) => {
-    if (typeof window === 'undefined') return 760;
+    if (typeof window === 'undefined') return 860;
     if (isInPageFloating) {
         return Math.max(220, window.innerHeight - 40);
     }
-    // Chrome caps Document PiP OS windows at ~80% of display work area height (including ~44px titlebar).
-    // Matching Chrome's real usable ceiling ensures 5 frames fit cleanly on any display without silent clamping.
+    // Let Chrome itself apply the exact native OS/monitor Document PiP maximum without prematurely under-clamping.
     const screenAvail = window.screen?.availHeight || window.innerHeight || 900;
-    return Math.max(240, Math.floor(screenAvail * 0.80) - 44);
+    return Math.max(240, screenAvail - 48);
 };
 
-const computeAdaptiveFiveCardHeight = ({ hasVisibleMedia = false, innerWidth = 260, isInPageFloating = false }) => {
-    const maxInnerH = getMaxPipInnerHeight(isInPageFloating);
+const computeAdaptiveFiveCardHeight = ({
+    hasVisibleMedia = false,
+    innerWidth = 260,
+    isInPageFloating = false,
+    liveContainerHeight = 0,
+}) => {
+    const targetH = liveContainerHeight > 220
+        ? liveContainerHeight
+        : getMaxPipInnerHeight(isInPageFloating);
     const topPad = isInPageFloating && hasVisibleMedia ? 44 : 8;
     const bottomPad = 8;
     const gap = 6;
     const mediaH = hasVisibleMedia ? (Math.round(Math.max(146, Math.min(440, 24 + 0.48 * innerWidth))) + 30) : 0;
     const cardsToFit = hasVisibleMedia ? MAX_AUTO_VISIBLE_FRAMES - 1 : MAX_AUTO_VISIBLE_FRAMES;
-    const usedByChrome = topPad + bottomPad + (hasVisibleMedia ? mediaH + gap : 0) + Math.max(0, cardsToFit - 1) * gap + 4;
-    const perCard = Math.floor((maxInnerH - usedByChrome) / Math.max(1, cardsToFit));
-    return Math.max(94, Math.min(152, perCard));
+    const usedByChrome = topPad + bottomPad + (hasVisibleMedia ? mediaH + gap : 0) + Math.max(0, cardsToFit - 1) * gap + 2;
+    const perCard = Math.floor((targetH - usedByChrome) / Math.max(1, cardsToFit));
+    return Math.max(94, Math.min(260, perCard));
 };
 
 const computePipCardHeight = (innerWidth, totalFrames = 1, hasVisibleMedia = false, isInPageFloating = false) => {
@@ -740,6 +746,8 @@ const GlobalVideoPIP = () => {
     }));
     const [isResizingFloating, setIsResizingFloating] = useState(false);
     const [pendingDocPipExpand, setPendingDocPipExpand] = useState(null);
+    const [pipListMetrics, setPipListMetrics] = useState({ width: DEFAULT_PIP_WIDTH, height: 0 });
+    const pipListContainerRef = useRef(null);
     const [position, setPosition] = useState(() => {
         if (typeof window !== 'undefined' && window.innerWidth > 768) {
             return { x: Math.max(20, window.innerWidth - (DEFAULT_PIP_WIDTH + 24)), y: 84 };
@@ -1014,6 +1022,7 @@ const GlobalVideoPIP = () => {
         }
         setPipContainer(null);
         setIsDocumentPiPActive(false);
+        setPipListMetrics({ width: DEFAULT_PIP_WIDTH, height: 0 });
     }, []);
 
     // Attempts to resize an open Document PiP window vertically to fit up to MAX_AUTO_VISIBLE_CARDS.
@@ -1737,6 +1746,38 @@ const GlobalVideoPIP = () => {
         applyDocPipTargetResize,
     ]);
 
+    // Observe live rendered dimensions of the PiP list container so 5 visible frames
+    // fill 100% of the available height edge-to-edge with zero wasted black gap at the bottom.
+    useEffect(() => {
+        if (isNative || (!isDocumentPiPActive && !isFloatingActive)) return undefined;
+        const el = pipListContainerRef.current;
+        if (!el) return undefined;
+
+        const updateMetrics = () => {
+            const rect = el.getBoundingClientRect();
+            const w = Math.round(rect.width);
+            const h = Math.round(rect.height);
+            if (w > 0 && h > 0) {
+                setPipListMetrics((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+            }
+        };
+
+        updateMetrics();
+        let obs = null;
+        const WinRO = el.ownerDocument?.defaultView?.ResizeObserver || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
+        if (WinRO) {
+            obs = new WinRO(updateMetrics);
+            obs.observe(el);
+        }
+        const ownerWin = el.ownerDocument?.defaultView;
+        if (ownerWin) ownerWin.addEventListener('resize', updateMetrics);
+
+        return () => {
+            if (obs) obs.disconnect();
+            if (ownerWin) ownerWin.removeEventListener('resize', updateMetrics);
+        };
+    }, [isNative, isDocumentPiPActive, isFloatingActive, pipContainer]);
+
     useEffect(() => {
         const handleManualPipTrigger = () => {
             dismissedLocationRef.current = null;
@@ -2255,15 +2296,20 @@ const GlobalVideoPIP = () => {
                         const visibleMediaFlag = Boolean(showDesktopPipMedia && !isPipMediaHidden);
                         const totalVisibleFrames = orderedParticipants.length + (visibleMediaFlag ? 1 : 0);
                         const useFiveFit = !isNative && totalVisibleFrames >= MAX_AUTO_VISIBLE_FRAMES;
+                        const liveW = pipListMetrics.width > 120
+                            ? pipListMetrics.width
+                            : (isDocumentPiPActive ? DEFAULT_PIP_WIDTH : floatingSize.width);
                         const adaptiveFiveCardH = useFiveFit
                             ? computeAdaptiveFiveCardHeight({
                                 hasVisibleMedia: visibleMediaFlag,
-                                innerWidth: Math.max(220, (isDocumentPiPActive ? DEFAULT_PIP_WIDTH : floatingSize.width) - 20),
+                                innerWidth: Math.max(220, liveW - 16),
                                 isInPageFloating: !isDocumentPiPActive,
+                                liveContainerHeight: pipListMetrics.height,
                             })
                             : 152;
                         return (
                     <div
+                        ref={pipListContainerRef}
                         className={`pip-vertical-participants-container custom-scrollbar ${useFiveFit ? 'fit-five-cards' : ''}`}
                         style={useFiveFit ? { '--pip-five-card-h': `${adaptiveFiveCardH}px` } : undefined}
                     >
