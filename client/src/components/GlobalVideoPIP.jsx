@@ -155,15 +155,6 @@ const GlobalVideoPIP = () => {
     const activeChannelName = activeRoom?.channelName || 'Oxypace Canlı Oda';
     const currentLocationKey = `${location.pathname}${location.search}`;
 
-    // Only auto-open floating camera PiP when at least one OTHER participant is in the room
-    const hasOtherParticipants = React.useMemo(() => {
-        return (participants || []).some(
-            (p) => p && !p.isLocal && !String(p.identity || '').endsWith('-screen')
-        );
-    }, [participants]);
-    const hasOtherParticipantsRef = useRef(hasOtherParticipants);
-    hasOtherParticipantsRef.current = hasOtherParticipants;
-
     const autoOpenedFloatingRef = useRef(false);
     const autoOpenedDocPiPRef = useRef(false);
     const autoOpenedHtmlVideoPiPRef = useRef(false);
@@ -174,6 +165,7 @@ const GlobalVideoPIP = () => {
     const isStageVisibleRef = useRef(true);
     const wasDraggedRef = useRef(false);
     const tabReturnCloseTimerRef = useRef(null);
+    const autoPipCarrierVideoRef = useRef(null);
 
     // Mobile: hide self camera. Desktop web: preserve full participant list with local user.
     const orderedParticipants = React.useMemo(() => {
@@ -406,27 +398,115 @@ const GlobalVideoPIP = () => {
         };
     }, [isDesktopWeb, isConnected, activeChannelId, currentLocationKey, computeStageVisibleNow]);
 
+    // Desktop Web Auto-PiP Media Session Carrier:
+    // Keeps a lightweight 240x140 1fps canvas video + sub-audible 20Hz audio track playing
+    // inside a hidden top-level <video> element while connected to ANY live room (even alone
+    // or with mic/camera off) so Chrome's Auto-PiP engine recognizes the room as continuously eligible.
+    useEffect(() => {
+        if (!isDesktopWeb || !isConnected || !activeChannelId || typeof document === 'undefined') return;
+
+        let cancelled = false;
+        let audioCtx = null;
+        let osc = null;
+        let drawTimer = null;
+        let videoTrack = null;
+        let audioTrack = null;
+        let carrierVideo = null;
+
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 240;
+            canvas.height = 140;
+            const ctx = canvas.getContext('2d');
+            let frameTick = 0;
+            const drawFrame = () => {
+                if (!ctx) return;
+                frameTick = (frameTick + 1) % 2;
+                ctx.fillStyle = frameTick === 0 ? '#070a12' : '#080b14';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            };
+            drawFrame();
+            drawTimer = setInterval(drawFrame, 1000);
+
+            const canvasStream = canvas.captureStream(1);
+            videoTrack = canvasStream.getVideoTracks()[0] || null;
+
+            const tracks = [];
+            if (videoTrack) tracks.push(videoTrack);
+
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                audioCtx = new AudioCtx();
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                const dest = audioCtx.createMediaStreamDestination();
+                osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                // 18Hz infrasonic carrier at -56 dB: completely inaudible to human ears & speakers,
+                // while staying above Chromium's -65 dB WasRecentlyAudible threshold for Auto-PiP.
+                osc.type = 'sine';
+                osc.frequency.value = 18;
+                gain.gain.value = 0.0015;
+                osc.connect(gain);
+                gain.connect(dest);
+                osc.start();
+                audioTrack = dest.stream.getAudioTracks()[0] || null;
+                if (audioTrack) tracks.push(audioTrack);
+            }
+
+            carrierVideo = document.createElement('video');
+            carrierVideo.dataset.autopipCarrier = 'true';
+            carrierVideo.autoplay = true;
+            carrierVideo.playsInline = true;
+            carrierVideo.muted = false;
+            carrierVideo.volume = 1.0;
+            carrierVideo.style.cssText =
+                'position:fixed;bottom:0;right:0;width:240px;height:140px;opacity:0.001;pointer-events:none;z-index:-1;';
+            carrierVideo.srcObject = new MediaStream(tracks);
+            document.body.appendChild(carrierVideo);
+            autoPipCarrierVideoRef.current = carrierVideo;
+
+            const tryPlayCarrier = () => {
+                if (cancelled || !carrierVideo) return;
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                carrierVideo.play().catch(() => {});
+            };
+            tryPlayCarrier();
+
+            const unlockOnGesture = () => tryPlayCarrier();
+            window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+            window.addEventListener('keydown', unlockOnGesture, { passive: true });
+
+            return () => {
+                cancelled = true;
+                window.removeEventListener('pointerdown', unlockOnGesture);
+                window.removeEventListener('keydown', unlockOnGesture);
+                if (drawTimer) clearInterval(drawTimer);
+                try { osc?.stop(); } catch (_) {}
+                try { audioCtx?.close(); } catch (_) {}
+                try { videoTrack?.stop(); } catch (_) {}
+                try { audioTrack?.stop(); } catch (_) {}
+                try {
+                    if (carrierVideo) {
+                        carrierVideo.pause();
+                        carrierVideo.srcObject = null;
+                        carrierVideo.remove();
+                    }
+                } catch (_) {}
+                autoPipCarrierVideoRef.current = null;
+            };
+        } catch (_) {
+            return undefined;
+        }
+    }, [isDesktopWeb, isConnected, activeChannelId]);
+
     // Desktop Web Auto-Float on In-Site Navigation / Channel Switch / Stage Obscured
-    // Strictly requires at least 2 participants (at least 1 remote participant).
+    // Works regardless of participant count (1 or more) and regardless of mic/camera state.
     useEffect(() => {
         if (!isDesktopWeb || !isConnected || !activeChannelId) return;
-
-        // If alone in the room, never auto-open; auto-close any previously auto-opened PiP
-        if (!hasOtherParticipants) {
-            if (autoOpenedFloatingRef.current) {
-                autoOpenedFloatingRef.current = false;
-                setIsFloatingActive(false);
-                setIsMinimized(false);
-            }
-            if (autoOpenedDocPiPRef.current) {
-                const liveWin = getLiveDocPiPWindow();
-                if (liveWin) {
-                    try { liveWin.close(); } catch (_) {}
-                }
-                cleanupDocPiPState();
-            }
-            return;
-        }
 
         if (isStageVisible) {
             dismissedLocationRef.current = null;
@@ -458,7 +538,6 @@ const GlobalVideoPIP = () => {
         const tryOpenForAwayPage = async () => {
             if (
                 computeStageVisibleNow(activeChannelId) ||
-                !hasOtherParticipantsRef.current ||
                 dismissedLocationRef.current === currentLocationKeyRef.current ||
                 getLiveDocPiPWindow()
             ) {
@@ -500,7 +579,6 @@ const GlobalVideoPIP = () => {
         isDesktopWeb,
         isConnected,
         activeChannelId,
-        hasOtherParticipants,
         isStageVisible,
         isDocumentPiPActive,
         currentLocationKey,
@@ -509,10 +587,10 @@ const GlobalVideoPIP = () => {
         openDocumentPiPWindow,
     ]);
 
-    // Desktop Web Auto Picture-in-Picture on Browser Tab Switch / App Occlusion (MediaSession)
-    // Only armed when at least 1 other participant is in the live room.
+    // Desktop Web Auto Picture-in-Picture on Browser Tab Switch / Chrome Minimize / App Switch
+    // Works regardless of participant count (1 or more) and regardless of mic/camera state.
     useEffect(() => {
-        if (!isDesktopWeb || !isConnected || !activeChannelId || !hasOtherParticipants) return;
+        if (!isDesktopWeb || !isConnected || !activeChannelId) return;
 
         const armMediaSessionAutoPiP = () => {
             if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return false;
@@ -524,10 +602,7 @@ const GlobalVideoPIP = () => {
                     });
                 }
                 navigator.mediaSession.playbackState = 'playing';
-                // Official Chrome/Edge Auto Picture-in-Picture handler:
-                // Fires EVERY time the user switches tabs or another app occludes the browser.
                 navigator.mediaSession.setActionHandler('enterpictureinpicture', async () => {
-                    if (!hasOtherParticipantsRef.current) return;
                     if (tabReturnCloseTimerRef.current) {
                         clearTimeout(tabReturnCloseTimerRef.current);
                         tabReturnCloseTimerRef.current = null;
@@ -545,21 +620,32 @@ const GlobalVideoPIP = () => {
 
         const mediaSessionRegistered = armMediaSessionAutoPiP();
 
+        const triggerBackgroundPiPIfActiveGesture = () => {
+            if (getLiveDocPiPWindow() || isOpeningDocPiPRef.current) return;
+            // When user minimizes Chrome or switches to another OS app shortly after interacting
+            // with Oxypace (without switching tabs), open Document PiP immediately using active gesture.
+            if (
+                'documentPictureInPicture' in window &&
+                typeof navigator !== 'undefined' &&
+                navigator.userActivation?.isActive
+            ) {
+                openDocumentPiPWindow({ autoOpened: true });
+            }
+        };
+
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'hidden') {
                 if (tabReturnCloseTimerRef.current) {
                     clearTimeout(tabReturnCloseTimerRef.current);
                     tabReturnCloseTimerRef.current = null;
                 }
+                triggerBackgroundPiPIfActiveGesture();
                 return;
             }
 
             if (document.visibilityState === 'visible') {
-                // Re-arm MediaSession state so subsequent tab switches remain eligible
                 armMediaSessionAutoPiP();
 
-                // Allow Chrome's native AutoPictureInPictureTabHelper to auto-close first;
-                // if an auto-opened PiP window is still lingering after 250ms, close it cleanly.
                 if (tabReturnCloseTimerRef.current) clearTimeout(tabReturnCloseTimerRef.current);
                 tabReturnCloseTimerRef.current = setTimeout(() => {
                     tabReturnCloseTimerRef.current = null;
@@ -572,19 +658,6 @@ const GlobalVideoPIP = () => {
                                 liveWin.close();
                             } catch (_) {}
                             cleanupDocPiPState();
-                        } else {
-                            // Returned to Oxypace on a non-room page: hand off smoothly to in-page floating window
-                            try {
-                                liveWin.close();
-                            } catch (_) {}
-                            cleanupDocPiPState();
-                            if (
-                                hasOtherParticipantsRef.current &&
-                                dismissedLocationRef.current !== currentLocationKeyRef.current
-                            ) {
-                                autoOpenedFloatingRef.current = true;
-                                setIsFloatingActive(true);
-                            }
                         }
                     }
 
@@ -596,15 +669,39 @@ const GlobalVideoPIP = () => {
             }
         };
 
+        // Direct Chrome-to-background (Alt+Tab / clicking desktop or another app without switching tabs)
+        const handleWindowBlur = () => {
+            // Defer 120ms to ensure focus did not simply move into an already-open Document PiP window
+            setTimeout(() => {
+                if (document.hasFocus()) return;
+                if (getLiveDocPiPWindow()) return;
+                triggerBackgroundPiPIfActiveGesture();
+            }, 120);
+        };
+
         const handleWindowFocus = () => {
             armMediaSessionAutoPiP();
+            if (tabReturnCloseTimerRef.current) clearTimeout(tabReturnCloseTimerRef.current);
+            tabReturnCloseTimerRef.current = setTimeout(() => {
+                tabReturnCloseTimerRef.current = null;
+                if (!document.hasFocus() || document.visibilityState !== 'visible') return;
+                const liveWin = getLiveDocPiPWindow();
+                if (autoOpenedDocPiPRef.current && liveWin && computeStageVisibleNow(activeChannelId)) {
+                    try {
+                        liveWin.close();
+                    } catch (_) {}
+                    cleanupDocPiPState();
+                }
+            }, 250);
         };
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('blur', handleWindowBlur);
         window.addEventListener('focus', handleWindowFocus);
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('blur', handleWindowBlur);
             window.removeEventListener('focus', handleWindowFocus);
             if (tabReturnCloseTimerRef.current) {
                 clearTimeout(tabReturnCloseTimerRef.current);
@@ -621,7 +718,6 @@ const GlobalVideoPIP = () => {
         isDesktopWeb,
         isConnected,
         activeChannelId,
-        hasOtherParticipants,
         activeChannelName,
         openDocumentPiPWindow,
         openHtmlVideoPiPFallback,
