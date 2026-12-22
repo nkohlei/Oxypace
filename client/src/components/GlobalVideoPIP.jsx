@@ -459,6 +459,7 @@ const GlobalVideoPIP = () => {
             carrierVideo.dataset.autopipCarrier = 'true';
             carrierVideo.autoplay = true;
             carrierVideo.playsInline = true;
+            carrierVideo.autoPictureInPicture = true;
             carrierVideo.muted = false;
             carrierVideo.volume = 1.0;
             carrierVideo.style.cssText =
