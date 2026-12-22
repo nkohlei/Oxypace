@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
 import { subscribeVoiceStageVisibility } from '../utils/voiceStageVisibility';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import axios from 'axios';
 import './GlobalVideoPIP.css';
@@ -131,6 +131,23 @@ const GlobalVideoPIP = () => {
     const [isPipChatOpen, setIsPipChatOpen] = useState(false);
     const [isPipVolumeOpen, setIsPipVolumeOpen] = useState(false);
     const [chatInputText, setChatInputText] = useState('');
+    const [hideSelfView, setHideSelfView] = useState(() => {
+        try {
+            return localStorage.getItem('pip_hide_self_view') === 'true';
+        } catch (_) {
+            return false;
+        }
+    });
+
+    const toggleHideSelfView = () => {
+        setHideSelfView((prev) => {
+            const next = !prev;
+            try {
+                localStorage.setItem('pip_hide_self_view', String(next));
+            } catch (_) {}
+            return next;
+        });
+    };
 
     // Custom participant reordering state
     const [customOrder, setCustomOrder] = useState([]);
@@ -167,9 +184,20 @@ const GlobalVideoPIP = () => {
     const tabReturnCloseTimerRef = useRef(null);
     const autoPipCarrierVideoRef = useRef(null);
 
-    // Mobile: hide self camera. Desktop web: preserve full participant list with local user.
+    // Total real human participants in the room (for accurate header subtitle even when self-view is hidden)
+    const totalRoomParticipantCount = React.useMemo(() => {
+        return (participants || []).filter((p) => p && !String(p.identity || '').endsWith('-screen')).length;
+    }, [participants]);
+
+    // Mobile: hide self camera. Desktop web: honor user's `hideSelfView` preference (still preserving screen-share cards).
     const orderedParticipants = React.useMemo(() => {
-        const list = isNative ? (participants || []).filter(p => !p.isLocal) : (participants || []);
+        const list = (participants || []).filter((p) => {
+            if (!p) return false;
+            const isScreenCard = !!(p.isScreenSharing && String(p.identity || '').endsWith('-screen'));
+            if (isNative && p.isLocal && !isScreenCard) return false;
+            if (!isNative && hideSelfView && p.isLocal && !isScreenCard) return false;
+            return true;
+        });
         if (!customOrder || customOrder.length === 0) return list;
         const copy = [...list];
         return copy.sort((a, b) => {
@@ -180,7 +208,7 @@ const GlobalVideoPIP = () => {
             if (indexB !== -1) return 1;
             return 0;
         });
-    }, [participants, customOrder, isNative]);
+    }, [participants, customOrder, isNative, hideSelfView]);
 
     // Member invite & search states
     const [portalMembers, setPortalMembers] = useState([]);
@@ -998,10 +1026,19 @@ const GlobalVideoPIP = () => {
                                 title="Canlı Odaya Dön"
                             >
                                 <span className="pip-title">{activeRoom?.channelName || 'Canlı Oda'}</span>
-                                <span className="pip-subtitle">{orderedParticipants.length} katılımcı</span>
+                                <span className="pip-subtitle">{totalRoomParticipantCount} katılımcı</span>
                             </div>
                             
                             <div className="pip-header-actions">
+                                {!isNative && (
+                                    <button
+                                        className={`pip-header-btn ${hideSelfView ? 'active' : ''}`}
+                                        onClick={toggleHideSelfView}
+                                        title={hideSelfView ? 'Kendi Görüntümü Göster' : 'Kendi Görüntümü Gizle'}
+                                    >
+                                        {hideSelfView ? <EyeOff size={14} /> : <Eye size={14} />}
+                                    </button>
+                                )}
                                 <button 
                                     className={`pip-header-btn ${isPipInviteOpen ? 'active' : ''}`} 
                                     onClick={() => { setIsPipInviteOpen(!isPipInviteOpen); setIsPipChatOpen(false); setIsPipVolumeOpen(false); }} 
@@ -1170,6 +1207,18 @@ const GlobalVideoPIP = () => {
                                     <VideoRenderer participant={p} className="pip-participant-video" />
                                     
                                     <div className="pip-order-controls">
+                                        {!isNative && p.isLocal && !String(p.identity || '').endsWith('-screen') && (
+                                            <button
+                                                className="pip-order-btn"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    toggleHideSelfView();
+                                                }}
+                                                title="Kendi Görüntümü Gizle"
+                                            >
+                                                <EyeOff size={10} />
+                                            </button>
+                                        )}
                                         {idx > 0 && (
                                             <button className="pip-order-btn" onClick={() => moveParticipant(p.identity, 'up')} title="Yukarı Taşı">
                                                 <ChevronUp size={10} />
@@ -1194,7 +1243,22 @@ const GlobalVideoPIP = () => {
                             ))
                         ) : (
                             <div className="pip-empty">
-                                {isNative ? "Oda boş (Diğer katılımcılar bekleniyor)" : "Oda boş"}
+                                {!isNative && hideSelfView ? (
+                                    <div className="pip-empty-self-hidden">
+                                        <span>Kendi görüntün gizli</span>
+                                        <button
+                                            type="button"
+                                            className="pip-restore-self-btn"
+                                            onClick={toggleHideSelfView}
+                                        >
+                                            <Eye size={12} /> Göster
+                                        </button>
+                                    </div>
+                                ) : isNative ? (
+                                    'Oda boş (Diğer katılımcılar bekleniyor)'
+                                ) : (
+                                    'Oda boş'
+                                )}
                             </div>
                         )}
                     </div>
