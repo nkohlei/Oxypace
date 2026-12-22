@@ -561,34 +561,31 @@
     background: #070a12;
 }
 
-.pip-media-card-bar,
-.pip-media-collapsed-bar {
+.pip-media-card-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
     height: 28px;
-    padding: 0 8px;
+    padding: 0 7px;
     background: rgba(15, 23, 42, 0.96);
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.pip-media-collapsed-bar {
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 9px;
 }
 
 .pip-media-title-wrap {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
     flex: 1;
 }
 
-.pip-media-title-icon {
-    color: #818cf8;
+.pip-media-source-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
+    line-height: 1;
 }
 
 .pip-media-title-text {
@@ -605,6 +602,54 @@
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
+}
+
+.pip-media-volume-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 6px;
+    transition: background 0.16s ease, padding 0.16s ease;
+}
+
+.pip-media-volume-inline.open {
+    background: rgba(255, 255, 255, 0.08);
+    padding: 0 2px 0 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.pip-media-volume-slider {
+    width: 64px;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
+    margin: 0;
+    accent-color: #818cf8;
+}
+
+.pip-media-volume-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1px solid rgba(99, 102, 241, 0.9);
+    cursor: pointer;
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.5);
+}
+
+.pip-media-volume-slider::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1px solid rgba(99, 102, 241, 0.9);
+    cursor: pointer;
 }
 
 .pip-media-action-btn {
@@ -627,21 +672,39 @@
     color: #ffffff;
 }
 
+.pip-media-action-btn.is-open {
+    background: rgba(99, 102, 241, 0.25);
+    border-color: rgba(99, 102, 241, 0.5);
+    color: #ffffff;
+}
+
 .pip-media-action-btn.is-muted {
     background: rgba(239, 68, 68, 0.2);
     border-color: rgba(239, 68, 68, 0.45);
     color: #f87171;
 }
 
-.pip-media-action-btn.pip-media-show-btn {
-    background: rgba(99, 102, 241, 0.24);
-    border-color: rgba(99, 102, 241, 0.45);
-    color: #a5b4fc;
+/* Pulsing/blinking source-icon button in top header ONLY while live media is hidden */
+.pip-header-btn.pip-media-restore-pulse {
+    background: rgba(99, 102, 241, 0.22);
+    border-color: rgba(129, 140, 248, 0.65);
+    animation: pipMediaHiddenPulse 1.5s ease-in-out infinite;
 }
 
-.pip-media-action-btn.pip-media-show-btn:hover {
-    background: rgba(99, 102, 241, 0.4);
-    color: #ffffff;
+.pip-header-btn.pip-media-restore-pulse:hover {
+    background: rgba(99, 102, 241, 0.38);
+    border-color: rgba(165, 180, 252, 0.9);
+}
+
+@keyframes pipMediaHiddenPulse {
+    0%, 100% {
+        opacity: 1;
+        box-shadow: 0 0 0 0 rgba(129, 140, 248, 0.55);
+    }
+    50% {
+        opacity: 0.48;
+        box-shadow: 0 0 8px 1px rgba(129, 140, 248, 0.35);
+    }
 }
 
 /* Vertical Scrollable Participants Container */

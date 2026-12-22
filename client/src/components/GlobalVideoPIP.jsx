@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { getImageUrl } from '../utils/imageUtils';
 import { useRoomInviteStates } from '../hooks/useRoomInviteStates';
 import { subscribeVoiceStageVisibility } from '../utils/voiceStageVisibility';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown, Eye, EyeOff, Film } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Volume2, VolumeX, Shield, Crown, UserPlus, MessageCircle, X, MonitorUp, Search, ChevronUp, ChevronDown, Eye, EyeOff, Film, Tv, Music, Globe } from 'lucide-react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import axios from 'axios';
 import './GlobalVideoPIP.css';
@@ -109,20 +109,174 @@ const findActiveWatchPartyVideo = () => {
     return candidates.find((v) => v.readyState >= 1 && v.videoWidth > 0) || candidates[0];
 };
 
+const getMediaSourceMeta = (watchParty) => {
+    const rawUrl = String(watchParty?.url || '').toLowerCase();
+    const isLiveFlag = Boolean(watchParty?.isLive);
+
+    if (rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be') || rawUrl.includes('youtube-nocookie.com')) {
+        return {
+            key: 'youtube',
+            label: 'YouTube',
+            accent: '#ff0033',
+            renderIcon: (size = 13) => (
+                <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                        d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814Z"
+                        fill="#FF0033"
+                    />
+                    <path d="M9.545 15.568V8.432L15.818 12l-6.273 3.568Z" fill="#FFFFFF" />
+                </svg>
+            ),
+        };
+    }
+
+    if (rawUrl.includes('twitch.tv')) {
+        return {
+            key: 'twitch',
+            label: 'Twitch',
+            accent: '#9146ff',
+            renderIcon: (size = 13) => (
+                <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4.286 2 2 5.714v14.857h5.143V23l2.857-2.429h4L22 12.571V2H4.286Zm15.428 9.714-3.428 3.429h-4.572l-2.857 2.571v-2.571H5.429V4.286h14.285v7.428Z" fill="#9146FF" />
+                    <path d="M16.286 7.143h-1.715v4.571h1.715V7.143Zm-4.572 0H10v4.571h1.714V7.143Z" fill="#FFFFFF" />
+                </svg>
+            ),
+        };
+    }
+
+    if (rawUrl.includes('kick.com')) {
+        return {
+            key: 'kick',
+            label: 'Kick',
+            accent: '#53fc18',
+            renderIcon: (size = 13) => (
+                <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4 3h6v5.5h2.5V6H15V3h5v6h-2.5v2.5H15v1h2.5V15H20v6h-5v-3h-2.5v-2.5H10V21H4V3Z" fill="#53FC18" />
+                </svg>
+            ),
+        };
+    }
+
+    if (rawUrl.includes('vimeo.com')) {
+        return {
+            key: 'vimeo',
+            label: 'Vimeo',
+            accent: '#1ab7ea',
+            renderIcon: (size = 13) => (
+                <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="2" y="2" width="20" height="20" rx="5" fill="#1AB7EA" />
+                    <path d="M17.8 9.2c-.1 2-1.5 4.8-4.2 8.2-2.8 3.6-5.2 5.4-7.1 5.4-1.2 0-2.2-1.1-3-3.3-.5-1.9-1.1-3.8-1.6-5.7-.6-2.2-1.2-3.3-1.9-3.3-.1 0-.7.3-1.5.9l-.9-1.2c1-.9 1.9-1.7 2.9-2.6 1.3-1.1 2.3-1.7 2.9-1.8 1.5-.1 2.5.9 2.9 3.1.4 2.4.7 3.9.8 4.5.4 2 .9 3 1.4 3 .4 0 1-.6 1.8-1.9.8-1.3 1.2-2.3 1.3-2.9.1-1.1-.3-1.6-1.3-1.6-.5 0-1 .1-1.4.3.9-3 2.7-4.5 5.4-4.4 2 .1 2.9 1.3 2.5 3.3Z" transform="scale(0.68) translate(6 4)" fill="#FFFFFF" />
+                </svg>
+            ),
+        };
+    }
+
+    if (rawUrl.includes('tiktok.com')) {
+        return {
+            key: 'tiktok',
+            label: 'TikTok',
+            accent: '#ff0050',
+            renderIcon: (size = 13) => (
+                <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M16.6 5.82A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 1 1-1.84-2.48V9.79a5.68 5.68 0 1 0 4.93 5.61V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3a4.28 4.28 0 0 1-3.24-1.48Z" fill="#FF0050" />
+                </svg>
+            ),
+        };
+    }
+
+    if (
+        rawUrl.includes('soundcloud.com') ||
+        rawUrl.includes('spotify.com') ||
+        /\.(mp3|wav|ogg|flac|m4a|aac)(\?|$)/i.test(rawUrl)
+    ) {
+        return {
+            key: 'music',
+            label: 'Ses / Müzik',
+            accent: '#22c55e',
+            renderIcon: (size = 13) => <Music size={size} color="#22c55e" />,
+        };
+    }
+
+    const isDirectMovie =
+        /\.(mp4|m4v|webm|mkv|mov)(\?|$)/i.test(rawUrl) ||
+        rawUrl.includes('/api/wp-stream/') ||
+        rawUrl.includes('r2.dev') ||
+        rawUrl.includes('/r2-media/') ||
+        ['dailymotion', 'ok.ru', 'vk.com', 'streamtape', 'dood', 'mixdrop', 'fembed', 'vidoza', 'upstream', 'mega.nz', 'drive.google'].some((d) => rawUrl.includes(d));
+
+    if (isDirectMovie) {
+        return {
+            key: 'film',
+            label: 'Film / Video',
+            accent: '#818cf8',
+            renderIcon: (size = 13) => <Film size={size} color="#818cf8" />,
+        };
+    }
+
+    if (isLiveFlag || rawUrl.includes('.m3u8') || rawUrl.includes('.mpd') || rawUrl.includes('/hls/') || rawUrl.includes('/api/proxy')) {
+        return {
+            key: 'live',
+            label: 'Canlı Yayın',
+            accent: '#f43f5e',
+            renderIcon: (size = 13) => <Tv size={size} color="#f43f5e" />,
+        };
+    }
+
+    return {
+        key: 'web',
+        label: 'Canlı Medya',
+        accent: '#38bdf8',
+        renderIcon: (size = 13) => <Globe size={size} color="#38bdf8" />,
+    };
+};
+
 // Desktop Web Live Room Media Card rendered inside the floating PiP window.
-// Supports zero-reload video mirroring via captureStream() for native videos in Document PiP,
-// seamless portal docking for YouTube/iframe/CORS media, and fixed overlay docking in in-page PiP.
+// Supports zero-reload video mirroring via captureStream() for native videos in Document PiP
+// (with automatic black-frame fallback to live portal rendering), direct portal docking for
+// YouTube/iframe media, inline horizontal volume control, and source branding icon.
 const PipWatchPartyMediaCard = React.memo(({
     watchParty,
+    sourceMeta,
     isDocumentPiPActive,
     isMuted,
+    mediaVolume,
     onToggleMute,
+    onChangeVolume,
     onHide,
     isPopoverOpen,
 }) => {
     const mirrorVideoRef = useRef(null);
     const portalSlotRef = useRef(null);
+    const volumeWrapRef = useRef(null);
+    const volumeCloseTimerRef = useRef(null);
     const [renderMode, setRenderMode] = useState(isDocumentPiPActive ? 'checking' : 'inpage');
+    const [isVolumeSliderOpen, setIsVolumeSliderOpen] = useState(false);
+
+    const scheduleVolumeClose = useCallback(() => {
+        if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
+        volumeCloseTimerRef.current = setTimeout(() => {
+            setIsVolumeSliderOpen(false);
+            volumeCloseTimerRef.current = null;
+        }, 3800);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!isVolumeSliderOpen) return undefined;
+        const ownerDoc = volumeWrapRef.current?.ownerDocument || document;
+        const handleOutside = (e) => {
+            if (volumeWrapRef.current && !volumeWrapRef.current.contains(e.target)) {
+                setIsVolumeSliderOpen(false);
+            }
+        };
+        ownerDoc.addEventListener('mousedown', handleOutside);
+        return () => ownerDoc.removeEventListener('mousedown', handleOutside);
+    }, [isVolumeSliderOpen]);
 
     useEffect(() => {
         if (!watchParty?.url) return undefined;
@@ -140,11 +294,29 @@ const PipWatchPartyMediaCard = React.memo(({
         let cancelled = false;
         let capturedStream = null;
         let retryTimer = null;
+        let watchdogTimer = null;
         let boundSourceVideo = null;
         let boundOnReady = null;
 
+        const stopCapturedStream = () => {
+            if (mirrorVideoRef.current) {
+                mirrorVideoRef.current.srcObject = null;
+            }
+            if (capturedStream) {
+                try {
+                    capturedStream.getTracks().forEach((t) => t.stop());
+                } catch (_) {}
+                capturedStream = null;
+            }
+        };
+
         const activatePortalFallback = () => {
             if (cancelled) return;
+            if (watchdogTimer) {
+                clearTimeout(watchdogTimer);
+                watchdogTimer = null;
+            }
+            stopCapturedStream();
             setRenderMode('portal');
             window.__oxypaceDocPipMediaMirrorActive = false;
             if (portalSlotRef.current) {
@@ -157,6 +329,8 @@ const PipWatchPartyMediaCard = React.memo(({
             if (cancelled) return false;
             const srcVideo = findActiveWatchPartyVideo();
             if (!srcVideo) return false;
+            // Require decoded video dimensions before choosing captureStream mirror to prevent black frames
+            if (srcVideo.readyState < 2 || srcVideo.videoWidth <= 0 || srcVideo.ended) return false;
             const captureFn = srcVideo.captureStream || srcVideo.mozCaptureStream;
             if (typeof captureFn !== 'function') return false;
 
@@ -177,6 +351,17 @@ const PipWatchPartyMediaCard = React.memo(({
                     mirrorVideoRef.current.muted = true;
                     mirrorVideoRef.current.play().catch(() => {});
                 });
+
+                // Black-frame watchdog: if captured stream fails to produce painted frames (e.g. backgrounded tab
+                // compositor throttle or CORS/DRM restriction), fall back immediately to direct portal inside pipWin.
+                if (watchdogTimer) clearTimeout(watchdogTimer);
+                watchdogTimer = setTimeout(() => {
+                    if (cancelled) return;
+                    const mv = mirrorVideoRef.current;
+                    if (!mv || mv.videoWidth <= 0 || mv.readyState < 2) {
+                        activatePortalFallback();
+                    }
+                }, 900);
                 return true;
             } catch (_) {
                 return false;
@@ -208,21 +393,14 @@ const PipWatchPartyMediaCard = React.memo(({
         return () => {
             cancelled = true;
             if (retryTimer) clearTimeout(retryTimer);
+            if (watchdogTimer) clearTimeout(watchdogTimer);
             if (boundSourceVideo && boundOnReady) {
                 boundSourceVideo.removeEventListener('loadeddata', boundOnReady);
                 boundSourceVideo.removeEventListener('playing', boundOnReady);
                 boundSourceVideo = null;
                 boundOnReady = null;
             }
-            if (mirrorVideoRef.current) {
-                mirrorVideoRef.current.srcObject = null;
-            }
-            if (capturedStream) {
-                try {
-                    capturedStream.getTracks().forEach((t) => t.stop());
-                } catch (_) {}
-                capturedStream = null;
-            }
+            stopCapturedStream();
             if (portalSlotRef.current && window.__oxypaceDocPipMediaSlot === portalSlotRef.current) {
                 window.__oxypaceDocPipMediaSlot = null;
             }
@@ -240,7 +418,8 @@ const PipWatchPartyMediaCard = React.memo(({
         }
     }, [isDocumentPiPActive, renderMode]);
 
-    const mediaTitle = watchParty?.title || 'Canlı Medya';
+    const mediaTitle = watchParty?.title || sourceMeta?.label || 'Canlı Medya';
+    const effectiveVolume = isMuted ? 0 : mediaVolume;
 
     return (
         <div
@@ -277,27 +456,74 @@ const PipWatchPartyMediaCard = React.memo(({
             </div>
 
             <div className="pip-media-card-bar">
-                <div className="pip-media-title-wrap" title={mediaTitle}>
-                    <Film size={11} className="pip-media-title-icon" />
+                <div className="pip-media-title-wrap" title={`${sourceMeta?.label || 'Medya'} • ${mediaTitle}`}>
+                    <span className="pip-media-source-logo" title={sourceMeta?.label || 'Canlı Medya'}>
+                        {sourceMeta?.renderIcon?.(13)}
+                    </span>
                     <span className="pip-media-title-text">{mediaTitle}</span>
                 </div>
                 <div className="pip-media-bar-actions">
-                    <button
-                        type="button"
-                        className={`pip-media-action-btn ${isMuted ? 'is-muted' : ''}`}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleMute();
+                    <div
+                        ref={volumeWrapRef}
+                        className={`pip-media-volume-inline ${isVolumeSliderOpen ? 'open' : ''}`}
+                        onMouseEnter={() => {
+                            if (isVolumeSliderOpen && volumeCloseTimerRef.current) {
+                                clearTimeout(volumeCloseTimerRef.current);
+                            }
                         }}
-                        title={isMuted ? 'Medya Sesini Aç' : 'Medyayı Sustur'}
+                        onMouseLeave={() => {
+                            if (isVolumeSliderOpen) scheduleVolumeClose();
+                        }}
                     >
-                        {isMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
-                    </button>
+                        {isVolumeSliderOpen && (
+                            <input
+                                type="range"
+                                className="pip-media-volume-slider"
+                                min="0"
+                                max="1"
+                                step="0.02"
+                                value={effectiveVolume}
+                                onClick={(e) => e.stopPropagation()}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onChange={(e) => {
+                                    e.stopPropagation();
+                                    const nextVol = parseFloat(e.target.value);
+                                    onChangeVolume(nextVol);
+                                    scheduleVolumeClose();
+                                }}
+                                aria-label="Medya Ses Düzeyi"
+                            />
+                        )}
+                        <button
+                            type="button"
+                            className={`pip-media-action-btn ${isMuted || effectiveVolume === 0 ? 'is-muted' : ''} ${isVolumeSliderOpen ? 'is-open' : ''}`}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isVolumeSliderOpen) {
+                                    setIsVolumeSliderOpen(true);
+                                    scheduleVolumeClose();
+                                } else {
+                                    onToggleMute();
+                                    scheduleVolumeClose();
+                                }
+                            }}
+                            title={
+                                !isVolumeSliderOpen
+                                    ? 'Medya Ses Düzeyi'
+                                    : (isMuted || effectiveVolume === 0)
+                                        ? 'Medya Sesini Aç'
+                                        : 'Medyayı Sustur'
+                            }
+                        >
+                            {isMuted || effectiveVolume === 0 ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                        </button>
+                    </div>
                     <button
                         type="button"
                         className="pip-media-action-btn"
                         onClick={(e) => {
                             e.stopPropagation();
+                            setIsVolumeSliderOpen(false);
                             onHide();
                         }}
                         title="Medyayı Gizle"
@@ -373,8 +599,9 @@ const GlobalVideoPIP = () => {
         });
     };
 
-    // Desktop Web live room Watch Party media visibility & mute sync inside PiP
+    // Desktop Web live room Watch Party media visibility, volume & mute sync inside PiP
     const hasActiveWatchParty = Boolean(watchParty && watchParty.url);
+    const mediaSourceMeta = React.useMemo(() => getMediaSourceMeta(watchParty), [watchParty?.url, watchParty?.isLive]);
     const [isPipMediaHidden, setIsPipMediaHidden] = useState(false);
     const [isWatchPartyMuted, setIsWatchPartyMuted] = useState(() => {
         try {
@@ -383,6 +610,21 @@ const GlobalVideoPIP = () => {
             return false;
         }
     });
+    const [watchPartyVolume, setWatchPartyVolume] = useState(() => {
+        try {
+            const saved = parseFloat(localStorage.getItem('watchPartyVolume'));
+            return Number.isFinite(saved) ? Math.max(0, Math.min(1, saved)) : 0.5;
+        } catch (_) {
+            return 0.5;
+        }
+    });
+    const lastNonZeroMediaVolRef = useRef(0.5);
+
+    useEffect(() => {
+        if (watchPartyVolume > 0) {
+            lastNonZeroMediaVolRef.current = watchPartyVolume;
+        }
+    }, [watchPartyVolume]);
 
     useEffect(() => {
         if (!hasActiveWatchParty) {
@@ -396,20 +638,45 @@ const GlobalVideoPIP = () => {
             if (typeof e?.detail?.muted === 'boolean') {
                 setIsWatchPartyMuted(e.detail.muted);
             }
+            if (typeof e?.detail?.volume === 'number' && Number.isFinite(e.detail.volume)) {
+                setWatchPartyVolume(Math.max(0, Math.min(1, e.detail.volume)));
+            }
         };
         window.addEventListener('watchparty:muted-changed', handleMutedChanged);
         return () => window.removeEventListener('watchparty:muted-changed', handleMutedChanged);
     }, []);
 
-    const toggleWatchPartyMute = useCallback(() => {
-        setIsWatchPartyMuted((prev) => {
-            const next = !prev;
-            try {
-                window.dispatchEvent(new CustomEvent('watchparty:set-muted', { detail: { muted: next } }));
-            } catch (_) {}
-            return next;
-        });
+    const handleChangeWatchPartyVolume = useCallback((nextVol) => {
+        const clamped = Math.max(0, Math.min(1, nextVol));
+        const nextMuted = clamped <= 0;
+        setWatchPartyVolume(clamped);
+        setIsWatchPartyMuted(nextMuted);
+        try {
+            window.dispatchEvent(new CustomEvent('watchparty:set-volume', {
+                detail: { volume: clamped, muted: nextMuted }
+            }));
+        } catch (_) {}
     }, []);
+
+    const toggleWatchPartyMute = useCallback(() => {
+        setIsWatchPartyMuted((prevMuted) => {
+            const nextMuted = !prevMuted;
+            if (!nextMuted && watchPartyVolume <= 0) {
+                const restoreVol = lastNonZeroMediaVolRef.current > 0 ? lastNonZeroMediaVolRef.current : 0.5;
+                setWatchPartyVolume(restoreVol);
+                try {
+                    window.dispatchEvent(new CustomEvent('watchparty:set-volume', {
+                        detail: { volume: restoreVol, muted: false }
+                    }));
+                } catch (_) {}
+            } else {
+                try {
+                    window.dispatchEvent(new CustomEvent('watchparty:set-muted', { detail: { muted: nextMuted } }));
+                } catch (_) {}
+            }
+            return nextMuted;
+        });
+    }, [watchPartyVolume]);
 
     const togglePipMediaHidden = useCallback(() => {
         setIsPipMediaHidden((prev) => !prev);
@@ -1304,13 +1571,13 @@ const GlobalVideoPIP = () => {
                             </div>
                             
                             <div className="pip-header-actions">
-                                {showDesktopPipMedia && (
+                                {showDesktopPipMedia && isPipMediaHidden && (
                                     <button
-                                        className={`pip-header-btn ${isPipMediaHidden ? 'active' : ''}`}
+                                        className="pip-header-btn pip-media-restore-pulse"
                                         onClick={togglePipMediaHidden}
-                                        title={isPipMediaHidden ? 'Canlı Medyayı Göster' : 'Canlı Medyayı Gizle'}
+                                        title={`${mediaSourceMeta.label} medyasını göster`}
                                     >
-                                        <Film size={14} />
+                                        {mediaSourceMeta.renderIcon(14)}
                                     </button>
                                 )}
                                 {!isNative && (
@@ -1480,54 +1747,19 @@ const GlobalVideoPIP = () => {
                         </div>
                     )}
 
-                    {showDesktopPipMedia && (
+                    {showDesktopPipMedia && !isPipMediaHidden && (
                         <div className="pip-media-pinned-wrap">
-                            {!isPipMediaHidden ? (
-                                <PipWatchPartyMediaCard
-                                    watchParty={watchParty}
-                                    isDocumentPiPActive={isDocumentPiPActive}
-                                    isMuted={isWatchPartyMuted}
-                                    onToggleMute={toggleWatchPartyMute}
-                                    onHide={togglePipMediaHidden}
-                                    isPopoverOpen={isAnyPipPopoverOpen}
-                                />
-                            ) : (
-                                <div
-                                    className="pip-media-collapsed-bar"
-                                    onMouseDown={(e) => e.stopPropagation()}
-                                >
-                                    <div className="pip-media-title-wrap" title={watchParty?.title || 'Canlı Medya'}>
-                                        <Film size={11} className="pip-media-title-icon" />
-                                        <span className="pip-media-title-text">
-                                            {watchParty?.title || 'Canlı Medya'}
-                                        </span>
-                                    </div>
-                                    <div className="pip-media-bar-actions">
-                                        <button
-                                            type="button"
-                                            className={`pip-media-action-btn ${isWatchPartyMuted ? 'is-muted' : ''}`}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                toggleWatchPartyMute();
-                                            }}
-                                            title={isWatchPartyMuted ? 'Medya Sesini Aç' : 'Medyayı Sustur'}
-                                        >
-                                            {isWatchPartyMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="pip-media-action-btn pip-media-show-btn"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                togglePipMediaHidden();
-                                            }}
-                                            title="Medyayı Göster"
-                                        >
-                                            <Eye size={12} />
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
+                            <PipWatchPartyMediaCard
+                                watchParty={watchParty}
+                                sourceMeta={mediaSourceMeta}
+                                isDocumentPiPActive={isDocumentPiPActive}
+                                isMuted={isWatchPartyMuted}
+                                mediaVolume={watchPartyVolume}
+                                onToggleMute={toggleWatchPartyMute}
+                                onChangeVolume={handleChangeWatchPartyVolume}
+                                onHide={togglePipMediaHidden}
+                                isPopoverOpen={isAnyPipPopoverOpen}
+                            />
                         </div>
                     )}
 

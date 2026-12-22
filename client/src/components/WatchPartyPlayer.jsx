@@ -310,7 +310,7 @@ const getProxiedUrl = (url) => {
   return `${baseUrl}/api/media/${encodeURIComponent(url)}`;
 };
 
-const WatchPartyPlayer = () => {
+const WatchPartyPlayer = ({ inDocPip = false }) => {
     const { 
         watchParty, 
         startWatchParty,
@@ -1312,6 +1312,15 @@ const WatchPartyPlayer = () => {
     const [ytFallbackTier, setYtFallbackTier] = useState(0);
     const platformAutoRetryRef = useRef(false);
     const directYtIframeRef = useRef(null);
+    const directYtInitialConfigRef = useRef({ key: null, src: '' });
+
+    const postYouTubeCommand = useCallback((func, args = []) => {
+        const win = directYtIframeRef.current?.contentWindow;
+        if (!win) return;
+        try {
+            win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+        } catch (_) {}
+    }, []);
 
     const triggerReconnect = () => {
         if (reconnectTimerRef.current) return;
@@ -1322,7 +1331,7 @@ const WatchPartyPlayer = () => {
         }, 3000);
     };
 
-    // Apply volume and muted changes to native video element and save to localStorage
+    // Apply volume and muted changes to native video element, direct YT iframe, and localStorage
     useEffect(() => {
         if (videoRef.current) {
             videoRef.current.volume = volume;
@@ -1331,14 +1340,8 @@ const WatchPartyPlayer = () => {
             if ('webkitPreservesPitch' in videoRef.current) videoRef.current.webkitPreservesPitch = true;
             if ('mozPreservesPitch' in videoRef.current) videoRef.current.mozPreservesPitch = true;
         }
-        if (directYtIframeRef.current?.contentWindow) {
-            try {
-                directYtIframeRef.current.contentWindow.postMessage(
-                    JSON.stringify({ event: 'command', func: localMuted ? 'mute' : 'unMute', args: [] }),
-                    '*'
-                );
-            } catch (_) {}
-        }
+        postYouTubeCommand('setVolume', [Math.round(Math.max(0, Math.min(1, volume)) * 100)]);
+        postYouTubeCommand(localMuted || volume === 0 ? 'mute' : 'unMute', []);
         localStorage.setItem('watchPartyVolume', volume.toString());
         localStorage.setItem('watchPartyMuted', localMuted.toString());
         try {
@@ -1346,9 +1349,15 @@ const WatchPartyPlayer = () => {
                 detail: { muted: localMuted, volume }
             }));
         } catch (_) {}
-    }, [volume, localMuted]);
+    }, [volume, localMuted, postYouTubeCommand]);
 
-    // Allow external controls (e.g. Desktop Web floating PiP window) to mute/unmute media cleanly
+    // Sync play/pause & large seeks to direct YouTube iframe (used in Document PiP & tier-2 fallback)
+    useEffect(() => {
+        if (!directYtIframeRef.current?.contentWindow) return;
+        postYouTubeCommand(watchParty?.isPlaying ? 'playVideo' : 'pauseVideo', []);
+    }, [watchParty?.isPlaying, postYouTubeCommand]);
+
+    // Allow external controls (e.g. Desktop Web floating PiP window) to adjust mute & volume cleanly
     useEffect(() => {
         const handleExternalMute = (e) => {
             const detail = e?.detail || {};
@@ -1358,8 +1367,24 @@ const WatchPartyPlayer = () => {
                 setLocalMuted(detail.muted);
             }
         };
+        const handleExternalVolume = (e) => {
+            const detail = e?.detail || {};
+            if (typeof detail.volume === 'number' && !Number.isNaN(detail.volume)) {
+                const clamped = Math.max(0, Math.min(1, detail.volume));
+                setVolume(clamped);
+                if (typeof detail.muted === 'boolean') {
+                    setLocalMuted(detail.muted);
+                } else {
+                    setLocalMuted(clamped <= 0);
+                }
+            }
+        };
         window.addEventListener('watchparty:set-muted', handleExternalMute);
-        return () => window.removeEventListener('watchparty:set-muted', handleExternalMute);
+        window.addEventListener('watchparty:set-volume', handleExternalVolume);
+        return () => {
+            window.removeEventListener('watchparty:set-muted', handleExternalMute);
+            window.removeEventListener('watchparty:set-volume', handleExternalVolume);
+        };
     }, []);
 
     // Reset states when the URL changes
@@ -3929,11 +3954,46 @@ const WatchPartyPlayer = () => {
                                  referrerPolicy="strict-origin-when-cross-origin"
                              />
                           ) : isPlatform ? (
-                            isYouTube && youtubeVideoId && ytFallbackTier >= 2 ? (
+                            isYouTube && youtubeVideoId && (inDocPip || ytFallbackTier >= 2) ? (() => {
+                              // Freeze iframe src per video/mount so sync updates never reload the iframe;
+                              // live play/pause/mute/volume are pushed smoothly via YouTube postMessage API.
+                              const cacheKey = `${youtubeVideoId}-${inDocPip ? 'docpip' : 'main'}-${platformReloadKey}`;
+                              if (directYtInitialConfigRef.current.key !== cacheKey) {
+                                  const baseTime = typeof watchParty?.currentTime === 'number' ? watchParty.currentTime : 0;
+                                  const refTs = watchParty?.serverTimestamp || watchParty?.lastUpdated;
+                                  const elapsed = (watchParty?.isPlaying && !watchParty?.isLive && refTs)
+                                      ? Math.max(0, (getServerNow() - refTs) / 1000)
+                                      : 0;
+                                  const startSec = Math.floor(baseTime + elapsed);
+                                  const safeOrig = getSafeYouTubeOrigin();
+                                  const params = new URLSearchParams({
+                                      autoplay: watchParty?.isPlaying ? '1' : '0',
+                                      enablejsapi: '1',
+                                      playsinline: '1',
+                                      rel: '0',
+                                      modestbranding: '1',
+                                      iv_load_policy: '3',
+                                      mute: (localMuted || volume === 0) ? '1' : '0',
+                                  });
+                                  if (inDocPip) {
+                                      params.set('controls', '0');
+                                  }
+                                  if (startSec > 1) {
+                                      params.set('start', String(startSec));
+                                  }
+                                  if (safeOrig) {
+                                      params.set('origin', safeOrig);
+                                  }
+                                  directYtInitialConfigRef.current = {
+                                      key: cacheKey,
+                                      src: `https://www.youtube-nocookie.com/embed/${youtubeVideoId}?${params.toString()}`,
+                                  };
+                              }
+                              return (
                               <iframe
                                   ref={directYtIframeRef}
-                                  key={`yt-direct-${youtubeVideoId}-${platformReloadKey}`}
-                                  src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=${watchParty.isPlaying ? 1 : 0}&enablejsapi=1&playsinline=1&rel=0&modestbranding=1${Math.floor(watchParty.currentTime || 0) > 1 ? `&start=${Math.floor(watchParty.currentTime || 0)}` : ''}`}
+                                  key={`yt-direct-${cacheKey}`}
+                                  src={directYtInitialConfigRef.current.src}
                                   width="100%"
                                   height="100%"
                                   frameBorder="0"
@@ -3944,9 +4004,19 @@ const WatchPartyPlayer = () => {
                                   onLoad={() => {
                                       setIsReady(true);
                                       setPlatformError(null);
+                                      const syncDirectYt = () => {
+                                          postYouTubeCommand('setVolume', [Math.round(Math.max(0, Math.min(1, volume)) * 100)]);
+                                          postYouTubeCommand(localMuted || volume === 0 ? 'mute' : 'unMute', []);
+                                          if (watchPartyRef.current?.isPlaying) {
+                                              postYouTubeCommand('playVideo', []);
+                                          }
+                                      };
+                                      syncDirectYt();
+                                      setTimeout(syncDirectYt, 350);
                                   }}
                               />
-                            ) : (
+                              );
+                            })() : (
                             <>
                               <ReactPlayer
                                   key={`${normalizedPlatformUrl}-t${ytFallbackTier}-${platformReloadKey}`}
@@ -4425,9 +4495,14 @@ export const GlobalWatchPartyWrapper = () => {
 
     if (!watchParty || !watchParty.url) return null;
 
-    const isRoomVisible = !!(coords?.visible && coords.mode === 'room' && coords.width > 0 && coords.height > 0);
-    const isPipDockedInPage = !!(coords?.visible && coords.mode === 'pip' && coords.width > 0 && coords.height > 0);
-    const isDocPipPortaled = !isRoomVisible && !!(docPipMediaSlot && docPipMediaSlot.isConnected && !docPipMediaSlot.ownerDocument?.defaultView?.closed);
+    const isDocPipPortaled = !!(
+        docPipMediaSlot &&
+        docPipMediaSlot.isConnected &&
+        docPipMediaSlot.ownerDocument?.defaultView &&
+        !docPipMediaSlot.ownerDocument.defaultView.closed
+    );
+    const isRoomVisible = !isDocPipPortaled && !!(coords?.visible && coords.mode === 'room' && coords.width > 0 && coords.height > 0);
+    const isPipDockedInPage = !isDocPipPortaled && !!(coords?.visible && coords.mode === 'pip' && coords.width > 0 && coords.height > 0);
     const isVisible = isRoomVisible || isPipDockedInPage;
 
     // NEVER mount YouTube / ReactPlayer inside an offscreen 1x1 hidden container on initial load:
@@ -4450,7 +4525,7 @@ export const GlobalWatchPartyWrapper = () => {
                     background: '#000000',
                 }}
             >
-                <WatchPartyPlayer />
+                <WatchPartyPlayer inDocPip={true} />
             </div>,
             docPipMediaSlot
         );
