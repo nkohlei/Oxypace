@@ -635,10 +635,19 @@ const PipWatchPartyMediaCard = React.memo(({
 });
 
 const DEFAULT_PIP_WIDTH = 280;
-const MAX_AUTO_VISIBLE_CARDS = 5;
+const MAX_AUTO_VISIBLE_FRAMES = 5;
 
-const computePipCardHeight = (innerWidth, cardCount = 1) => {
-    if (cardCount >= MAX_AUTO_VISIBLE_CARDS) {
+const shouldUseCompactFiveMode = (totalFrames) => {
+    if (totalFrames < MAX_AUTO_VISIBLE_FRAMES) return false;
+    if (typeof window === 'undefined') return false;
+    const avail = window.screen?.availHeight || window.innerHeight || 900;
+    // On compact laptop displays (< 920px available height), slightly tighten 5-card height so all 5 still fit;
+    // on standard 1080p+ monitors, keep full 152px cards since 5 full frames fit cleanly.
+    return avail < 920;
+};
+
+const computePipCardHeight = (innerWidth, totalFrames = 1) => {
+    if (shouldUseCompactFiveMode(totalFrames)) {
         return Math.round(Math.max(118, Math.min(380, 26 + 0.36 * innerWidth)));
     }
     return Math.round(Math.max(152, Math.min(420, 42 + 0.42 * innerWidth)));
@@ -656,12 +665,17 @@ const computePipTargetHeight = ({
     isInPageFloating = false,
 }) => {
     const innerWidth = Math.max(220, width - 20);
-    const isFiveMode = cardCount >= MAX_AUTO_VISIBLE_CARDS;
-    const topPad = isInPageFloating && hasVisibleMedia ? 44 : (isFiveMode ? 8 : 10);
-    const bottomPad = isFiveMode ? 8 : 10;
-    const gap = isFiveMode ? 6 : 8;
-    const safeCards = Math.min(Math.max(0, cardCount), MAX_AUTO_VISIBLE_CARDS);
-    const cardH = computePipCardHeight(innerWidth, cardCount);
+    const totalRequestedFrames = Math.max(0, cardCount) + (hasVisibleMedia ? 1 : 0);
+    const cappedTotalFrames = Math.min(totalRequestedFrames, MAX_AUTO_VISIBLE_FRAMES);
+    const safeCards = hasVisibleMedia
+        ? Math.max(0, cappedTotalFrames - 1)
+        : cappedTotalFrames;
+
+    const isCompactFive = shouldUseCompactFiveMode(cappedTotalFrames);
+    const topPad = isInPageFloating && hasVisibleMedia ? 44 : (isCompactFive ? 8 : 10);
+    const bottomPad = isCompactFive ? 8 : 10;
+    const gap = isCompactFive ? 6 : 8;
+    const cardH = computePipCardHeight(innerWidth, cappedTotalFrames);
     const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerWidth) : 0;
 
     let contentH = 0;
@@ -682,12 +696,11 @@ const computePipTargetHeight = ({
     const maxAvail = typeof window !== 'undefined'
         ? Math.max(
             220,
-            Math.min(
-                Math.floor(screenAvail * 0.78),
-                isInPageFloating ? Math.max(220, window.innerHeight - 48) : 680
-            )
+            isInPageFloating
+                ? Math.max(220, window.innerHeight - 48)
+                : Math.max(220, screenAvail - 60)
         )
-        : 680;
+        : 880;
 
     return Math.max(176, Math.min(rawHeight, maxAvail));
 };
@@ -1057,13 +1070,14 @@ const GlobalVideoPIP = () => {
             pendingAutoResizeRef.current = true;
             if (targetInnerH > afterH + 24) {
                 const innerW = Math.max(220, currentInnerW - 20);
-                const isFive = cardCount >= MAX_AUTO_VISIBLE_CARDS;
-                const cardH = computePipCardHeight(innerW, cardCount);
-                const gapPx = isFive ? 6 : 8;
-                const padPx = isFive ? 16 : 20;
+                const totalFrames = Math.min(cardCount + (hasVisibleMedia ? 1 : 0), MAX_AUTO_VISIBLE_FRAMES);
+                const isCompactFive = shouldUseCompactFiveMode(totalFrames);
+                const cardH = computePipCardHeight(innerW, totalFrames);
+                const gapPx = isCompactFive ? 6 : 8;
+                const padPx = isCompactFive ? 16 : 20;
                 const mediaH = hasVisibleMedia ? computePipMediaCardHeight(innerW) + gapPx : 0;
                 const fitCards = Math.max(0, Math.floor((afterH - padPx - mediaH + gapPx) / (cardH + gapPx)));
-                const targetCards = Math.min(cardCount, MAX_AUTO_VISIBLE_CARDS);
+                const targetCards = hasVisibleMedia ? Math.max(0, totalFrames - 1) : totalFrames;
                 const hiddenCount = Math.max(1, targetCards - fitCards);
                 setPendingDocPipExpand({ targetHeight: targetInnerH, hiddenCount });
             } else {
@@ -2232,7 +2246,7 @@ const GlobalVideoPIP = () => {
                         </div>
                     )}
 
-                    <div className={`pip-vertical-participants-container custom-scrollbar ${!isNative && orderedParticipants.length >= MAX_AUTO_VISIBLE_CARDS ? 'fit-five-cards' : ''}`}>
+                    <div className={`pip-vertical-participants-container custom-scrollbar ${!isNative && shouldUseCompactFiveMode(orderedParticipants.length + (showDesktopPipMedia && !isPipMediaHidden ? 1 : 0)) ? 'fit-five-cards' : ''}`}>
                         {showDesktopPipMedia && !isPipMediaHidden && (
                             <PipWatchPartyMediaCard
                                 watchParty={watchParty}
