@@ -27,15 +27,54 @@ import {
 import './MobileVersionHistory.css';
 
 // --------------------------------------------------------------------------
-// TÜM MOBİL DERLEME VE SÜRÜM GEÇMİŞİ VERİTABANI (v2.0.0 -> v2.7.0)
+// TÜM MOBİL DERLEME VE SÜRÜM GEÇMİŞİ VERİTABANI (v2.0.0 -> v2.7.1)
 // --------------------------------------------------------------------------
 export const MOBILE_VERSIONS_DATA = [
+    {
+        version: 'v2.7.1',
+        versionCode: 272,
+        releaseDate: '23 Aralık 2026',
+        commitHash: 'HEAD',
+        status: 'active',
+        title: 'Canlı Oda Davetlerinde Native Reddet Butonu & 10 Dakikalık Davet Koruması, Senkronize Oda Davet Geri Sayımı ve Modern Çerçeveli "Portalları Keşfet!" Yönlendirmesi',
+        summary: 'Oxypace Android 2.7.1 sürümüyle canlı oda davet bildirimleri yerel Android seviyesinde güçlendirildi. Gelen görüntülü/sesli oda davet bildirimlerine doğrudan "Reddet" aksiyon butonu eklendi; daveti reddeden kullanıcıya 10 dakika boyunca başka kullanıcıların davet göndermesi engelleniyor. Canlı oda içindeki davet penceresinde gönderilen davetlerin geri sayımı tüm oda katılımcıları arasında gerçek zamanlı olarak senkronize edildi. Ayrıca "Portalları Keşfet!" yönlendirme etiketi yalnızca portal menü barı ekranında görünecek şekilde izole edilip neon efekt olmadan modern çerçeveli tasarıma taşındı; Keşfet butonu diğer sayfalarda renkli ve parlayan hareketli görünümünü koruyor.',
+        category: 'feature',
+        apkSize: '21.0 MB',
+        targetSdk: 'Android 14+ (API 34-36)',
+        architecture: 'arm64-v8a / universal',
+        highlights: [
+            'Native Android Canlı Oda Davet "Reddet" Aksiyonu: Bildirim panelinden tek dokunuşla canlı oda davetini reddetme ve 10 dakikalık küresel davet engelleme koruması (CallActionReceiver & OxypaceMessagingService)',
+            'Oda Geneli Senkronize Davet Geri Sayımı: Bir kullanıcıya gönderilen canlı oda davetinin bekleme sayacı odadaki tüm katılımcılarda eşzamanlı görünür, üst üste davet gönderimini engeller',
+            'İzole & Modern "Portalları Keşfet!" Etiketi: Mesajlar, kanal akışı ve açılır alt pencerelerin (PortalInfoModal vb.) üzerinde asla çıkmaz; yalnızca portal menü ekranında modern çerçeveli kart olarak görünür',
+            'Parlayan Renkli Keşfet Butonu & Platform İyileştirmeleri: Neon parıltı olmadan şık renk geçişli ve parıltılı Keşfet pusulası; ayrıca Web/Desktop canlı oda yüzen PiP ve R2 bulut medya yönetim altyapısıyla tam uyum'
+        ],
+        changes: [
+            { type: 'feat', text: 'Native Davet Reddetme & 10 dk Koruma: CallActionReceiver.java, OxypaceMessagingService.java, voiceInviteManager.js, routes/voice.js, VoiceInviteBanner.jsx ve Notifications.jsx ile bildirimden reddetme ve 10 dakikalık küresel davet engeli eklendi.' },
+            { type: 'feat', text: 'Senkronize Davet Geri Sayımı: useRoomInviteStates.js, VoiceChannel.jsx, ConferenceChannel.jsx ve GlobalVideoPIP.jsx ile oda genelinde ortak davet geri sayımı sağlandı.' },
+            { type: 'ui', text: 'Modern Çerçeveli "Portalları Keşfet!" & İzolasyon: PortalSidebar.jsx/.css ile etiket yalnızca portal menü barına kilitlendi; mesajlar, kanal içi ve modal/bottom-sheet üzerinde görünmesi engellendi, neon gölge kaldırıldı.' }
+        ],
+        otaUpdates: [
+            { version: '2.7.1-ota.1', date: '23 Aralık 2026', commit: 'HEAD', summary: 'v2.7.1 (versionCode 272) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
+        ],
+        affectedFiles: [
+            'android/app/build.gradle',
+            'android/app/src/main/java/com/oxypace/app/CallActionReceiver.java',
+            'android/app/src/main/java/com/oxypace/app/OxypaceMessagingService.java',
+            'utils/voiceInviteManager.js',
+            'routes/voice.js',
+            'client/src/hooks/useRoomInviteStates.js',
+            'client/src/components/VoiceInviteBanner.jsx',
+            'client/src/components/PortalSidebar.jsx',
+            'client/src/components/PortalSidebar.css'
+        ],
+        filesModified: 22
+    },
     {
         version: 'v2.7.0',
         versionCode: 271,
         releaseDate: '19 Aralık 2026',
-        commitHash: 'HEAD',
-        status: 'active',
+        commitHash: 'bd3a501',
+        status: 'stable',
         title: 'Bağlantıyı Aç Bildirim Aksiyonu, Arka Plan Ses Süre Çizgisi & Başa Sar, Büyük Harici Dosya Paylaşımı, Gizli Portal Kartı & Dış Erişim Kontrolü',
         summary: 'Oxypace Android 2.7.0 ile cihaz bildirimleri ve harici paylaşım altyapısı baştan güçlendirildi. Bağlantılı portal post bildirimlerinde ham URL yerine doğrudan "Bağlantıyı Aç" aksiyon butonu eklendi. Arka planda sesli post dinlerken Android bildirim panelindeki süre çizgisi (seekbar) akıcı şekilde ilerleyip sürüklenebilir hale getirildi ve ses bittiğinde bildirim gizlenmeden "Başa Sar" tekrar oynatma butonuyla erişilebilir kaldı. Galeri veya diğer uygulamalardan paylaşılan büyük/uzun videolar ve dosyalar arka plan akışı ve parçalı okuma ile sorunsuz aktarılıyor. Ayrıca güvenlik soruları & eski adım adım tanıtım kaldırıldı; hareketli "Portalları Keşfet!" etiketi, hoşgeldin e-postası, silinmeyen mobil sürüm & canlı IP cihaz yüklülük takibi, kanal varsayılan bildirim ayarları, üye olunmayan gizli portalların her yerden kart penceresi olarak açılması ve gizli portal gönderilerinde sahip kontrollü dış erişim izni eklendi.',
         category: 'feature',
@@ -55,7 +94,10 @@ export const MOBILE_VERSIONS_DATA = [
             { type: 'feat', text: 'Platform İyileştirmeleri: Güvenlik soruları ve eski tanıtım kaldırıldı; "Portalları Keşfet!" etiketi, hoşgeldin e-postası, silinmeyen mobil sürüm & canlı IP cihaz takibi, kanal varsayılan bildirimleri, gizli portal kartı modalı ve dış erişim izni eklendi.' }
         ],
         otaUpdates: [
-            { version: '2.7.0-ota.1', date: '19 Aralık 2026', commit: 'HEAD', summary: 'v2.7.0 (versionCode 271) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
+            { version: '2.7.0-ota.4', date: '23 Aralık 2026', commit: '5542f66', summary: '"Portalları Keşfet!" etiketi yalnızca portal menü barı ekranına sınırlandırıldı; mesajlar, kanal akışı ve alt pencereler üzerinde çıkması engellendi, neon kaldırılarak modern çerçeveli tasarıma geçildi.' },
+            { version: '2.7.0-ota.3', date: '22 Aralık 2026', commit: 'af42404', summary: 'Canlı oda davet penceresindeki geri sayım tüm oda katılımcıları arasında gerçek zamanlı senkronize edildi.' },
+            { version: '2.7.0-ota.2', date: '22 Aralık 2026', commit: 'a2bcecf', summary: 'Canlı oda davet bildirimlerine Reddet butonu ve reddeden kullanıcılar için 10 dakikalık küresel davet engeli eklendi.' },
+            { version: '2.7.0-ota.1', date: '19 Aralık 2026', commit: 'bd3a501', summary: 'v2.7.0 (versionCode 271) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
         ],
         affectedFiles: [
             'android/app/build.gradle',

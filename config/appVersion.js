@@ -1,17 +1,17 @@
 export const APP_VERSION_CONFIG = {
-    latestVersion: '2.7.0',
-    versionCode: 271,
-    minSupportedVersionCode: 271,
-    otaVersion: '2.7.0-ota.4',
+    latestVersion: '2.7.1',
+    versionCode: 272,
+    minSupportedVersionCode: 272,
+    otaVersion: '2.7.1-ota.1',
     silentOta: true,
-    builtinOtaVersion: '2.7.0-ota.1',
+    builtinOtaVersion: '2.7.1-ota.1',
     otaBundleUrl: 'https://api.oxypace.com.tr/downloads/bundle.zip',
-    otaMinNativeVersionCode: 271,
+    otaMinNativeVersionCode: 272,
     downloadUrl: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
     fallbackDownloadUrl: 'https://api.oxypace.com.tr/downloads/oxypace.apk',
     forceUpdate: true,
     changelog:
-        'Oxypace 2.7.0: Bağlantılı post bildirimlerinde "Bağlantıyı Aç" butonu, arka plan ses oynatıcı bildiriminde akıcı süre çizgisi (seekbar) kontrolü ve bitişte "Başa Sar" tekrar oynatma butonu, galeri ve harici uygulamalardan büyük/uzun dosya paylaşım desteği, gizli portal kartı penceresi ve gönderi dış erişim kontrolü, kanal varsayılan bildirim ayarları, "Portalları Keşfet!" yönlendirmesi, hoşgeldin e-postası ve güvenlik sorularının kaldırılması.',
+        'Oxypace 2.7.1: Canlı oda davet bildirimlerinde native "Reddet" aksiyon butonu ve reddedilen kullanıcılar için 10 dakikalık küresel davet koruması, canlı odada tüm katılımcılar arasında senkronize davet geri sayımı, yalnızca portal menüsünde görünen modern çerçeveli "Portalları Keşfet!" yönlendirme etiketi ve parlayan Keşfet butonu.',
 };
 
 export default APP_VERSION_CONFIG;
