@@ -11,7 +11,7 @@ import { isPerfLiteActive } from '../utils/performanceMode';
 import { getImageUrl, getAvatarUrl, handleAvatarImageError, DEFAULT_PORTAL_AVATAR } from '../utils/imageUtils';
 import { prefetchPortal, prefetchExplore, prefetchInbox } from '../utils/bootPrefetch';
 import { preloadPortals } from '../utils/preloadUtils';
-import { MessageSquare, Compass, Plus, Save, ArrowUpDown, Sparkles } from 'lucide-react';
+import { MessageSquare, Compass, Plus, Save, ArrowUpDown, Sparkles, ChevronRight } from 'lucide-react';
 import './PortalSidebar.css';
 
 const PortalUploadRing = memo(({ portalId }) => {
@@ -113,8 +113,10 @@ const PortalSidebar = () => {
     const discoverBtnRef = useRef(null);
     const [discoverCalloutPos, setDiscoverCalloutPos] = useState(null);
 
-    // Show "Portalları Keşfet!" animated pointer only for users who have no joined portals other than Oxypace Tanıtım
-    const shouldShowDiscoverGuide = useMemo(() => {
+    // Eligible only for users who have no joined portals other than Oxypace Tanıtım
+    // Keeps the Discover button itself highlighted across pages, while the floating label
+    // is strictly limited to the Portal menu screen (never over Messages, channel feeds, or modals).
+    const isDiscoverGuideEligible = useMemo(() => {
         if (!isAuthenticated || !user || user.isBot) return false;
         if (isReordering || location.pathname === '/search') return false;
 
@@ -139,17 +141,49 @@ const PortalSidebar = () => {
         return namedPortals.some((p) => /Oxypace\s*Tan[ıi]t[ıi]m/i.test(String(p.name || '')));
     }, [isAuthenticated, user, orderedPortals, isReordering, location.pathname]);
 
+    const isOnPortalRoute = location.pathname.startsWith('/portal/');
+    const canShowDiscoverCallout = isDiscoverGuideEligible && isOnPortalRoute && !showCreateModal;
+
     useEffect(() => {
-        if (!shouldShowDiscoverGuide) {
+        if (!canShowDiscoverCallout) {
             setDiscoverCalloutPos(null);
             return;
         }
+
+        let rafId = null;
+
         const updatePos = () => {
             const el = discoverBtnRef.current;
             if (!el) {
                 setDiscoverCalloutPos(null);
                 return;
             }
+
+            const isMobileView = window.innerWidth <= 768;
+            // On mobile, show ONLY on the Portal menu bar screen (never inside channel post feeds or voice rooms)
+            if (isMobileView && mobileChannelOpen) {
+                setDiscoverCalloutPos(null);
+                return;
+            }
+
+            const wrapper = el.closest('.portal-sidebar-wrapper');
+            if (isMobileView && wrapper && !wrapper.classList.contains('mobile-show-sidebar') && !wrapper.classList.contains('sidebar-open')) {
+                setDiscoverCalloutPos(null);
+                return;
+            }
+
+            // Never float over any open modal, sheet, lightbox, or dialog
+            const blockingModal = document.querySelector(
+                '.bottom-sheet-overlay, .portal-info-modal-overlay, .modal-overlay, .portal-settings-overlay, .portal-notifications-overlay, .invite-modal-overlay, .lightbox-overlay, .create-portal-modal-overlay, .report-modal-overlay, [role="dialog"]'
+            );
+            if (blockingModal) {
+                const mStyle = window.getComputedStyle(blockingModal);
+                if (mStyle.display !== 'none' && mStyle.visibility !== 'hidden' && Number(mStyle.opacity) > 0) {
+                    setDiscoverCalloutPos(null);
+                    return;
+                }
+            }
+
             const rect = el.getBoundingClientRect();
             const isVisible =
                 rect.width > 0 &&
@@ -162,22 +196,52 @@ const PortalSidebar = () => {
                 setDiscoverCalloutPos(null);
                 return;
             }
-            setDiscoverCalloutPos({
-                top: Math.round(rect.top + rect.height / 2),
-                left: Math.round(rect.right + 10),
+
+            // Real hit-test check: ensure the Discover button itself is not occluded by another view/overlay
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const hitEl = document.elementFromPoint(centerX, centerY);
+            if (hitEl && !el.contains(hitEl) && !hitEl.closest('.portal-sidebar')) {
+                setDiscoverCalloutPos(null);
+                return;
+            }
+
+            const nextTop = Math.round(rect.top + rect.height / 2);
+            const nextLeft = Math.round(rect.right + 12);
+            setDiscoverCalloutPos((prev) =>
+                prev && prev.top === nextTop && prev.left === nextLeft
+                    ? prev
+                    : { top: nextTop, left: nextLeft }
+            );
+        };
+
+        const scheduleUpdate = () => {
+            if (rafId !== null) return;
+            rafId = requestAnimationFrame(() => {
+                rafId = null;
+                updatePos();
             });
         };
 
         updatePos();
-        const t1 = setTimeout(updatePos, 180);
-        const t2 = setTimeout(updatePos, 420);
-        window.addEventListener('resize', updatePos, { passive: true });
+        const t1 = setTimeout(updatePos, 140);
+        const t2 = setTimeout(updatePos, 380);
+        const observer = new MutationObserver(scheduleUpdate);
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+        });
+        window.addEventListener('resize', scheduleUpdate, { passive: true });
         return () => {
+            if (rafId !== null) cancelAnimationFrame(rafId);
             clearTimeout(t1);
             clearTimeout(t2);
-            window.removeEventListener('resize', updatePos);
+            observer.disconnect();
+            window.removeEventListener('resize', scheduleUpdate);
         };
-    }, [shouldShowDiscoverGuide, isSidebarOpen, mobileChannelOpen, location.pathname]);
+    }, [canShowDiscoverCallout, isSidebarOpen, mobileChannelOpen, location.pathname]);
 
     useEffect(() => {
         // Collect and merge portals from both user.portals and user.joinedPortals
@@ -463,7 +527,7 @@ const PortalSidebar = () => {
                     <div
                         ref={discoverBtnRef}
                         id="tour-step-discover"
-                        className={`sidebar-item ${isActive('/search') ? 'active' : ''} ${shouldShowDiscoverGuide ? 'discover-guide-highlight' : ''}`}
+                        className={`sidebar-item ${isActive('/search') ? 'active' : ''} ${isDiscoverGuideEligible ? 'discover-guide-highlight' : ''}`}
                         onClick={() => handleNavigation('/search')}
                         onMouseEnter={prefetchExplore}
                         onPointerDown={prefetchExplore}
@@ -504,8 +568,8 @@ const PortalSidebar = () => {
                 </div>
             </div>
 
-            {/* Animated "Portalları Keşfet!" pointer callout for brand-new users */}
-            {shouldShowDiscoverGuide && discoverCalloutPos && createPortal(
+            {/* Modern framed "Portalları Keşfet!" pointer callout — strictly over the Portal menu bar */}
+            {canShowDiscoverCallout && discoverCalloutPos && createPortal(
                 <button
                     type="button"
                     className="discover-guide-callout"
@@ -517,8 +581,11 @@ const PortalSidebar = () => {
                     aria-label="Portalları Keşfet"
                 >
                     <span className="discover-guide-arrow" aria-hidden="true" />
-                    <Sparkles size={14} strokeWidth={2.3} className="discover-guide-sparkle" />
+                    <span className="discover-guide-icon-pill" aria-hidden="true">
+                        <Sparkles size={13} strokeWidth={2.3} className="discover-guide-sparkle" />
+                    </span>
                     <span className="discover-guide-text">Portalları Keşfet!</span>
+                    <ChevronRight size={14} strokeWidth={2.4} className="discover-guide-chevron" aria-hidden="true" />
                 </button>,
                 document.body
             )}
