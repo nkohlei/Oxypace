@@ -31,19 +31,28 @@ const VideoRenderer = React.memo(({ participant, className }) => {
         const el = videoRef.current;
         if (!el) return;
 
-        if (rawTrack && (participant?.isCameraOn || participant?.isScreenSharing)) {
+        const resumePlay = () => {
+            if (el && el.srcObject && el.paused) {
+                el.play().catch(() => {});
+            }
+        };
+
+        if (rawTrack && rawTrack.readyState !== 'ended' && (participant?.isCameraOn || participant?.isScreenSharing)) {
+            el.muted = true;
+            el.playsInline = true;
+            el.autoplay = true;
             const currentStream = el.srcObject;
             if (currentStream && currentStream.getVideoTracks?.()[0]?.id === rawTrack.id && currentStream.active) {
-                if (el.paused) el.play().catch(() => {});
-                return;
-            }
-
-            if (typeof rawTrackObj?.attach === 'function') {
+                resumePlay();
+            } else if (typeof rawTrackObj?.attach === 'function') {
                 rawTrackObj.attach(el);
             } else {
                 el.srcObject = new MediaStream([rawTrack]);
                 el.play().catch(e => console.warn("[PiP] Video play error:", e));
             }
+            el.addEventListener('loadedmetadata', resumePlay);
+            el.addEventListener('canplay', resumePlay);
+            rawTrack.addEventListener?.('unmute', resumePlay);
         } else {
             if (typeof rawTrackObj?.detach === 'function') {
                 rawTrackObj.detach(el);
@@ -53,13 +62,16 @@ const VideoRenderer = React.memo(({ participant, className }) => {
         }
 
         return () => {
+            el.removeEventListener('loadedmetadata', resumePlay);
+            el.removeEventListener('canplay', resumePlay);
+            rawTrack?.removeEventListener?.('unmute', resumePlay);
             if (typeof rawTrackObj?.detach === 'function') {
                 rawTrackObj.detach(el);
             } else if (el) {
                 el.srcObject = null;
             }
         };
-    }, [rawTrack?.id, participant?.isCameraOn, participant?.isScreenSharing]);
+    }, [rawTrack?.id, rawTrack?.readyState, participant?.isCameraOn, participant?.isScreenSharing]);
 
     if ((participant?.isCameraOn || participant?.isScreenSharing) && rawTrack) {
         const shouldContain = participant?.isScreenSharing || !!participant?.screenShareTrack || isPortraitStream;

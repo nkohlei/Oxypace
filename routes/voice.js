@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { protect } from '../middleware/auth.js';
 import Portal from '../models/Portal.js';
@@ -34,6 +35,43 @@ const getLiveKitConfig = () => {
     }
 
     return { LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL, LIVEKIT_HTTP_URL };
+};
+
+// Helper: Build dynamic ICE servers with time-limited RFC 8489 HMAC-SHA1 TURN credentials
+const TURN_TTL_SEC = 12 * 60 * 60; // 12 hours
+
+const buildIceServers = (userId) => {
+    const servers = [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+    ];
+
+    const turnSecret = (process.env.TURN_SECRET || '').trim();
+    const turnDomain = (process.env.TURN_DOMAIN || 'api.oxypace.com.tr').trim();
+    const expiresAt = Math.floor(Date.now() / 1000) + TURN_TTL_SEC;
+
+    if (turnSecret && turnDomain) {
+        const cleanUid = String(userId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'anon';
+        const username = `${expiresAt}:${cleanUid}`;
+        const credential = crypto.createHmac('sha1', turnSecret).update(username).digest('base64');
+
+        servers.push(
+            {
+                urls: [
+                    `turns:${turnDomain}:80?transport=tcp`,
+                    `turn:${turnDomain}:80?transport=tcp`,
+                    `turn:${turnDomain}:3478?transport=udp`,
+                    `turn:${turnDomain}:3478?transport=tcp`,
+                    `turns:${turnDomain}:5349?transport=tcp`,
+                ],
+                username,
+                credential,
+            }
+        );
+    }
+
+    return { iceServers: servers, expiresAt: expiresAt * 1000 };
 };
 
 // Helper: Generate a unique room name from portal+channel IDs
@@ -122,6 +160,7 @@ router.post('/token', protect, async (req, res) => {
         const token = await at.toJwt();
 
         const roomData = getVoiceRoomData(roomName);
+        const { iceServers, expiresAt: iceServersExpiresAt } = buildIceServers(req.user._id);
 
         res.json({
             token,
@@ -133,11 +172,27 @@ router.post('/token', protect, async (req, res) => {
             channelName: channel.name,
             startedAt: roomData ? roomData.startedAt : null,
             serverNow: Date.now(),
-            consensusRule: portal.liveRoomSettings?.watchPartyConsensusRule || 'all'
+            consensusRule: portal.liveRoomSettings?.watchPartyConsensusRule || 'all',
+            iceServers,
+            iceServersExpiresAt,
         });
     } catch (error) {
         console.error('Voice token generation error:', error);
         res.status(500).json({ message: 'Failed to generate voice token' });
+    }
+});
+
+/**
+ * GET /api/voice/ice-servers
+ * Issue fresh ephemeral HMAC-SHA1 TURN/STUN ICE server credentials for WebRTC connections
+ */
+router.get('/ice-servers', protect, (req, res) => {
+    try {
+        const { iceServers, expiresAt } = buildIceServers(req.user._id);
+        res.json({ iceServers, expiresAt });
+    } catch (error) {
+        console.error('ICE server generation error:', error);
+        res.status(500).json({ message: 'Failed to generate ICE servers' });
     }
 });
 

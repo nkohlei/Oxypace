@@ -46,8 +46,33 @@ try {
         if (!voiceCode.includes('isRemoteMuted={p.isMuted}')) {
             fail('WebRTC-Guard', 'Missing isRemoteMuted prop on AudioTrackPlayer in VoiceContext.jsx');
         }
+        if (voiceCode.includes('openrelay.metered.ca')) {
+            fail('WebRTC-Guard', 'Dead public TURN server openrelay.metered.ca detected in VoiceContext.jsx! Use dynamic /api/voice/ice-servers.');
+        }
+        if (!voiceCode.includes('makingOffer') || !voiceCode.includes('ignoreOffer') || !voiceCode.includes("type: 'rollback'")) {
+            fail('WebRTC-Guard', 'W3C Perfect Negotiation state machine (makingOffer/ignoreOffer/rollback) missing in VoiceContext.jsx!');
+        }
+        if (!voiceCode.includes('rebuildPeerConnection')) {
+            fail('WebRTC-Guard', 'Stage-2 hard PeerConnection self-healing (rebuildPeerConnection) missing in VoiceContext.jsx!');
+        }
+        if (!voiceCode.includes('/api/voice/ice-servers')) {
+            fail('WebRTC-Guard', 'Dynamic TURN credential refresh (/api/voice/ice-servers) missing in VoiceContext.jsx!');
+        }
+        const joinIdx = voiceCode.indexOf("safeEmit('voice:join'");
+        const setRoomIdx = voiceCode.indexOf('_setActiveRoom({');
+        if (setRoomIdx === -1 || joinIdx === -1 || setRoomIdx > joinIdx) {
+            fail('WebRTC-Guard', 'Race condition: _setActiveRoom() MUST run before safeEmit(\'voice:join\') in VoiceContext.jsx!');
+        }
+
+        const voiceRoutePath = path.join(rootDir, 'routes/voice.js');
+        if (fs.existsSync(voiceRoutePath)) {
+            const routeCode = fs.readFileSync(voiceRoutePath, 'utf8');
+            if (!routeCode.includes('buildIceServers') || !routeCode.includes("router.get('/ice-servers'")) {
+                fail('WebRTC-Guard', 'Missing buildIceServers or GET /api/voice/ice-servers in routes/voice.js!');
+            }
+        }
         if (!hasErrors) {
-            pass('WebRTC-Guard', 'Bidirectional Audio/Video Unified Plan invariants verified.');
+            pass('WebRTC-Guard', 'Bidirectional Unified Plan, Perfect Negotiation, dynamic HMAC TURN, and self-healing invariants verified.');
         }
     } else {
         fail('WebRTC-Guard', 'client/src/context/VoiceContext.jsx not found!');
@@ -103,10 +128,12 @@ try {
         const coreFiles = [
             'client/src/context/VoiceContext.jsx',
             'client/src/context/AuthContext.jsx',
+            'client/src/context/SocketContext.jsx',
             'client/src/pages/Portal.jsx',
             'client/src/pages/Settings.jsx',
             'client/src/components/VoiceChannel.jsx',
             'client/src/components/ConferenceChannel.jsx',
+            'client/src/components/GlobalVideoPIP.jsx',
         ];
         let gitModified = [];
         try {

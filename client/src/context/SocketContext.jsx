@@ -72,6 +72,7 @@ export const SocketProvider = ({ children }) => {
             timeout: 20000,
             withCredentials: true,
             secure: true,
+            auth: (cb) => cb({ token: localStorage.getItem('token') || '' }),
             autoConnect: !!(localStorage.getItem('token')), // Only connect if token exists
         });
 

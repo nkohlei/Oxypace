@@ -54,7 +54,8 @@ export const MOBILE_VERSIONS_DATA = [
             { type: 'ui', text: 'Modern Çerçeveli "Portalları Keşfet!" & İzolasyon: PortalSidebar.jsx/.css ile etiket yalnızca portal menü barına kilitlendi; mesajlar, kanal içi ve modal/bottom-sheet üzerinde görünmesi engellendi, neon gölge kaldırıldı.' }
         ],
         otaUpdates: [
-            { version: '2.7.1-ota.1', date: '23 Aralık 2026', commit: 'HEAD', summary: 'v2.7.1 (versionCode 272) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
+            { version: '2.7.1-ota.2', date: '25 Aralık 2026', commit: 'HEAD', summary: 'Canlı görüntülü konuşma altyapısı tamamen yenilendi: Ölü genel TURN sunucusu kaldırılarak OCI Frankfurt üzerinde Oxypace’e özel dinamik HMAC-SHA1 Coturn TURN/TURNS sunucusuna geçildi; W3C Perfect Negotiation (makingOffer/ignoreOffer/rollback), 2 aşamalı kendini onaran ICE + sert bağlantı yenileme, yarışsız oda katılımı ve video oynatıcı kare kurtarma eklendi.' },
+            { version: '2.7.1-ota.1', date: '23 Aralık 2026', commit: '004355c', summary: 'v2.7.1 (versionCode 272) imzalı taban derleme ve ilk uyumlu canlı OTA paketi.' }
         ],
         affectedFiles: [
             'android/app/build.gradle',

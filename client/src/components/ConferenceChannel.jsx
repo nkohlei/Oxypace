@@ -25,37 +25,48 @@ const VideoRenderer = ({ track, isLocal, className }) => {
 
     React.useEffect(() => {
         const el = videoEl.current;
-        if (!el || !rawTrack) return;
+        if (!el || !rawTrack || rawTrack.readyState === 'ended') return;
+
+        const resumePlay = () => {
+            if (el && el.srcObject && el.paused) {
+                el.play().catch(() => {});
+            }
+        };
+
+        el.muted = true;
+        el.playsInline = true;
+        el.autoplay = true;
 
         const currentTrack = el.srcObject?.getVideoTracks?.()[0];
         if (currentTrack && currentTrack.id === rawTrack.id && el.srcObject?.active) {
-            if (el.paused) el.play().catch(() => {});
-            return;
-        }
-
-        if (typeof track.attach === 'function') {
+            resumePlay();
+        } else if (typeof track.attach === 'function') {
             track.attach(el);
         } else if (track instanceof MediaStream) {
             if (el.srcObject !== track) {
                 el.srcObject = track;
             }
+            resumePlay();
         } else if (rawTrack) {
             el.srcObject = new MediaStream([rawTrack]);
+            resumePlay();
         }
 
-        const playPromise = el.play?.();
-        if (playPromise !== undefined) {
-            playPromise.catch(() => {});
-        }
+        el.addEventListener('loadedmetadata', resumePlay);
+        el.addEventListener('canplay', resumePlay);
+        rawTrack.addEventListener?.('unmute', resumePlay);
 
         return () => {
+            el.removeEventListener('loadedmetadata', resumePlay);
+            el.removeEventListener('canplay', resumePlay);
+            rawTrack?.removeEventListener?.('unmute', resumePlay);
             if (typeof track?.detach === 'function') {
                 track.detach(el);
             } else if (el) {
                 el.srcObject = null;
             }
         };
-    }, [trackId]);
+    }, [trackId, rawTrack?.readyState]);
 
     return (
         <video 

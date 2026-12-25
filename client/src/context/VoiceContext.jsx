@@ -25,28 +25,12 @@ export const useVoice = () => {
 
 export const useActiveVoiceRoom = () => useContext(VoiceRoomMetaContext);
 
-// WebRTC ICE configuration (STUN + free public TURN servers for mobile carrier NAT traversal)
-const iceServers = [
+// Base STUN servers used before /api/voice/token delivers fresh ephemeral HMAC-SHA1 TURN credentials.
+// Public free TURN relays are NEVER hardcoded here; Oxypace dedicated Coturn credentials are minted dynamically.
+const DEFAULT_ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun3.l.google.com:19302' },
-    { urls: 'stun:stun4.l.google.com:19302' },
-    {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-    },
-    {
-        urls: 'turn:openrelay.metered.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-    },
-    {
-        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-    }
+    { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
 // Helper to create a 1fps, 16x16 black canvas video track as placeholder
@@ -228,6 +212,10 @@ const prioritizeVideoCodec = (sdp, qualityMode = 'saver') => {
 export const VoiceProvider = ({ children }) => {
     const { socket } = useSocket();
     const { user } = useAuth();
+    const userRef = useRef(user);
+    useEffect(() => {
+        userRef.current = user;
+    }, [user]);
 
     // Core states
     const [activeRoom, setActiveRoom] = useState(null); // { portalId, channelId, roomName, channelName, roomMode, userRole }
@@ -485,6 +473,91 @@ export const VoiceProvider = ({ children }) => {
     const candidateQueuesRef = useRef(new Map()); // userId -> [RTCIceCandidate]
     const iceRestartTimersRef = useRef(new Map()); // userId -> timeoutId
     const lastIceRestartAtRef = useRef(new Map()); // userId -> timestamp ms
+    // Dynamic ICE servers & W3C Perfect Negotiation per-peer state machine
+    const iceServersRef = useRef(DEFAULT_ICE_SERVERS);
+    const iceServersExpiresAtRef = useRef(0);
+    const peerMetaRef = useRef(new Map()); // userId -> { makingOffer, ignoreOffer, isSettingRemoteAnswerPending, iceRestartAttempts, connectedOnce, stuckTimer }
+    const rosterReceivedRef = useRef(false);
+    const rosterWatchdogRef = useRef(null);
+    const getOrCreatePCRef = useRef(null);
+    const renegotiatePeerRef = useRef(null);
+
+    const getPeerMeta = useCallback((uid) => {
+        const key = String(uid || '');
+        if (!peerMetaRef.current.has(key)) {
+            peerMetaRef.current.set(key, {
+                makingOffer: false,
+                ignoreOffer: false,
+                isSettingRemoteAnswerPending: false,
+                iceRestartAttempts: 0,
+                connectedOnce: false,
+                stuckTimer: null,
+            });
+        }
+        return peerMetaRef.current.get(key);
+    }, []);
+
+    const cleanupPeerConnection = useCallback((uid, { preserveState = false } = {}) => {
+        const key = String(uid || '');
+        const iceTimer = iceRestartTimersRef.current.get(key);
+        if (iceTimer) {
+            clearTimeout(iceTimer);
+            iceRestartTimersRef.current.delete(key);
+        }
+        const meta = peerMetaRef.current.get(key);
+        if (meta?.stuckTimer) {
+            clearTimeout(meta.stuckTimer);
+            meta.stuckTimer = null;
+        }
+        peerMetaRef.current.delete(key);
+        pendingRenegotiateRef.current.delete(key);
+        lastIceRestartAtRef.current.delete(key);
+
+        const existingPc = peerConnectionsRef.current.get(key);
+        if (existingPc) {
+            try {
+                existingPc.onnegotiationneeded = null;
+                existingPc.oniceconnectionstatechange = null;
+                existingPc.onconnectionstatechange = null;
+                existingPc.onicecandidate = null;
+                existingPc.ontrack = null;
+                existingPc.ondatachannel = null;
+                existingPc.close();
+            } catch (_) {}
+            peerConnectionsRef.current.delete(key);
+        }
+        const dc = watchDataChannelsRef.current.get(key);
+        if (dc) {
+            try { dc.close(); } catch (_) {}
+            watchDataChannelsRef.current.delete(key);
+        }
+        remoteTracksRef.current.delete(key);
+        candidateQueuesRef.current.delete(key);
+        if (!preserveState) {
+            remoteStatesRef.current.delete(key);
+        }
+    }, []);
+
+    const refreshIceServers = useCallback(async (force = false) => {
+        const now = Date.now();
+        const hasTurn = Array.isArray(iceServersRef.current) && iceServersRef.current.some((s) => {
+            const urls = Array.isArray(s?.urls) ? s.urls.join(',') : String(s?.urls || '');
+            return urls.includes('turn:') || urls.includes('turns:');
+        });
+        if (!force && hasTurn && iceServersExpiresAtRef.current > now + 10 * 60 * 1000) {
+            return iceServersRef.current;
+        }
+        try {
+            const res = await axios.get('/api/voice/ice-servers', { timeout: 6000 });
+            if (Array.isArray(res.data?.iceServers) && res.data.iceServers.length > 0) {
+                iceServersRef.current = res.data.iceServers;
+                iceServersExpiresAtRef.current = Number(res.data.expiresAt) || (now + 11 * 60 * 60 * 1000);
+            }
+        } catch (err) {
+            console.warn('[WebRTC] ICE server refresh fallback to existing list:', err?.message || err);
+        }
+        return iceServersRef.current;
+    }, []);
 
     // NTP Server Clock Offset Ref (ms)
     const serverOffsetRef = useRef(0);
@@ -1021,34 +1094,85 @@ export const VoiceProvider = ({ children }) => {
         };
     }, [enumerateDevices]);
 
-    // Renegotiate a specific WebRTC peer connection
+    // Renegotiate a specific WebRTC peer connection using W3C Perfect Negotiation makingOffer lock
     const renegotiatePeer = useCallback(async (targetUserId, options = {}) => {
-        const pc = peerConnectionsRef.current.get(targetUserId);
-        if (!pc) return;
+        const key = String(targetUserId || '');
+        const pc = peerConnectionsRef.current.get(key);
+        if (!pc || pc.signalingState === 'closed' || pc.connectionState === 'closed') return;
+        const meta = getPeerMeta(key);
+        if (meta.makingOffer || pc.signalingState !== 'stable') {
+            pendingRenegotiateRef.current.add(key);
+            console.log(`[WebRTC] renegotiatePeer queued for ${key} (makingOffer=${meta.makingOffer}, state=${pc.signalingState})`);
+            return;
+        }
+        pendingRenegotiateRef.current.delete(key);
+        meta.makingOffer = true;
         try {
+            console.log(`[WebRTC] Starting renegotiation for peer ${key}${options.iceRestart ? ' (iceRestart)' : ''}`);
+            const offer = await pc.createOffer(options.iceRestart ? { iceRestart: true } : undefined);
             if (pc.signalingState !== 'stable') {
-                pendingRenegotiateRef.current.add(targetUserId);
-                console.log(`[WebRTC] renegotiatePeer queued for ${targetUserId} because state is ${pc.signalingState}`);
+                pendingRenegotiateRef.current.add(key);
                 return;
             }
-            pendingRenegotiateRef.current.delete(targetUserId);
-            console.log(`[WebRTC] Starting renegotiation for peer ${targetUserId}${options.iceRestart ? ' (iceRestart)' : ''}`);
-            const offer = await pc.createOffer(options.iceRestart ? { iceRestart: true } : undefined);
             const prioritizedOffer = prioritizeVideoCodec(offer.sdp, callQualityModeRef.current);
             await pc.setLocalDescription({ type: 'offer', sdp: prioritizedOffer });
             const currentRoom = activeRoomRef.current;
             if (currentRoom) {
                 safeEmit('voice:video-offer', {
                     roomName: currentRoom.roomName,
-                    targetUserId,
+                    targetUserId: key,
                     sdp: prioritizedOffer
                 });
-                console.log(`[Socket] video-offer gönderildi to ${targetUserId}`);
+                console.log(`[Socket] video-offer gönderildi to ${key}`);
             }
         } catch (err) {
-            console.error(`Renegotiation failed for ${targetUserId}:`, err);
+            console.error(`Renegotiation failed for ${key}:`, err);
+        } finally {
+            meta.makingOffer = false;
         }
-    }, [safeEmit]);
+    }, [safeEmit, getPeerMeta]);
+
+    useEffect(() => {
+        renegotiatePeerRef.current = renegotiatePeer;
+    }, [renegotiatePeer]);
+
+    // Stage-2 Self-Healing: Cleanly tear down a permanently stalled/failed RTCPeerConnection and rebuild fresh
+    const rebuildPeerConnection = useCallback(async (targetUserId, { notifyPeer = true } = {}) => {
+        const cleanTarget = String(targetUserId || '');
+        const curRoom = activeRoomRef.current;
+        if (!cleanTarget || !curRoom) return;
+
+        const isStillInRoom = rawParticipantsRef.current.some((p) => String(p.userId) === cleanTarget);
+        if (!isStillInRoom) return;
+
+        console.log(`[WebRTC Self-Heal] Hard rebuilding RTCPeerConnection for ${cleanTarget} (notifyPeer=${notifyPeer})`);
+        cleanupPeerConnection(cleanTarget, { preserveState: true });
+
+        if (notifyPeer) {
+            safeEmit('voice:ice-restart-request', {
+                roomName: curRoom.roomName,
+                targetUserId: cleanTarget,
+                hard: true,
+            });
+        }
+
+        await refreshIceServers(false);
+        if (!activeRoomRef.current || activeRoomRef.current.roomName !== curRoom.roomName) return;
+
+        const localUid = String(userRef.current?._id || '');
+        const isOfferer = localUid ? localUid.localeCompare(cleanTarget) < 0 : true;
+        if (typeof getOrCreatePCRef.current === 'function') {
+            getOrCreatePCRef.current(cleanTarget, isOfferer);
+            if (isOfferer && typeof renegotiatePeerRef.current === 'function') {
+                setTimeout(() => {
+                    if (activeRoomRef.current && peerConnectionsRef.current.has(cleanTarget)) {
+                        renegotiatePeerRef.current(cleanTarget);
+                    }
+                }, 150);
+            }
+        }
+        updateParticipantList();
+    }, [cleanupPeerConnection, safeEmit, refreshIceServers, updateParticipantList]);
 
     const triggerIceRestart = useCallback((targetUserId) => {
         const cleanTarget = String(targetUserId || '');
@@ -1058,22 +1182,32 @@ export const VoiceProvider = ({ children }) => {
 
         const now = Date.now();
         const lastAt = lastIceRestartAtRef.current.get(cleanTarget) || 0;
-        if (now - lastAt < 4000) return;
+        if (now - lastAt < 3500) return;
         lastIceRestartAtRef.current.set(cleanTarget, now);
 
-        const localUid = String(user?._id || '');
+        const meta = getPeerMeta(cleanTarget);
+        meta.iceRestartAttempts = (meta.iceRestartAttempts || 0) + 1;
+
+        // Escalate to Stage-2 Hard Rebuild if soft ICE restarts failed or signaling is wedged
+        if (meta.iceRestartAttempts >= 3 || pc.signalingState !== 'stable') {
+            rebuildPeerConnection(cleanTarget, { notifyPeer: true });
+            return;
+        }
+
+        const localUid = String(userRef.current?._id || '');
         const isOfferer = localUid ? localUid.localeCompare(cleanTarget) < 0 : true;
         if (isOfferer && pc.signalingState === 'stable') {
-            console.log(`[WebRTC ICE Restart] Initiating iceRestart offer for ${cleanTarget}`);
+            console.log(`[WebRTC ICE Restart] Initiating iceRestart offer #${meta.iceRestartAttempts} for ${cleanTarget}`);
             renegotiatePeer(cleanTarget, { iceRestart: true });
         } else {
-            console.log(`[WebRTC ICE Restart] Requesting peer ${cleanTarget} to run iceRestart`);
+            console.log(`[WebRTC ICE Restart] Requesting peer ${cleanTarget} to run iceRestart #${meta.iceRestartAttempts}`);
             safeEmit('voice:ice-restart-request', {
                 roomName: curRoom.roomName,
                 targetUserId: cleanTarget,
+                hard: false,
             });
         }
-    }, [user, renegotiatePeer, safeEmit]);
+    }, [renegotiatePeer, safeEmit, getPeerMeta, rebuildPeerConnection]);
 
     // Renegotiate all WebRTC connections (e.g. after adding screen share or camera)
     const renegotiateAll = useCallback(async () => {
@@ -1100,18 +1234,37 @@ export const VoiceProvider = ({ children }) => {
 
     // WebRTC connection builder
     const getOrCreatePC = useCallback((targetUserId, isOfferCreator) => {
-        if (peerConnectionsRef.current.has(targetUserId)) {
-            return peerConnectionsRef.current.get(targetUserId);
+        const cleanTarget = String(targetUserId || '');
+        if (peerConnectionsRef.current.has(cleanTarget)) {
+            return peerConnectionsRef.current.get(cleanTarget);
         }
 
-        console.log(`[WebRTC] Creating new RTCPeerConnection for user ${targetUserId}. IsOfferCreator: ${isOfferCreator}`);
+        const activeIceServers = (Array.isArray(iceServersRef.current) && iceServersRef.current.length > 0)
+            ? iceServersRef.current
+            : DEFAULT_ICE_SERVERS;
+        console.log(`[WebRTC] Creating new RTCPeerConnection for user ${cleanTarget}. IsOfferCreator: ${isOfferCreator} (iceServers: ${activeIceServers.length})`);
         const pc = new RTCPeerConnection({
-            iceServers,
-            iceCandidatePoolSize: 8,
+            iceServers: activeIceServers,
+            iceCandidatePoolSize: 6,
             bundlePolicy: 'max-bundle',
             rtcpMuxPolicy: 'require'
         });
-        peerConnectionsRef.current.set(targetUserId, pc);
+        peerConnectionsRef.current.set(cleanTarget, pc);
+        const meta = getPeerMeta(cleanTarget);
+
+        // Initial connection watchdog: if ICE never reaches connected within 11s, self-heal automatically
+        if (meta.stuckTimer) clearTimeout(meta.stuckTimer);
+        meta.stuckTimer = setTimeout(() => {
+            meta.stuckTimer = null;
+            const livePc = peerConnectionsRef.current.get(cleanTarget);
+            if (!livePc || livePc !== pc || !activeRoomRef.current) return;
+            const iceSt = livePc.iceConnectionState;
+            const connSt = livePc.connectionState;
+            if (iceSt !== 'connected' && iceSt !== 'completed' && connSt !== 'connected') {
+                console.warn(`[WebRTC Watchdog] Peer ${cleanTarget} stalled (ice=${iceSt}, conn=${connSt}, sig=${livePc.signalingState}) — triggering recovery`);
+                triggerIceRestart(cleanTarget);
+            }
+        }, 11000);
 
         // Bind ultra-low-latency P2P DataChannel ('watch-sync') for instant (<15ms) Watch Party pause/play/seek
         const bindWatchDataChannel = (dc) => {
@@ -1265,37 +1418,23 @@ export const VoiceProvider = ({ children }) => {
             }
         }
 
-        // Bind onnegotiationneeded to trigger renegotiation automatically
-        // Uses activeRoomRef.current to avoid stale closure — always reads the latest activeRoom value
+        // Bind onnegotiationneeded through W3C Perfect Negotiation makingOffer lock (prevents double-offer glare)
         pc.onnegotiationneeded = async () => {
             try {
-                // To avoid glare/collision on initial track addition, only the designated offer creator
-                // initiates offers unless connection has active screen stream or is stable renegotiating.
-                if (pc.signalingState !== 'stable') {
-                    console.log(`[WebRTC] onnegotiationneeded ignored because signalingState is ${pc.signalingState}`);
+                const peerMeta = getPeerMeta(targetUserId);
+                if (peerMeta.makingOffer || pc.signalingState !== 'stable') {
+                    console.log(`[WebRTC] onnegotiationneeded deferred for ${targetUserId} (makingOffer=${peerMeta.makingOffer}, state=${pc.signalingState})`);
                     return;
                 }
                 const isScreenLive = screenStreamRef.current?.getVideoTracks().some(t => t.readyState === 'live');
                 const isCameraLive = localStreamRef.current?.getVideoTracks().some(t => !t.isPlaceholder && t.readyState === 'live');
                 const isMicLive = localStreamRef.current?.getAudioTracks().some(t => !t.isPlaceholder && t.readyState === 'live');
-                if (!isOfferCreator && !isScreenLive && !isCameraLive && !isMicLive) {
-                    console.log(`[WebRTC] onnegotiationneeded ignored for idle non-offer creator ${targetUserId}`);
+                if (!isOfferCreator && !peerMeta.connectedOnce && !isScreenLive && !isCameraLive && !isMicLive) {
+                    console.log(`[WebRTC] onnegotiationneeded ignored for initial non-offerer ${targetUserId}`);
                     return;
                 }
-                console.log(`[WebRTC] onnegotiationneeded triggered for user ${targetUserId}`);
-                const offer = await pc.createOffer();
-                const prioritizedOffer = prioritizeVideoCodec(offer.sdp, callQualityModeRef.current);
-                await pc.setLocalDescription({ type: 'offer', sdp: prioritizedOffer });
-                const currentRoom = activeRoomRef.current;
-                if (currentRoom) {
-                    safeEmit('voice:video-offer', {
-                        roomName: currentRoom.roomName,
-                        targetUserId,
-                        sdp: prioritizedOffer
-                    });
-                    console.log(`[Socket] renegotiation video-offer sent to ${targetUserId}`);
-                } else {
-                    console.warn(`[WebRTC] onnegotiationneeded: activeRoom is null, cannot send offer to ${targetUserId}`);
+                if (typeof renegotiatePeerRef.current === 'function') {
+                    await renegotiatePeerRef.current(targetUserId);
                 }
             } catch (err) {
                 console.error(`[WebRTC] Negotiation offer generation failed for user ${targetUserId}:`, err);
@@ -1310,12 +1449,23 @@ export const VoiceProvider = ({ children }) => {
             }
         };
 
-        // Monitor ICE & Connection State Changes with automatic ICE restart recovery
+        const markPeerConnected = () => {
+            clearIceTimer();
+            const peerMeta = getPeerMeta(targetUserId);
+            peerMeta.connectedOnce = true;
+            peerMeta.iceRestartAttempts = 0;
+            if (peerMeta.stuckTimer) {
+                clearTimeout(peerMeta.stuckTimer);
+                peerMeta.stuckTimer = null;
+            }
+        };
+
+        // Monitor ICE & Connection State Changes with 2-stage automatic ICE restart + hard rebuild recovery
         pc.oniceconnectionstatechange = () => {
             const state = pc.iceConnectionState;
             console.log(`[WebRTC Log] ICE Connection State changed for ${targetUserId}: ${state}`);
             if (state === 'connected' || state === 'completed') {
-                clearIceTimer();
+                markPeerConnected();
             } else if (state === 'disconnected') {
                 clearIceTimer();
                 const tid = setTimeout(() => {
@@ -1324,7 +1474,7 @@ export const VoiceProvider = ({ children }) => {
                     if (livePc && (livePc.iceConnectionState === 'disconnected' || livePc.iceConnectionState === 'failed')) {
                         triggerIceRestart(targetUserId);
                     }
-                }, 3500);
+                }, 2500);
                 iceRestartTimersRef.current.set(targetUserId, tid);
             } else if (state === 'failed') {
                 clearIceTimer();
@@ -1342,7 +1492,7 @@ export const VoiceProvider = ({ children }) => {
                 clearIceTimer();
                 triggerIceRestart(targetUserId);
             } else if (pc.connectionState === 'connected') {
-                clearIceTimer();
+                markPeerConnected();
                 updateParticipantList();
             }
         };
@@ -1425,19 +1575,12 @@ export const VoiceProvider = ({ children }) => {
                 }
             } else if (event.track.kind === 'video') {
                 const videoTransceivers = (pc.getTransceivers?.() || []).filter(t => t.receiver?.track?.kind === 'video');
+                const isFirstVideoTransceiver = Boolean(event.transceiver && videoTransceivers[0] === event.transceiver);
                 const isSecondVideoTransceiver = videoTransceivers.length > 1 && event.transceiver && event.transceiver !== videoTransceivers[0];
-                const isDifferentStreamFromCam = Boolean(
-                    tracks.initialCamStreamId &&
-                    stream.id &&
-                    stream.id !== tracks.initialCamStreamId &&
-                    event.track.id !== tracks.initialCamTrackId
-                );
 
-                // Track is explicitly a screenshare if:
-                // 1. Content hint is text/detail (set by screenshare)
-                // 2. Stream ID or track label explicitly contains 'screen' or matches signaled screenStreamId
-                // 3. It arrives on a 2nd video transceiver or a different MediaStream than the initial camera/placeholder stream
-                // 4. Remote user is marked as screen sharing AND camera is not on AND we don't have a screen track yet
+                // Deterministic Unified Plan classification:
+                // Transceiver #0 is ALWAYS reserved for primary camera/placeholder video on both peers.
+                // Any 2nd+ video transceiver or explicitly tagged screen stream is classified as screen share.
                 const isExplicitScreen = event.track.contentHint === 'text' || 
                                          event.track.contentHint === 'detail' ||
                                          (rState?.screenStreamId && stream.id === rState.screenStreamId) ||
@@ -1446,8 +1589,7 @@ export const VoiceProvider = ({ children }) => {
                 
                 const isScreen = isExplicitScreen ||
                                  isSecondVideoTransceiver ||
-                                 isDifferentStreamFromCam ||
-                                 (rState?.isScreenSharing && !rState?.isCameraOn && !tracks.screen);
+                                 (!isFirstVideoTransceiver && Boolean(rState?.isScreenSharing) && !rState?.isCameraOn && !tracks.screen);
 
                 if (isScreen) {
                     tracks.screen = event.track;
@@ -1470,7 +1612,11 @@ export const VoiceProvider = ({ children }) => {
         };
 
         return pc;
-    }, [updateParticipantList, safeEmit, triggerIceRestart]); // activeRoom & localState intentionally read via refs to avoid socket teardown on toggles
+    }, [updateParticipantList, safeEmit, triggerIceRestart, getPeerMeta]); // activeRoom & localState intentionally read via refs to avoid socket teardown on toggles
+
+    useEffect(() => {
+        getOrCreatePCRef.current = getOrCreatePC;
+    }, [getOrCreatePC]);
 
     // Handle joining room and configuring media
     const connectToChannel = useCallback(async (portalId, channelId) => {
@@ -1504,9 +1650,27 @@ export const VoiceProvider = ({ children }) => {
                 console.log('[WebRTC] Placeholder audio track added to localStream');
             }
 
-            // Fetch Token details
+            // Fetch Token details + dynamic ephemeral HMAC-SHA1 TURN/STUN ICE servers
             const response = await axios.post('/api/voice/token', { portalId, channelId });
-            const { roomName, channelName, roomMode, userRole: returnRole, startedAt, serverNow, consensusRule, portalId: retPortalId } = response.data;
+            const {
+                roomName,
+                channelName,
+                roomMode,
+                userRole: returnRole,
+                startedAt,
+                serverNow,
+                consensusRule,
+                portalId: retPortalId,
+                iceServers: tokenIceServers,
+                iceServersExpiresAt,
+            } = response.data;
+
+            if (Array.isArray(tokenIceServers) && tokenIceServers.length > 0) {
+                iceServersRef.current = tokenIceServers;
+                iceServersExpiresAtRef.current = Number(iceServersExpiresAt) || (Date.now() + 11 * 60 * 60 * 1000);
+            } else {
+                await refreshIceServers(true);
+            }
 
             if (startedAt && serverNow) {
                 const localNow = Date.now();
@@ -1514,8 +1678,23 @@ export const VoiceProvider = ({ children }) => {
                 _setRoomStartTime(startedAt - offset);
             }
 
+            // CRITICAL ZERO-RACE ORDERING:
+            // Set activeRoomRef & localState BEFORE emitting voice:join so the persistent
+            // voice:participants listener never drops fast (<15ms) server roster responses!
+            rosterReceivedRef.current = false;
+            _setActiveRoom({ 
+                portalId: retPortalId || portalId, 
+                channelId, 
+                roomName, 
+                channelName, 
+                roomMode, 
+                userRole: returnRole,
+                consensusRule: consensusRule || 'all'
+            });
+            setConnectionState(ConnectionState.Connected);
+            setLocalState({ isMuted: true, isCameraOn: false, isScreenSharing: false, isDeafened: false });
+
             console.log(`[Socket] Joining signaling room: ${roomName} as user: ${user?._id}`);
-            // Join socket.io channel signaling
             safeEmit('voice:join', {
                 roomName,
                 userId: user?._id?.toString(),
@@ -1531,17 +1710,15 @@ export const VoiceProvider = ({ children }) => {
                 isScreenSharing: false
             });
 
-            _setActiveRoom({ 
-                portalId: retPortalId || portalId, 
-                channelId, 
-                roomName, 
-                channelName, 
-                roomMode, 
-                userRole: returnRole,
-                consensusRule: consensusRule || 'all'
-            });
-            setConnectionState(ConnectionState.Connected);
-            setLocalState({ isMuted: true, isCameraOn: false, isScreenSharing: false, isDeafened: false });
+            // Roster self-heal watchdog: if no voice:participants arrives within 2.5s, request fresh roster once
+            if (rosterWatchdogRef.current) clearTimeout(rosterWatchdogRef.current);
+            rosterWatchdogRef.current = setTimeout(() => {
+                rosterWatchdogRef.current = null;
+                if (!rosterReceivedRef.current && activeRoomRef.current?.roomName === roomName) {
+                    console.warn(`[Socket Watchdog] No voice:participants received for ${roomName} within 2.5s — requesting roster`);
+                    safeEmit('voice:request-roster', { roomName });
+                }
+            }, 2500);
 
             if (Capacitor.isNativePlatform()) {
                 const joinRoute = `/portal/${portalId}?channel=${channelId}&joinVoice=true`;
@@ -1584,21 +1761,33 @@ export const VoiceProvider = ({ children }) => {
             screenStreamRef.current = null;
         }
 
-        // Close peer connections
+        // Close peer connections and timers cleanly
+        if (rosterWatchdogRef.current) {
+            clearTimeout(rosterWatchdogRef.current);
+            rosterWatchdogRef.current = null;
+        }
+        rosterReceivedRef.current = false;
+        for (const uid of Array.from(peerConnectionsRef.current.keys())) {
+            cleanupPeerConnection(uid);
+        }
         iceRestartTimersRef.current.forEach(t => clearTimeout(t));
         iceRestartTimersRef.current.clear();
+        peerMetaRef.current.forEach((m) => { if (m?.stuckTimer) clearTimeout(m.stuckTimer); });
+        peerMetaRef.current.clear();
         lastIceRestartAtRef.current.clear();
-        peerConnectionsRef.current.forEach(pc => pc.close());
+        pendingRenegotiateRef.current.clear();
         peerConnectionsRef.current.clear();
         watchDataChannelsRef.current.clear();
         remoteTracksRef.current.clear();
         remoteStatesRef.current.clear();
         candidateQueuesRef.current.clear();
+        rawParticipantsRef.current = [];
 
         // Notify socket
-        if (activeRoom) {
+        const leaveRoom = activeRoomRef.current || activeRoom;
+        if (leaveRoom) {
             safeEmit('voice:leave', {
-                roomName: activeRoom.roomName,
+                roomName: leaveRoom.roomName,
                 userId: user?._id?.toString()
             });
         }
@@ -1637,13 +1826,24 @@ export const VoiceProvider = ({ children }) => {
         }
     }, [activeRoom]);
 
-    // Handle WebSocket Signaling Events
+    // Handle WebSocket Room & Watch-Party Events
+    // Registered persistently on [socket] (reading activeRoomRef.current) so listeners are NEVER
+    // torn down mid-call and NEVER miss fast voice:participants replies right after voice:join.
     useEffect(() => {
-        if (!socket || !activeRoom) return;
+        if (!socket) return;
 
         const handleParticipants = async (data) => {
+            const curRoom = activeRoomRef.current;
+            if (!curRoom) return;
+            if (data?.roomName && data.roomName !== curRoom.roomName) return;
+
+            rosterReceivedRef.current = true;
+            if (rosterWatchdogRef.current) {
+                clearTimeout(rosterWatchdogRef.current);
+                rosterWatchdogRef.current = null;
+            }
             console.log(`[Socket] Received voice:participants. Count: ${data.participants?.length}`);
-            if (activeRoom && data.startedAt) {
+            if (data.startedAt) {
                 if (data.serverNow) {
                     const localNow = Date.now();
                     const offset = data.serverNow - localNow;
@@ -1664,22 +1864,10 @@ export const VoiceProvider = ({ children }) => {
 
             // Prune stale peer connections, tracks and states of users who left
             const activeUserIds = new Set(incomingParticipants.map(p => p.userId));
-            const localUserId = user?._id?.toString();
+            const localUserId = userRef.current?._id?.toString();
             for (const uid of Array.from(peerConnectionsRef.current.keys())) {
                 if (!activeUserIds.has(uid) && uid !== localUserId) {
-                    const iceTimer = iceRestartTimersRef.current.get(uid);
-                    if (iceTimer) {
-                        clearTimeout(iceTimer);
-                        iceRestartTimersRef.current.delete(uid);
-                    }
-                    lastIceRestartAtRef.current.delete(uid);
-                    try {
-                        peerConnectionsRef.current.get(uid)?.close();
-                    } catch (e) {}
-                    peerConnectionsRef.current.delete(uid);
-                    remoteTracksRef.current.delete(uid);
-                    remoteStatesRef.current.delete(uid);
-                    candidateQueuesRef.current.delete(uid);
+                    cleanupPeerConnection(uid);
                 }
             }
             for (const uid of Array.from(remoteStatesRef.current.keys())) {
@@ -1728,42 +1916,31 @@ export const VoiceProvider = ({ children }) => {
             // Map initial states for remote users
             rawParticipantsRef.current.forEach(p => {
                 if (p.userId !== localUserId) {
+                    const prevSt = remoteStatesRef.current.get(p.userId) || {};
                     remoteStatesRef.current.set(p.userId, {
                         isMuted: p.isMuted === true,
                         isCameraOn: p.isCameraOn === true,
-                        isScreenSharing: !!p.isScreenSharing
+                        isScreenSharing: !!p.isScreenSharing,
+                        screenStreamId: prevSt.screenStreamId || null,
                     });
                 }
             });
             
-            // Initiate WebRTC offers deterministically to prevent glare collisions
-            rawParticipantsRef.current.forEach(async (p) => {
+            // Initiate WebRTC offers deterministically via Perfect Negotiation lock (zero double-offer glare)
+            rawParticipantsRef.current.forEach((p) => {
                 if (p.userId !== localUserId && !peerConnectionsRef.current.has(p.userId)) {
                     const isOfferCreator = localUserId.localeCompare(p.userId) < 0;
+                    getOrCreatePC(p.userId, isOfferCreator);
                     if (isOfferCreator) {
-                        const pc = getOrCreatePC(p.userId, true);
-                        try {
-                            console.log(`[WebRTC] Creating and sending offer to existing user ${p.userId}`);
-                            const offer = await pc.createOffer();
-                            const prioritizedOffer = prioritizeVideoCodec(offer.sdp, callQualityModeRef.current);
-                            await pc.setLocalDescription({ type: 'offer', sdp: prioritizedOffer });
-                            // Use activeRoomRef.current to always read latest room (not stale closure)
-                            const currentRoom = activeRoomRef.current;
-                            if (currentRoom) {
-                                safeEmit('voice:video-offer', {
-                                    roomName: currentRoom.roomName,
-                                    targetUserId: p.userId,
-                                    sdp: prioritizedOffer
-                                });
-                                console.log(`[Socket] video-offer gönderildi to user ${p.userId}`);
-                            } else {
-                                console.warn(`[WebRTC] handleParticipants: activeRoomRef is null, cannot send offer to ${p.userId}`);
+                        // Defer slightly so onnegotiationneeded (if fired by addTrack) and explicit offer coalesce via makingOffer lock
+                        setTimeout(() => {
+                            const pc = peerConnectionsRef.current.get(p.userId);
+                            const meta = getPeerMeta(p.userId);
+                            if (pc && !meta.makingOffer && pc.signalingState === 'stable' && !pc.localDescription) {
+                                renegotiatePeer(p.userId);
                             }
-                        } catch (err) {
-                            console.error("Failed to create offer for:", p.userId, err);
-                        }
+                        }, 30);
                     } else {
-                        getOrCreatePC(p.userId, false);
                         console.log(`[WebRTC] Prepared peer connection as answerer for user ${p.userId}, waiting for offer.`);
                     }
                 }
@@ -1773,14 +1950,15 @@ export const VoiceProvider = ({ children }) => {
             const hasLiveScreen = screenStreamRef.current && 
                 screenStreamRef.current.getVideoTracks().some(t => t.readyState === 'live');
             if (hasLiveScreen || localStateRef.current?.isScreenSharing || localStateRef.current?.isCameraOn || localStateRef.current?.isMuted === false) {
-                const curRoom = activeRoomRef.current;
-                if (curRoom && localUserId) {
+                const liveRoom = activeRoomRef.current;
+                if (liveRoom && localUserId) {
                     safeEmit('voice:state-update', {
-                        roomName: curRoom.roomName,
+                        roomName: liveRoom.roomName,
                         userId: localUserId,
                         isMuted: localStateRef.current?.isMuted ?? true,
                         isCameraOn: localStateRef.current?.isCameraOn ?? false,
-                        isScreenSharing: !!(hasLiveScreen || localStateRef.current?.isScreenSharing)
+                        isScreenSharing: !!(hasLiveScreen || localStateRef.current?.isScreenSharing),
+                        ...(hasLiveScreen && screenStreamRef.current?.id ? { screenStreamId: screenStreamRef.current.id } : {}),
                     });
                 }
             }
@@ -1789,8 +1967,9 @@ export const VoiceProvider = ({ children }) => {
         };
 
         const handleUserJoined = (data) => {
+            if (!activeRoomRef.current) return;
             console.log(`[Socket] voice:user-joined: ${data.username} (${data.userId})`);
-            if (String(data.userId) !== user?._id?.toString()) {
+            if (String(data.userId) !== userRef.current?._id?.toString()) {
                 playInteractionSound('join');
                 // Re-broadcast local state (mic, camera, and screen share) to ensure new peer has full state immediately
                 const hasLiveScreen = screenStreamRef.current && 
@@ -1800,10 +1979,11 @@ export const VoiceProvider = ({ children }) => {
                     if (curRoom) {
                         safeEmit('voice:state-update', {
                             roomName: curRoom.roomName,
-                            userId: user?._id?.toString(),
+                            userId: userRef.current?._id?.toString(),
                             isMuted: localStateRef.current?.isMuted ?? true,
                             isCameraOn: localStateRef.current?.isCameraOn ?? false,
-                            isScreenSharing: !!(hasLiveScreen || localStateRef.current?.isScreenSharing)
+                            isScreenSharing: !!(hasLiveScreen || localStateRef.current?.isScreenSharing),
+                            ...(hasLiveScreen && screenStreamRef.current?.id ? { screenStreamId: screenStreamRef.current.id } : {}),
                         });
                     }
                 }
@@ -1811,27 +1991,12 @@ export const VoiceProvider = ({ children }) => {
         };
 
         const handleUserLeft = (data) => {
+            if (!activeRoomRef.current) return;
             const targetId = String(data.userId);
             console.log(`[Socket] voice:user-left: (${targetId})`);
-            if (targetId !== user?._id?.toString()) {
+            if (targetId !== userRef.current?._id?.toString()) {
                 playInteractionSound('leave');
-                
-                const iceTimer = iceRestartTimersRef.current.get(targetId);
-                if (iceTimer) {
-                    clearTimeout(iceTimer);
-                    iceRestartTimersRef.current.delete(targetId);
-                }
-                lastIceRestartAtRef.current.delete(targetId);
-                // Cleanup connection & tracks
-                if (peerConnectionsRef.current.has(targetId)) {
-                    try {
-                        peerConnectionsRef.current.get(targetId).close();
-                    } catch (e) {}
-                    peerConnectionsRef.current.delete(targetId);
-                }
-                remoteTracksRef.current.delete(targetId);
-                remoteStatesRef.current.delete(targetId);
-                candidateQueuesRef.current.delete(targetId);
+                cleanupPeerConnection(targetId);
                 rawParticipantsRef.current = rawParticipantsRef.current.filter(p => String(p.userId) !== targetId);
                 updateParticipantList();
             }
@@ -2070,28 +2235,34 @@ export const VoiceProvider = ({ children }) => {
             socket.off('voice:watch-stop-vote-clear', handleWatchStopVoteClear);
             socket.off('voice:consensus-rule-updated', handleConsensusRuleUpdated);
         };
-    }, [socket, activeRoom, user, getOrCreatePC, playInteractionSound, updateParticipantList, safeEmit]);
+    }, [socket, getOrCreatePC, playInteractionSound, updateParticipantList, safeEmit, cleanupPeerConnection, getPeerMeta, renegotiatePeer, getServerNow, dispatchWatchImperative]);
 
-    // ─── Persistent WebRTC Signaling Effect ───
+    // ─── Persistent WebRTC Signaling Effect (Full W3C Perfect Negotiation) ───
     // Registered independently of activeRoom so that offer/answer/ice signals are NEVER dropped.
     // Uses activeRoomRef.current (not closed-over activeRoom) for room name lookups.
     useEffect(() => {
         if (!socket) return;
 
         const handleVideoOffer = async ({ senderId, sdp }) => {
-            console.log(`[Socket] video-offer alındı from user: ${senderId}`);
-            const pc = getOrCreatePC(senderId, false);
+            const cleanSender = String(senderId || '');
+            if (!cleanSender || !activeRoomRef.current) return;
+            console.log(`[Socket] video-offer alındı from user: ${cleanSender}`);
+            const pc = getOrCreatePC(cleanSender, false);
+            const meta = getPeerMeta(cleanSender);
             try {
-                const localUserId = user?._id?.toString() || '';
-                const isPolite = localUserId ? (localUserId.localeCompare(String(senderId)) > 0) : true;
-                const offerCollision = pc.signalingState !== 'stable';
+                const localUserId = userRef.current?._id?.toString() || '';
+                const isPolite = localUserId ? (localUserId.localeCompare(cleanSender) > 0) : true;
+                const readyForOffer = !meta.makingOffer && (pc.signalingState === 'stable' || meta.isSettingRemoteAnswerPending);
+                const offerCollision = !readyForOffer;
+
+                meta.ignoreOffer = !isPolite && offerCollision;
+                if (meta.ignoreOffer) {
+                    console.log(`[WebRTC Perfect Negotiation] Impolite peer ignoring colliding offer from ${cleanSender}`);
+                    return;
+                }
 
                 if (offerCollision) {
-                    if (!isPolite) {
-                        console.log(`[WebRTC Perfect Negotiation] Impolite peer ignoring colliding offer from ${senderId}`);
-                        return;
-                    }
-                    console.log(`[WebRTC Perfect Negotiation] Polite peer rolling back colliding local offer for ${senderId}`);
+                    console.log(`[WebRTC Perfect Negotiation] Polite peer rolling back colliding local offer for ${cleanSender}`);
                     try {
                         await pc.setLocalDescription({ type: 'rollback' });
                     } catch (rollbackErr) {
@@ -2100,7 +2271,7 @@ export const VoiceProvider = ({ children }) => {
                 }
 
                 await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp }));
-                console.log(`[WebRTC] setRemoteDescription completed for offer from ${senderId}`);
+                console.log(`[WebRTC] setRemoteDescription completed for offer from ${cleanSender}`);
 
                 // Ensure associated audio transceiver has direction='sendrecv' and local audio track attached BEFORE createAnswer()
                 // so the generated Answer SDP always negotiates a=sendrecv (never a=recvonly)
@@ -2123,7 +2294,7 @@ export const VoiceProvider = ({ children }) => {
                 }
 
                 // Process any ICE candidates that arrived early
-                await processQueuedCandidates(senderId, pc);
+                await processQueuedCandidates(cleanSender, pc);
 
                 const answer = await pc.createAnswer();
                 const prioritizedAnswer = prioritizeVideoCodec(answer.sdp, callQualityModeRef.current);
@@ -2132,31 +2303,31 @@ export const VoiceProvider = ({ children }) => {
                 if (currentRoom) {
                     safeEmit('voice:video-answer', {
                         roomName: currentRoom.roomName,
-                        targetUserId: senderId,
+                        targetUserId: cleanSender,
                         sdp: prioritizedAnswer
                     });
-                    console.log(`[Socket] video-answer gönderildi to ${senderId}`);
+                    console.log(`[Socket] video-answer gönderildi to ${cleanSender}`);
                     updateParticipantList();
                 } else {
-                    console.error(`[WebRTC] handleVideoOffer: activeRoom is null, cannot send answer to ${senderId}`);
+                    console.error(`[WebRTC] handleVideoOffer: activeRoom is null, cannot send answer to ${cleanSender}`);
                 }
 
                 if (offerCollision) {
                     // Polite peer rolled back its own offer to answer remote offer.
                     // Now that remote offer is resolved and answered, re-trigger renegotiation to push local tracks.
-                    pendingRenegotiateRef.current.delete(senderId);
+                    pendingRenegotiateRef.current.delete(cleanSender);
                     setTimeout(() => {
-                        const currentPc = peerConnectionsRef.current.get(senderId);
+                        const currentPc = peerConnectionsRef.current.get(cleanSender);
                         if (currentPc && currentPc.signalingState === 'stable') {
-                            renegotiatePeer(senderId);
+                            renegotiatePeer(cleanSender);
                         }
-                    }, 300);
-                } else if (pendingRenegotiateRef.current.has(senderId)) {
-                    pendingRenegotiateRef.current.delete(senderId);
+                    }, 250);
+                } else if (pendingRenegotiateRef.current.has(cleanSender)) {
+                    pendingRenegotiateRef.current.delete(cleanSender);
                     setTimeout(() => {
-                        const currentPc = peerConnectionsRef.current.get(senderId);
+                        const currentPc = peerConnectionsRef.current.get(cleanSender);
                         if (currentPc && currentPc.signalingState === 'stable') {
-                            renegotiatePeer(senderId);
+                            renegotiatePeer(cleanSender);
                         }
                     }, 120);
                 }
@@ -2166,64 +2337,82 @@ export const VoiceProvider = ({ children }) => {
         };
 
         const handleVideoAnswer = async ({ senderId, sdp }) => {
-            console.log(`[Socket] video-answer alındı from user: ${senderId}`);
-            const pc = peerConnectionsRef.current.get(senderId);
+            const cleanSender = String(senderId || '');
+            console.log(`[Socket] video-answer alındı from user: ${cleanSender}`);
+            const pc = peerConnectionsRef.current.get(cleanSender);
             if (pc) {
+                const meta = getPeerMeta(cleanSender);
                 try {
                     if (pc.signalingState !== 'have-local-offer') {
-                        console.warn(`[WebRTC] Ignoring video answer from ${senderId} because signalingState is ${pc.signalingState}`);
+                        console.warn(`[WebRTC] Ignoring video answer from ${cleanSender} because signalingState is ${pc.signalingState}`);
                         return;
                     }
-                    await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
-                    console.log(`[WebRTC] Successfully set remote answer for peer ${senderId}`);
+                    meta.isSettingRemoteAnswerPending = true;
+                    try {
+                        await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
+                    } finally {
+                        meta.isSettingRemoteAnswerPending = false;
+                    }
+                    console.log(`[WebRTC] Successfully set remote answer for peer ${cleanSender}`);
 
                     // Process any ICE candidates that arrived early
-                    await processQueuedCandidates(senderId, pc);
+                    await processQueuedCandidates(cleanSender, pc);
                     updateParticipantList();
-                    if (pendingRenegotiateRef.current.has(senderId) && pc.signalingState === 'stable') {
-                        pendingRenegotiateRef.current.delete(senderId);
+                    if (pendingRenegotiateRef.current.has(cleanSender) && pc.signalingState === 'stable') {
+                        pendingRenegotiateRef.current.delete(cleanSender);
                         setTimeout(() => {
-                            const currentPc = peerConnectionsRef.current.get(senderId);
+                            const currentPc = peerConnectionsRef.current.get(cleanSender);
                             if (currentPc && currentPc.signalingState === 'stable') {
-                                renegotiatePeer(senderId);
+                                renegotiatePeer(cleanSender);
                             }
                         }, 120);
                     }
                 } catch (err) {
+                    meta.isSettingRemoteAnswerPending = false;
                     console.error("Error setting video answer from remote:", err);
                 }
             }
         };
 
         const handleNewIceCandidate = async ({ senderId, candidate }) => {
-            console.log(`[Socket] new-ice-candidate received from user: ${senderId}`);
-            const pc = getOrCreatePC(senderId, false);
+            const cleanSender = String(senderId || '');
+            if (!cleanSender || !activeRoomRef.current) return;
+            const meta = getPeerMeta(cleanSender);
+            if (meta.ignoreOffer) return;
+            const pc = getOrCreatePC(cleanSender, false);
             if (pc) {
                 try {
                     if (pc.remoteDescription && pc.remoteDescription.type) {
                         await pc.addIceCandidate(new RTCIceCandidate(candidate));
-                        console.log(`[WebRTC] Added ICE candidate immediately for user ${senderId}`);
                     } else {
-                        if (!candidateQueuesRef.current.has(senderId)) {
-                            candidateQueuesRef.current.set(senderId, []);
+                        if (!candidateQueuesRef.current.has(cleanSender)) {
+                            candidateQueuesRef.current.set(cleanSender, []);
                         }
-                        candidateQueuesRef.current.get(senderId).push(candidate);
-                        console.log(`[WebRTC] Queued ICE candidate for user ${senderId} (remoteDescription is not yet set)`);
+                        candidateQueuesRef.current.get(cleanSender).push(candidate);
                     }
                 } catch (err) {
-                    console.error("Error adding ice candidate:", err);
+                    if (!meta.ignoreOffer) {
+                        console.error("Error adding ice candidate:", err);
+                    }
                 }
             }
         };
 
-        const handleIceRestartRequest = ({ senderId }) => {
+        const handleIceRestartRequest = ({ senderId, hard }) => {
             const targetId = String(senderId || '');
-            const pc = peerConnectionsRef.current.get(targetId);
-            if (!pc) return;
+            if (!targetId || !activeRoomRef.current) return;
             const now = Date.now();
             const lastAt = lastIceRestartAtRef.current.get(targetId) || 0;
-            if (now - lastAt < 4000) return;
+            if (!hard && now - lastAt < 3500) return;
             lastIceRestartAtRef.current.set(targetId, now);
+
+            if (hard) {
+                console.log(`[WebRTC Self-Heal] Received HARD rebuild request from ${targetId}`);
+                rebuildPeerConnection(targetId, { notifyPeer: false });
+                return;
+            }
+            const pc = peerConnectionsRef.current.get(targetId);
+            if (!pc) return;
             console.log(`[WebRTC ICE Restart] Received request from ${targetId}, running iceRestart offer`);
             renegotiatePeer(targetId, { iceRestart: true });
         };
@@ -2239,7 +2428,7 @@ export const VoiceProvider = ({ children }) => {
             socket.off('voice:new-ice-candidate', handleNewIceCandidate);
             socket.off('voice:ice-restart-request', handleIceRestartRequest);
         };
-    }, [socket, getOrCreatePC, safeEmit, renegotiatePeer, updateParticipantList]);
+    }, [socket, getOrCreatePC, safeEmit, renegotiatePeer, updateParticipantList, getPeerMeta, rebuildPeerConnection]);
 
     // Lightweight 3.5s WebRTC stats congestion monitor: adapts video/screen bitrate cleanly under packet loss or high RTT
     useEffect(() => {
@@ -2299,40 +2488,55 @@ export const VoiceProvider = ({ children }) => {
         return () => clearInterval(interval);
     }, [activeRoom, updateSendersQuality]);
 
-    // Reconnection listener to recover signalling state automatically
+    // Non-destructive Socket reconnect & Network handoff (Wi-Fi <-> 4G/5G) self-healing
     useEffect(() => {
         if (!socket) return;
         const handleConnect = () => {
-            if (activeRoom) {
-                console.log("[WebRTC Reconnect] Restoring voice channel session and renegotiating peers:", activeRoom.roomName);
-                
-                // Clear existing peer connections to prevent glare / ice state conflicts on reconnect
-                peerConnectionsRef.current.forEach(pc => pc.close());
-                peerConnectionsRef.current.clear();
-                remoteTracksRef.current.clear();
-                remoteStatesRef.current.clear();
-                candidateQueuesRef.current.clear();
+            const curRoom = activeRoomRef.current;
+            if (!curRoom) return;
+            console.log("[WebRTC Reconnect] Restoring signaling presence without dropping healthy media:", curRoom.roomName);
 
-                safeEmit('voice:join', {
-                    roomName: activeRoom.roomName,
-                    userId: user?._id?.toString(),
-                    username: user?.username || 'Unknown',
-                    avatar: user?.profile?.avatar || '',
-                });
-                safeEmit('voice:state-update', {
-                    roomName: activeRoom.roomName,
-                    userId: user?._id?.toString(),
-                    isMuted: localStateRef.current.isMuted,
-                    isCameraOn: localStateRef.current.isCameraOn,
-                    isScreenSharing: localStateRef.current.isScreenSharing
-                });
+            // Preserve already-connected PeerConnections; only clean up broken/failed peers
+            for (const [uid, pc] of Array.from(peerConnectionsRef.current.entries())) {
+                const healthy = pc.connectionState === 'connected' &&
+                    (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
+                if (!healthy) {
+                    cleanupPeerConnection(uid, { preserveState: true });
+                }
             }
+
+            safeEmit('voice:join', {
+                roomName: curRoom.roomName,
+                userId: userRef.current?._id?.toString(),
+                username: userRef.current?.username || 'Unknown',
+                avatar: userRef.current?.profile?.avatar || '',
+            });
+            safeEmit('voice:state-update', {
+                roomName: curRoom.roomName,
+                userId: userRef.current?._id?.toString(),
+                isMuted: localStateRef.current.isMuted,
+                isCameraOn: localStateRef.current.isCameraOn,
+                isScreenSharing: localStateRef.current.isScreenSharing
+            });
         };
+
+        const handleNetworkOnline = () => {
+            if (!activeRoomRef.current) return;
+            console.log("[WebRTC Network] Interface came online — refreshing TURN credentials & triggering ICE restart");
+            refreshIceServers(false).then(() => {
+                for (const uid of peerConnectionsRef.current.keys()) {
+                    triggerIceRestart(uid);
+                }
+            }).catch(() => {});
+        };
+
         socket.on('connect', handleConnect);
+        window.addEventListener('online', handleNetworkOnline);
         return () => {
             socket.off('connect', handleConnect);
+            window.removeEventListener('online', handleNetworkOnline);
         };
-    }, [socket, activeRoom, user, safeEmit]);
+    }, [socket, safeEmit, cleanupPeerConnection, refreshIceServers, triggerIceRestart]);
 
     // Media toggle functions
     const toggleMicrophone = useCallback(async () => {

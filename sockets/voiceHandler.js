@@ -987,6 +987,7 @@ export const initializeVoiceHandler = (io) => {
             const isMuted = payload.isMuted !== false;
             const isCameraOn = !!payload.isCameraOn;
             const isScreenSharing = !!payload.isScreenSharing;
+            const screenStreamId = clampString(payload.screenStreamId, 128) || undefined;
 
             const currentRoom = voiceRooms.get(roomName);
             const participant = currentRoom?.participants?.get(sUserId);
@@ -1002,7 +1003,13 @@ export const initializeVoiceHandler = (io) => {
             }
 
             // Emit immediately for 0ms mic/camera/screen toggle feedback across the room
-            io.to(`voice:${roomName}`).emit('voice:state-update', { userId: sUserId, isMuted, isCameraOn, isScreenSharing });
+            io.to(`voice:${roomName}`).emit('voice:state-update', {
+                userId: sUserId,
+                isMuted,
+                isCameraOn,
+                isScreenSharing,
+                ...(screenStreamId ? { screenStreamId } : {}),
+            });
 
             if (pubClient) {
                 try {
@@ -1336,6 +1343,27 @@ export const initializeVoiceHandler = (io) => {
             await stopState.clear(roomName);
             io.to(`voice:${roomName}`).emit('voice:watch-stop-vote-clear');
             console.log(`[Watch Party] Stop vote cancelled in ${roomName}`);
+        });
+
+        // ─── On-Demand Roster Resync (self-healing without leaving/rejoining) ───
+        socket.on('voice:request-roster', async (payload) => {
+            await settle();
+            const { roomName } = payload || {};
+            if (!inRoom(roomName) || !limits.state()) return;
+            try {
+                const participants = await getVoiceRoomParticipantsFromRedis(roomName);
+                const watchParty = await loadWatchParty(roomName);
+                const startedAt = (await getRoomStartedAt(roomName, false)) || voiceRooms.get(roomName)?.startedAt || Date.now();
+                socket.emit('voice:participants', {
+                    roomName,
+                    participants,
+                    startedAt,
+                    serverNow: Date.now(),
+                    watchParty,
+                });
+            } catch (err) {
+                console.error('[Voice] request-roster error:', err.message);
+            }
         });
 
         // ─── High-Precision NTP Clock Sync ───
