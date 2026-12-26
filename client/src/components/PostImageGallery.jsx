@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { ChevronLeft, ChevronRight, ZoomIn, Image, Sparkles, CheckCircle2 } from 'lucide-react';
 import { getImageUrl } from '../utils/imageUtils';
+import { registerBackHandler } from '../utils/nativeBackHandler';
 import './PostImageGallery.css';
 
 export const PostImageGallery = ({ media, feedMedia = null, mediaDimensions = null, isOptimistic = false, priority = false }) => {
@@ -486,6 +487,19 @@ const LightboxModal = ({
     const lastTouchAtRef = useRef(0);
     const swipeStartRef = useRef(null);
     const hasDraggedRef = useRef(false);
+    const onCloseRef = useRef(onClose);
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
+
+    // Intercept Android hardware back button / gesture with top priority (100)
+    // so pressing Back closes ONLY this fullscreen image viewer instead of leaving the post/channel.
+    useEffect(() => {
+        return registerBackHandler(() => {
+            onCloseRef.current?.();
+            return true;
+        }, 100);
+    }, []);
 
     // Derive stable string URL so parent re-renders (creating a new `images` array reference)
     // NEVER reset the user's active zoom or pan!

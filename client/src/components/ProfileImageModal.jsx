@@ -1,15 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Edit, Trash2 } from 'lucide-react';
 import { DEFAULT_USER_AVATAR } from '../utils/imageUtils';
+import { registerBackHandler } from '../utils/nativeBackHandler';
 import './ProfileImageModal.css';
 
 const ProfileImageModal = ({ isOpen, onClose, imageSrc, isOwnProfile, onEdit, onRemove, canRemove = false, username, fallbackAvatar = DEFAULT_USER_AVATAR }) => {
     const [imgError, setImgError] = useState(false);
+    const onCloseRef = useRef(onClose);
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
 
     useEffect(() => {
         setImgError(false);
     }, [imageSrc, isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        return registerBackHandler(() => {
+            onCloseRef.current?.();
+            return true;
+        }, 95);
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
