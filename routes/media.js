@@ -1363,52 +1363,99 @@ router.post('/validate-stream', auth, async (req, res) => {
             return res.status(400).json({ message: 'URL is required' });
         }
 
-        // Check if url contains or is a Post/Video ID (e.g. 24-character hexadecimal ObjectId)
-        const hexIdMatch = String(url).match(/\b([a-fA-F0-9]{24})\b/);
-        if (hexIdMatch) {
-            const possiblePostId = hexIdMatch[1];
+        // Resolve Oxypace Post ID from post URL (/post/<id>), direct transcoded key (video_*_<id>.mp4), or raw 24-hex ObjectId
+        const rawUrlStr = String(url);
+        const candidatePostIds = [];
+        const explicitPostMatch = rawUrlStr.match(/\/post\/([a-fA-F0-9]{24})\b/i);
+        if (explicitPostMatch) candidatePostIds.push(explicitPostMatch[1]);
+        const transcodedIdMatch = rawUrlStr.match(/video_(?:original|\d+p)_([a-fA-F0-9]{24})\b/i);
+        if (transcodedIdMatch && !candidatePostIds.includes(transcodedIdMatch[1])) {
+            candidatePostIds.push(transcodedIdMatch[1]);
+        }
+        const allHexMatches = rawUrlStr.match(/\b([a-fA-F0-9]{24})\b/g) || [];
+        for (const h of allHexMatches) {
+            if (!candidatePostIds.includes(h)) candidatePostIds.push(h);
+        }
+
+        if (candidatePostIds.length > 0) {
             try {
-                const post = await Post.findById(possiblePostId).populate('portal');
-                if (post && (post.mediaType === 'video' || post.mediaType === 'videoUrl' || (post.media && String(post.media).match(/\.(mp4|m4v|webm|mov|mkv|ogg|m3u8|mpd)$/i)))) {
-                    // Portal Privacy Check
-                    if (post.portal) {
+                let post = null;
+                for (const possiblePostId of candidatePostIds) {
+                    const found = await Post.findById(possiblePostId).populate('portal');
+                    if (found) {
+                        post = found;
+                        break;
+                    }
+                }
+
+                const videoAtt = post && Array.isArray(post.attachments)
+                    ? post.attachments.find((a) => a && a.kind === 'video' && a.url)
+                    : null;
+                const mediaFirst = post ? (Array.isArray(post.media) ? post.media[0] : post.media) : null;
+                const hasVideoMedia = Boolean(
+                    post && (
+                        post.mediaType === 'video' ||
+                        post.mediaType === 'videoUrl' ||
+                        post.videoUrl ||
+                        videoAtt ||
+                        (mediaFirst && String(mediaFirst).match(/\.(mp4|m4v|webm|mov|mkv|ogg|m3u8|mpd)(\?|$)/i))
+                    )
+                );
+
+                if (post && hasVideoMedia) {
+                    // Portal Privacy Check — honor post owner's explicit `isPubliclyAccessible` external-access toggle
+                    const isExternallyAccessible = post.isPubliclyAccessible === true;
+                    if (post.portal && !isExternallyAccessible) {
                         const portal = post.portal;
                         const userId = req.user?._id;
-                        const isAuthor = userId && post.author && post.author.toString() === userId.toString();
+                        const uidStr = userId ? userId.toString() : '';
+                        const isAuthor = Boolean(uidStr && post.author && post.author.toString() === uidStr);
 
                         if (portal.privacy === 'private' || portal.privacy === 'restricted') {
-                            // Rule 1: Private portal videos CANNOT be played in another portal's room
+                            // Rule 1: Private portal videos CANNOT be played in another portal's room unless external access is enabled
                             if (!portalId || String(portalId) !== String(portal._id)) {
                                 return res.status(403).json({
-                                    message: 'Gizli bir portalın videosu başka bir portalda izlenemez.',
+                                    message: 'Gizli bir portalın videosu dış erişim açılmadan başka bir portalda izlenemez.',
                                     isForbidden: true
                                 });
                             }
 
-                            // Rule 2: User must be a member or allowed in this private portal
+                            // Rule 2: User must be an owner/admin/member/allowed in this private portal
                             if (!isAuthor) {
-                                const isBlocked = userId && portal.blockedUsers?.some(id => id.toString() === userId.toString());
+                                const isBlocked = uidStr && portal.blockedUsers?.some(id => id.toString() === uidStr);
                                 if (isBlocked) {
                                     return res.status(403).json({ message: 'Gizli bir portalda paylaşılan video izlenemez.', isForbidden: true });
                                 }
 
-                                const isMember = userId && portal.members?.some(id => id.toString() === userId.toString());
-                                const isAllowed = userId && portal.allowedUsers?.some(id => id.toString() === userId.toString());
+                                const isOwner = uidStr && portal.owner && portal.owner.toString() === uidStr;
+                                const isAdmin = uidStr && portal.admins?.some(id => id.toString() === uidStr);
+                                const isMember = uidStr && portal.members?.some(id => id.toString() === uidStr);
+                                const isAllowed = uidStr && portal.allowedUsers?.some(id => id.toString() === uidStr);
 
-                                if (!isMember && !isAllowed) {
+                                if (!isOwner && !isAdmin && !isMember && !isAllowed) {
                                     return res.status(403).json({ message: 'Gizli bir portalda paylaşılan video izlenemez.', isForbidden: true });
                                 }
                             }
                         } else if (!isAuthor) {
-                            const isBlocked = userId && portal.blockedUsers?.some(id => id.toString() === userId.toString());
+                            const isBlocked = uidStr && portal.blockedUsers?.some(id => id.toString() === uidStr);
                             if (isBlocked) {
                                 return res.status(403).json({ message: 'Gizli bir portalda paylaşılan video izlenemez.', isForbidden: true });
                             }
                         }
                     }
 
-                    // Privacy check passed! Get video source
-                    const videoSrc = post.video720 || post.video1080 || post.video360 || post.videoUrl || post.media;
+                    // Privacy check passed! Get best playable video source
+                    const videoSrc =
+                        post.video720 ||
+                        post.video1080 ||
+                        post.video360 ||
+                        post.videoQualities?.p720 ||
+                        post.videoQualities?.p1080 ||
+                        post.videoQualities?.high ||
+                        post.videoQualities?.original ||
+                        post.videoUrl ||
+                        videoAtt?.url ||
+                        mediaFirst;
                     return res.json({
                         isLive: false,
                         type: 'post_video',
