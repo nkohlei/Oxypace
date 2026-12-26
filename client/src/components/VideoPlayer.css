@@ -76,7 +76,7 @@
     aspect-ratio: auto;
     /* Enforce natural aspect ratio and zero stretch */
     border-radius: 12px;
-    cursor: pointer;
+    cursor: default;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -463,6 +463,13 @@
     opacity: 0 !important;
     pointer-events: none !important;
     transform: translate(-50%, -50%) scale(0.88);
+}
+
+@media (min-width: 769px) {
+    .native-center-toggle-btn {
+        width: 54px;
+        height: 54px;
+    }
 }
 
 /* Bottom-Edge Draggable Timeline (Flat, NO circular thumb) */
@@ -1870,21 +1877,20 @@ body.perf-lite .native-mute-toggle {
     align-items: center;
     justify-content: center;
     z-index: 12;
-    cursor: pointer;
+    cursor: default;
     background: rgba(0, 0, 0, 0.22);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     transition: opacity 0.25s ease, background 0.25s ease;
 }
 
-.native-center-play-overlay:hover {
-    background: rgba(0, 0, 0, 0.35);
-}
-
 .native-center-play-btn {
     width: 68px;
     height: 68px;
     border-radius: 50%;
+    padding: 0;
+    cursor: pointer;
+    outline: none;
     background: rgba(255, 255, 255, 0.14);
     backdrop-filter: blur(18px) saturate(180%);
     -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -1898,7 +1904,7 @@ body.perf-lite .native-mute-toggle {
     user-select: none;
 }
 
-.native-center-play-overlay:hover .native-center-play-btn {
+.native-center-play-btn:hover {
     transform: scale(1.08);
     background: rgba(255, 255, 255, 0.24);
     border-color: rgba(255, 255, 255, 0.65);

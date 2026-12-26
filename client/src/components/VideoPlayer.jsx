@@ -1884,7 +1884,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     }
   }, [isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, activeVideo, startControlsTimeout, watchParty, onPlay, onPause]);
 
-  // ─── Video Area Click: Desktop toggles Play/Pause directly; Mobile toggles controls & double-tap seeks ───
+  // ─── Video Area Click: Desktop ignores clicks outside center button; Mobile toggles controls & double-tap seeks ───
   const handleVideoAreaClick = useCallback((e) => {
     e.stopPropagation();
     if (isSettingsOpen || isQualityMenuOpen || isPostMenuOpen) {
@@ -1894,15 +1894,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       return;
     }
 
-    // If center play button is showing on cover, clicking starts playback immediately
-    if (showCenterPlayBtn) {
-      handleCenterPlayClick(e);
+    // Desktop (PC): hover/cursor controls visibility; clicking anywhere outside the center play/pause button does nothing
+    if (!isMobileDevice) {
       return;
     }
 
-    // Desktop (PC): hover/cursor controls visibility; clicking the video directly plays/pauses
-    if (!isMobileDevice) {
-      handlePlayPauseBtnClick(e);
+    // Mobile: if cover center play button is showing, start playback
+    if (showCenterPlayBtn) {
+      handleCenterPlayClick(e);
       return;
     }
 
@@ -1948,7 +1947,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     }
 
     executeSingleVideoTap();
-  }, [showCenterPlayBtn, handleCenterPlayClick, isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, isMobileDevice, handlePlayPauseBtnClick, isAdPlaying, handleSeekOffset, executeSingleVideoTap, startControlsTimeout]);
+  }, [showCenterPlayBtn, handleCenterPlayClick, isSettingsOpen, isQualityMenuOpen, isPostMenuOpen, isMobileDevice, isAdPlaying, handleSeekOffset, executeSingleVideoTap, startControlsTimeout]);
 
   const handleVideoClick = handleVideoAreaClick;
 
@@ -2511,18 +2510,20 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         </div>
       )}
 
-      {/* Glassmorphic Center Play Button Overlay on Video Cover (Only before playback has started when autoplay is OFF) */}
+      {/* Glassmorphic Center Play Button Overlay on Video Cover (Only clicking the button itself starts playback) */}
       {showCenterPlayBtn && (
         <div
           className="native-center-play-overlay"
-          onClick={handleCenterPlayClick}
-          aria-label="Videoyu Oynat"
-          role="button"
-          tabIndex={0}
+          onClick={(e) => e.stopPropagation()}
         >
-          <div className="native-center-play-btn">
+          <button
+            type="button"
+            className="native-center-play-btn"
+            onClick={handleCenterPlayClick}
+            aria-label="Videoyu Oynat"
+          >
             <Play className="native-center-play-icon" />
-          </div>
+          </button>
         </div>
       )}
 
@@ -2594,8 +2595,8 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         </button>
       )}
 
-      {/* Mobile Feed Center Play / Pause Button (Desktop uses bottom-left play/pause + direct click-to-toggle) */}
-      {isMobileDevice && !showCenterPlayBtn && !isFullscreen && !isAdPlaying && !isWaiting && (
+      {/* Unified Center Play / Pause Button (Same on Mobile & Desktop Web) */}
+      {!showCenterPlayBtn && !isFullscreen && !isAdPlaying && !isWaiting && (
         <button
           type="button"
           className={`native-center-toggle-btn ${!showControls ? 'controls-hidden' : ''}`}
@@ -2902,27 +2903,17 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
               </div>
             </div>
           ) : (
-            /* Feed Mode: Tight bottom-row directly above flat bottom-edge timeline */
+            /* Unified Mobile & Web Feed Mode: Clean bottom-row directly above flat bottom-edge timeline */
             <>
               <div className="native-bottom-row">
                 <div className="native-left-controls">
-                  {!isMobileDevice && (
-                    <button
-                      type="button"
-                      className="native-play-pause-btn"
-                      onClick={handlePlayPauseBtnClick}
-                      aria-label={isPaused ? 'Oynat' : 'Duraklat'}
-                    >
-                      {isPaused ? <Play size={18} fill="currentColor" /> : <Pause size={18} fill="currentColor" />}
-                    </button>
-                  )}
                   <div className="native-time-display">
                     <span>{formatTime(currentTime)}</span>
                     <span className="native-time-sep">/</span>
                     <span>{formatTime(duration)}</span>
                   </div>
 
-                  {!isAdPlaying && !isMobileDevice && (
+                  {!isAdPlaying && !isMobileDevice && watchParty && (
                     <>
                       <button className="native-skip-btn" onClick={(e) => handleSeekOffset(-10, e)} title="10 Saniye Geri">
                         <RotateCcw size={16} />

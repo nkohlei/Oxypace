@@ -589,8 +589,8 @@
     background: #000000;
 }
 
-.watch-party-embed-stage > div,
-.watch-party-embed-stage > div > div,
+.watch-party-embed-stage > div:not(.watch-party-custom-videoplayer),
+.watch-party-embed-stage > div:not(.watch-party-custom-videoplayer) > div,
 .watch-party-embed-stage iframe {
     width: 100% !important;
     height: 100% !important;
@@ -1004,13 +1004,32 @@ video.watch-party-native-video::-webkit-media-text-track-display {
 
 /* Custom VideoPlayer overrides when inside WatchPartyPlayer to fill container perfectly */
 .watch-party-custom-videoplayer {
+    position: relative !important;
     width: 100% !important;
     height: 100% !important;
     max-width: none !important;
     max-height: none !important;
     margin: 0 !important;
+    border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.watch-party-custom-videoplayer > .native-controls-ui {
+    position: absolute !important;
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-end !important;
 }
 
 /* Custom Controls Overlay for Live Stream VOD mode */
