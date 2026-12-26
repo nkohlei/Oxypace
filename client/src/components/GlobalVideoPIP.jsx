@@ -107,18 +107,36 @@ const notifyPipMediaSlotChange = () => {
 
 const findActiveWatchPartyVideo = () => {
     if (typeof document === 'undefined') return null;
+
+    // 1. Native HLS / VOD WatchParty <video>
     const primary = document.querySelector('[data-watchparty-native-video="true"]:not(.hidden)');
-    if (primary && (primary.src || primary.currentSrc || primary.srcObject)) {
+    if (primary && (primary.currentSrc || primary.src || primary.srcObject)) {
         return primary;
     }
+
+    // 2. Custom Oxypace <VideoPlayer className="watch-party-custom-videoplayer">
+    // Ignore ancestor wrapper opacity (e.g. offscreen 0.01 backing box); only check each <video>'s own visibility.
+    const customCandidates = Array.from(document.querySelectorAll('.watch-party-custom-videoplayer video')).filter((v) => {
+        if (!v || v.dataset?.autopipCarrier === 'true' || v.classList.contains('hidden')) return false;
+        if (v.style?.display === 'none' || v.style?.opacity === '0') return false;
+        return !!(v.currentSrc || v.src || v.srcObject);
+    });
+    if (customCandidates.length > 0) {
+        return (
+            customCandidates.find((v) => v.readyState >= 2 && v.videoWidth > 0) ||
+            customCandidates.find((v) => v.readyState >= 1) ||
+            customCandidates[0]
+        );
+    }
+
+    // 3. Fallback: any non-hidden <video> inside .watch-party-player-wrapper
     const candidates = Array.from(document.querySelectorAll('.watch-party-player-wrapper video')).filter((v) => {
         if (!v || v.dataset?.autopipCarrier === 'true' || v.classList.contains('hidden')) return false;
-        const st = window.getComputedStyle(v);
-        if (st.display === 'none' || st.opacity === '0') return false;
-        return !!(v.src || v.currentSrc || v.srcObject);
+        if (v.style?.display === 'none' || v.style?.opacity === '0') return false;
+        return !!(v.currentSrc || v.src || v.srcObject);
     });
     if (candidates.length === 0) return null;
-    return candidates.find((v) => v.readyState >= 1 && v.videoWidth > 0) || candidates[0];
+    return candidates.find((v) => v.readyState >= 2 && v.videoWidth > 0) || candidates.find((v) => v.readyState >= 1) || candidates[0];
 };
 
 const getMediaSourceMeta = (watchParty) => {
@@ -259,8 +277,10 @@ const extractPipYouTubeId = (url) => {
 // Desktop Web Live Room Media Card rendered inside the floating PiP window.
 // NEVER unmounts the main WatchPartyPlayer:
 // - Document PiP + YouTube: renders a muted visual mirror via same-origin /yt-pip-frame.html
-//   synced continuously to the single live main-window player (zero autoplay block, zero reload, zero double audio).
-// - Document PiP + Native/HLS Video: mirrors live video tracks via captureStream().
+//   synced continuously via the visible Document PiP timer (zero autoplay block, zero reload, zero double audio).
+// - Document PiP + Native/HLS/Oxypace Video: mirrors live video tracks via captureStream() directly attached
+//   inside pipWin (zero hidden-window requestAnimationFrame freeze!), with automatic muted <video> mirror
+//   fallback for cross-origin non-CORS MP4s or minimized-window decoder stalls.
 // - In-Page Floating PiP: docks the single WatchPartyPlayer directly over #pip-watch-party-slot.
 const PipWatchPartyMediaCard = React.memo(({
     watchParty,
@@ -274,6 +294,9 @@ const PipWatchPartyMediaCard = React.memo(({
     isPopoverOpen,
 }) => {
     const mirrorVideoRef = useRef(null);
+    const directMirrorVideoRef = useRef(null);
+    const capturedStreamRef = useRef(null);
+    const capturedSourceElRef = useRef(null);
     const ytMirrorIframeRef = useRef(null);
     const ytMirrorSrcRef = useRef({ key: null, src: '' });
     const volumeWrapRef = useRef(null);
@@ -281,9 +304,18 @@ const PipWatchPartyMediaCard = React.memo(({
     const isDraggingVolRef = useRef(false);
     const volumeCloseTimerRef = useRef(null);
     const [renderMode, setRenderMode] = useState(isDocumentPiPActive ? 'checking' : 'inpage');
+    const [mirrorStreamVersion, setMirrorStreamVersion] = useState(0);
+    const [directMirrorSrc, setDirectMirrorSrc] = useState('');
     const [isVolumeSliderOpen, setIsVolumeSliderOpen] = useState(false);
 
     const ytVideoId = React.useMemo(() => extractPipYouTubeId(watchParty?.url), [watchParty?.url]);
+
+    const getPipTimerHost = () => {
+        if (typeof window === 'undefined') return null;
+        const docPipWin = window.documentPictureInPicture?.window;
+        if (docPipWin && !docPipWin.closed) return docPipWin;
+        return window;
+    };
 
     const scheduleVolumeClose = useCallback(() => {
         if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
@@ -322,11 +354,34 @@ const PipWatchPartyMediaCard = React.memo(({
         return () => ownerDoc.removeEventListener('mousedown', handleOutside);
     }, [isVolumeSliderOpen]);
 
+    // Synchronously bind captured MediaStream to <video ref={mirrorVideoRef}> whenever mounted or updated.
+    // NEVER uses hidden main-window requestAnimationFrame (which Chrome suspends when minimized/backgrounded!).
+    const bindCapturedStreamToMirrorEl = useCallback((el) => {
+        mirrorVideoRef.current = el;
+        const stream = capturedStreamRef.current;
+        if (!el || !stream) return;
+        try {
+            if (el.srcObject !== stream) {
+                el.srcObject = stream;
+            }
+            el.muted = true;
+            el.playsInline = true;
+            el.play().catch(() => {});
+        } catch (_) {}
+    }, []);
+
+    useEffect(() => {
+        if (renderMode === 'mirror' && mirrorVideoRef.current && capturedStreamRef.current) {
+            bindCapturedStreamToMirrorEl(mirrorVideoRef.current);
+        }
+    }, [renderMode, mirrorStreamVersion, bindCapturedStreamToMirrorEl]);
+
     useEffect(() => {
         if (!watchParty?.url) return undefined;
 
         if (!isDocumentPiPActive) {
             setRenderMode('inpage');
+            setDirectMirrorSrc('');
             if (window.__oxypaceDocPipMediaMirrorActive) {
                 window.__oxypaceDocPipMediaMirrorActive = false;
                 notifyPipMediaSlotChange();
@@ -334,99 +389,209 @@ const PipWatchPartyMediaCard = React.memo(({
             return undefined;
         }
 
+        // Immediately keep GlobalWatchPartyWrapper warm & visible to compositor during Document PiP
+        window.__oxypaceDocPipMediaMirrorActive = true;
+        notifyPipMediaSlotChange();
+
         // Case 1: YouTube in Document PiP -> lightweight muted visual mirror via /yt-pip-frame.html
         if (ytVideoId) {
-            window.__oxypaceDocPipMediaMirrorActive = false;
-            notifyPipMediaSlotChange();
+            setDirectMirrorSrc('');
             setRenderMode('yt-mirror');
-            return undefined;
+            return () => {
+                window.__oxypaceDocPipMediaMirrorActive = false;
+                notifyPipMediaSlotChange();
+            };
         }
 
-        // Case 2: Native / HLS / MP4 video -> zero-reload captureStream() video-track mirror
+        // Case 2: Native / HLS / Oxypace VideoPlayer -> resilient captureStream() + direct muted <video> fallback
         let cancelled = false;
-        let capturedStream = null;
-        let retryTimer = null;
-        let boundSourceVideo = null;
-        let boundOnReady = null;
+        let currentMode = 'checking';
+        let activeDirectSrc = '';
+        let mirrorAttachedAt = 0;
+        let lastFrameCount = -1;
+        let lastFrameProgressAt = Date.now();
+        let lastSrcTimeSeen = -1;
+        let noVideoTicks = 0;
 
         const stopCapturedStream = () => {
             if (mirrorVideoRef.current) {
-                mirrorVideoRef.current.srcObject = null;
+                try { mirrorVideoRef.current.srcObject = null; } catch (_) {}
             }
-            if (capturedStream) {
+            if (capturedStreamRef.current) {
                 try {
-                    capturedStream.getTracks().forEach((t) => t.stop());
+                    capturedStreamRef.current.getTracks().forEach((t) => t.stop());
                 } catch (_) {}
-                capturedStream = null;
+                capturedStreamRef.current = null;
             }
+            capturedSourceElRef.current = null;
         };
 
-        const tryAttachMirror = () => {
-            if (cancelled) return false;
-            const srcVideo = findActiveWatchPartyVideo();
-            if (!srcVideo) return false;
-            if (srcVideo.readyState < 2 || srcVideo.videoWidth <= 0 || srcVideo.ended) return false;
+        const getDirectPlayableSrc = (srcVideo) => {
+            const candidate = srcVideo?.currentSrc || srcVideo?.src || '';
+            if (!candidate || candidate.startsWith('blob:') || candidate.startsWith('mediastream:')) return '';
+            const lower = candidate.toLowerCase();
+            if (lower.includes('.m3u8') || lower.includes('.mpd') || lower.includes('/hls/') || lower.includes('/api/proxy')) {
+                return '';
+            }
+            return candidate;
+        };
+
+        const switchToDirectMirror = (srcVideo) => {
+            const directSrc = getDirectPlayableSrc(srcVideo);
+            if (!directSrc) return false;
+            stopCapturedStream();
+            currentMode = 'direct-video-mirror';
+            activeDirectSrc = directSrc;
+            setDirectMirrorSrc(directSrc);
+            setRenderMode('direct-video-mirror');
+            return true;
+        };
+
+        const tryAttachCaptureStream = (srcVideo) => {
+            if (cancelled || !srcVideo) return false;
+            if (srcVideo.readyState < 2 || srcVideo.videoWidth <= 0) return false;
             const captureFn = srcVideo.captureStream || srcVideo.mozCaptureStream;
-            if (typeof captureFn !== 'function') return false;
+            if (typeof captureFn !== 'function') {
+                return switchToDirectMirror(srcVideo);
+            }
 
             try {
                 const raw = captureFn.call(srcVideo);
-                const vTracks = raw?.getVideoTracks?.() || [];
-                if (vTracks.length === 0) return false;
+                const vTracks = (raw?.getVideoTracks?.() || []).filter((t) => t.readyState !== 'ended');
+                if (vTracks.length === 0) {
+                    return false;
+                }
 
-                capturedStream = new MediaStream(vTracks);
-                window.__oxypaceDocPipMediaMirrorActive = true;
+                stopCapturedStream();
+                const stream = new MediaStream(vTracks);
+                capturedStreamRef.current = stream;
+                capturedSourceElRef.current = srcVideo;
+                mirrorAttachedAt = Date.now();
+                lastFrameCount = -1;
+                lastFrameProgressAt = Date.now();
+                lastSrcTimeSeen = srcVideo.currentTime || 0;
+                currentMode = 'mirror';
+                setDirectMirrorSrc('');
                 setRenderMode('mirror');
-                notifyPipMediaSlotChange();
-
-                requestAnimationFrame(() => {
-                    if (cancelled || !mirrorVideoRef.current) return;
-                    mirrorVideoRef.current.srcObject = capturedStream;
-                    mirrorVideoRef.current.muted = true;
-                    mirrorVideoRef.current.play().catch(() => {});
-                });
+                setMirrorStreamVersion((v) => v + 1);
+                if (mirrorVideoRef.current) {
+                    bindCapturedStreamToMirrorEl(mirrorVideoRef.current);
+                }
                 return true;
             } catch (_) {
-                return false;
+                // SecurityError (cross-origin non-CORS MP4) -> seamless muted direct <video> mirror inside pipWin
+                return switchToDirectMirror(srcVideo);
             }
         };
 
-        const srcVideo = findActiveWatchPartyVideo();
-        if (srcVideo) {
-            if (!tryAttachMirror()) {
-                boundSourceVideo = srcVideo;
-                boundOnReady = () => {
-                    if (tryAttachMirror() && retryTimer) {
-                        clearTimeout(retryTimer);
-                        retryTimer = null;
-                    }
-                };
-                srcVideo.addEventListener('loadeddata', boundOnReady, { once: true });
-                srcVideo.addEventListener('playing', boundOnReady, { once: true });
-                retryTimer = setTimeout(() => {
-                    if (!cancelled && !tryAttachMirror()) {
-                        setRenderMode('audio-only');
-                    }
-                }, 900);
+        const tickWatchdog = () => {
+            if (cancelled) return;
+            const srcVideo = findActiveWatchPartyVideo();
+
+            if (!srcVideo) {
+                noVideoTicks += 1;
+                if (noVideoTicks >= 3 && currentMode === 'checking') {
+                    currentMode = 'audio-only';
+                    setRenderMode('audio-only');
+                }
+                return;
             }
-        } else {
-            setRenderMode('audio-only');
-        }
+            noVideoTicks = 0;
+
+            // If currently in direct-video-mirror mode, keep muted mirror tightly synced to the live main player
+            if (currentMode === 'direct-video-mirror') {
+                const dm = directMirrorVideoRef.current;
+                if (dm) {
+                    const targetSrc = getDirectPlayableSrc(srcVideo);
+                    if (targetSrc && targetSrc !== activeDirectSrc) {
+                        activeDirectSrc = targetSrc;
+                        setDirectMirrorSrc(targetSrc);
+                    }
+                    const srcTime = srcVideo.currentTime || 0;
+                    const dmTime = dm.currentTime || 0;
+                    if (dm.readyState >= 1 && Math.abs(dmTime - srcTime) > 0.75) {
+                        try {
+                            const maxT = Number.isFinite(dm.duration) && dm.duration > 0.2 ? dm.duration - 0.1 : srcTime;
+                            dm.currentTime = Math.max(0, Math.min(maxT, srcTime));
+                        } catch (_) {}
+                    }
+                    if (!srcVideo.paused && !srcVideo.ended && dm.paused) {
+                        dm.muted = true;
+                        dm.play().catch(() => {});
+                    } else if ((srcVideo.paused || srcVideo.ended) && !dm.paused) {
+                        dm.pause();
+                    }
+                }
+                return;
+            }
+
+            // If in mirror mode, verify stream health & detect minimized-tab captureStream stalls
+            if (currentMode === 'mirror') {
+                const liveTracks = capturedStreamRef.current?.getVideoTracks?.() || [];
+                const streamAlive = liveTracks.some((t) => t.readyState === 'live');
+                const sourceSwapped = capturedSourceElRef.current !== srcVideo;
+
+                if (sourceSwapped || !streamAlive) {
+                    if (!tryAttachCaptureStream(srcVideo)) {
+                        switchToDirectMirror(srcVideo);
+                    }
+                    return;
+                }
+
+                const mv = mirrorVideoRef.current;
+                if (mv) {
+                    if (mv.srcObject !== capturedStreamRef.current) {
+                        bindCapturedStreamToMirrorEl(mv);
+                    }
+                    if (mv.paused && !srcVideo.paused && !srcVideo.ended) {
+                        mv.play().catch(() => {});
+                    }
+
+                    // Check if Chromium's minimized-tab occlusion froze captureStream frames while main video is playing
+                    const now = Date.now();
+                    const srcAdvancing = !srcVideo.paused && !srcVideo.ended && Math.abs((srcVideo.currentTime || 0) - lastSrcTimeSeen) > 0.15;
+                    lastSrcTimeSeen = srcVideo.currentTime || 0;
+                    const decodedFrames = mv.getVideoPlaybackQuality?.()?.totalVideoFrames ?? mv.webkitDecodedFrameCount ?? -1;
+
+                    if (mv.videoWidth > 0 && (decodedFrames === -1 || decodedFrames > lastFrameCount)) {
+                        lastFrameCount = decodedFrames;
+                        lastFrameProgressAt = now;
+                    } else if (srcAdvancing && (now - Math.max(mirrorAttachedAt, lastFrameProgressAt)) > 1600) {
+                        // Prefer direct muted <video> inside visible pipWin for direct MP4s (60fps even when Chrome minimized!)
+                        if (!switchToDirectMirror(srcVideo)) {
+                            // For HLS/MSE blobs, re-capture cleanly to wake compositor
+                            tryAttachCaptureStream(srcVideo);
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Still checking or audio-only: try attaching captureStream (or direct mirror) every tick until ready!
+            if (!tryAttachCaptureStream(srcVideo)) {
+                if (srcVideo.readyState >= 1 && getDirectPlayableSrc(srcVideo) && (Date.now() - lastFrameProgressAt) > 1200) {
+                    switchToDirectMirror(srcVideo);
+                } else if (currentMode === 'checking' && (Date.now() - lastFrameProgressAt) > 2500) {
+                    currentMode = 'audio-only';
+                    setRenderMode('audio-only');
+                }
+            }
+        };
+
+        tickWatchdog();
+
+        // Run watchdog on the VISIBLE Document PiP window so Chrome NEVER throttles it when minimized/backgrounded!
+        const timerHost = getPipTimerHost() || window;
+        const watchdogId = timerHost.setInterval(tickWatchdog, 600);
 
         return () => {
             cancelled = true;
-            if (retryTimer) clearTimeout(retryTimer);
-            if (boundSourceVideo && boundOnReady) {
-                boundSourceVideo.removeEventListener('loadeddata', boundOnReady);
-                boundSourceVideo.removeEventListener('playing', boundOnReady);
-                boundSourceVideo = null;
-                boundOnReady = null;
-            }
+            try { timerHost.clearInterval(watchdogId); } catch (_) {}
             stopCapturedStream();
             window.__oxypaceDocPipMediaMirrorActive = false;
             notifyPipMediaSlotChange();
         };
-    }, [watchParty?.url, ytVideoId, isDocumentPiPActive]);
+    }, [watchParty?.url, ytVideoId, isDocumentPiPActive, bindCapturedStreamToMirrorEl]);
 
     // Keep Document PiP's muted YouTube visual mirror synchronized to main window's live playback clock
     useEffect(() => {
@@ -442,17 +607,27 @@ const PipWatchPartyMediaCard = React.memo(({
 
         sendMirrorCmd(watchParty?.isPlaying ? 'playVideo' : 'pauseVideo', []);
 
-        const syncInterval = setInterval(() => {
+        const timerHost = getPipTimerHost() || window;
+        const syncInterval = timerHost.setInterval(() => {
             const liveClock = window.__oxypaceWpLiveClock;
             if (liveClock && liveClock.url === watchParty?.url && typeof liveClock.time === 'number') {
+                if (liveClock.ended) {
+                    sendMirrorCmd('pauseVideo', []);
+                    return;
+                }
                 const ageSec = Math.max(0, (Date.now() - (liveClock.capturedAt || 0)) / 1000);
-                const liveTarget = liveClock.time + (liveClock.isPlaying ? ageSec : 0);
+                let liveTarget = liveClock.time + (liveClock.isPlaying ? ageSec : 0);
+                if (liveClock.duration > 1) {
+                    liveTarget = Math.min(liveClock.duration - 0.3, liveTarget);
+                }
                 sendMirrorCmd('seekTo', [liveTarget]);
                 sendMirrorCmd(liveClock.isPlaying ? 'playVideo' : 'pauseVideo', []);
             }
         }, 1200);
 
-        return () => clearInterval(syncInterval);
+        return () => {
+            try { timerHost.clearInterval(syncInterval); } catch (_) {}
+        };
     }, [isDocumentPiPActive, renderMode, ytVideoId, watchParty?.url, watchParty?.isPlaying]);
 
     const mediaTitle = watchParty?.title || sourceMeta?.label || 'Canlı Medya';
@@ -467,6 +642,9 @@ const PipWatchPartyMediaCard = React.memo(({
             if (liveClock && liveClock.url === watchParty?.url && typeof liveClock.time === 'number') {
                 const ageSec = Math.max(0, (Date.now() - (liveClock.capturedAt || 0)) / 1000);
                 startSec = Math.floor(liveClock.time + (liveClock.isPlaying ? ageSec : 0));
+                if (liveClock.duration > 1) {
+                    startSec = Math.min(Math.floor(liveClock.duration - 1), startSec);
+                }
             } else if (typeof watchParty?.currentTime === 'number') {
                 startSec = Math.floor(watchParty.currentTime);
             }
@@ -509,11 +687,34 @@ const PipWatchPartyMediaCard = React.memo(({
                         )}
                         {renderMode === 'mirror' && (
                             <video
-                                ref={mirrorVideoRef}
+                                ref={bindCapturedStreamToMirrorEl}
                                 className="pip-media-mirror-video"
                                 autoPlay
                                 playsInline
                                 muted
+                            />
+                        )}
+                        {renderMode === 'direct-video-mirror' && directMirrorSrc && (
+                            <video
+                                ref={directMirrorVideoRef}
+                                src={directMirrorSrc}
+                                className="pip-media-mirror-video"
+                                autoPlay
+                                playsInline
+                                muted
+                                onLoadedMetadata={(e) => {
+                                    const dm = e.currentTarget;
+                                    const srcVideo = findActiveWatchPartyVideo();
+                                    if (srcVideo && Number.isFinite(srcVideo.currentTime)) {
+                                        try {
+                                            const maxT = Number.isFinite(dm.duration) && dm.duration > 0.2 ? dm.duration - 0.1 : srcVideo.currentTime;
+                                            dm.currentTime = Math.max(0, Math.min(maxT, srcVideo.currentTime));
+                                        } catch (_) {}
+                                    }
+                                    if (srcVideo && !srcVideo.paused && !srcVideo.ended) {
+                                        dm.play().catch(() => {});
+                                    }
+                                }}
                             />
                         )}
                         {renderMode === 'audio-only' && (

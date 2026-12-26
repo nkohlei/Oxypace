@@ -1332,27 +1332,66 @@ const WatchPartyPlayer = () => {
         const sampleCurrentTime = () => {
             try {
                 let t = null;
-                if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
+                let dur = 0;
+                let ended = false;
+                let paused = !watchParty.isPlaying;
+
+                if (isPlatform && playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
                     const val = playerRef.current.getCurrentTime();
                     if (typeof val === 'number' && !Number.isNaN(val) && val >= 0) t = val;
-                } else if (videoRef.current && typeof videoRef.current.currentTime === 'number' && !Number.isNaN(videoRef.current.currentTime)) {
-                    t = videoRef.current.currentTime;
+                    const d = playerRef.current.getDuration?.();
+                    if (typeof d === 'number' && Number.isFinite(d) && d > 0) dur = d;
+                    const internal = playerRef.current.getInternalPlayer?.();
+                    if (internal && typeof internal.getPlayerState === 'function') {
+                        const st = internal.getPlayerState();
+                        ended = st === 0;
+                        paused = st === 2 || st === 0;
+                    }
+                } else if ((isLive || isStream) && videoRef.current) {
+                    const v = videoRef.current;
+                    if (typeof v.currentTime === 'number' && !Number.isNaN(v.currentTime)) t = v.currentTime;
+                    if (Number.isFinite(v.duration) && v.duration > 0) dur = v.duration;
+                    ended = !!v.ended;
+                    paused = !!v.paused;
+                } else if (!isPlatform && !isLive && !isStream) {
+                    const customVideos = Array.from(document.querySelectorAll('.watch-party-custom-videoplayer video'));
+                    const activeCustom =
+                        customVideos.find((v) => v.style?.opacity !== '0' && (v.currentSrc || v.src)) ||
+                        customVideos.find((v) => v.readyState >= 1) ||
+                        customVideos[0];
+                    if (activeCustom && typeof activeCustom.currentTime === 'number' && !Number.isNaN(activeCustom.currentTime)) {
+                        t = activeCustom.currentTime;
+                        if (Number.isFinite(activeCustom.duration) && activeCustom.duration > 0) dur = activeCustom.duration;
+                        ended = !!activeCustom.ended;
+                        paused = !!activeCustom.paused;
+                    }
                 }
-                if (t !== null) {
-                    window.__oxypaceWpLiveClock = {
-                        url: watchParty.url,
-                        time: t,
-                        capturedAt: Date.now(),
-                        isPlaying: !!watchParty.isPlaying,
-                    };
+
+                if (t === null) {
+                    const base = typeof watchParty.currentTime === 'number' ? watchParty.currentTime : 0;
+                    const ref = watchParty.serverTimestamp || watchParty.lastUpdated;
+                    const elapsed = (watchParty.isPlaying && !watchParty.isLive && ref)
+                        ? Math.max(0, (getServerNow() - ref) / 1000)
+                        : 0;
+                    t = base + elapsed;
                 }
+
+                window.__oxypaceWpLiveClock = {
+                    url: watchParty.url,
+                    time: t,
+                    duration: dur,
+                    ended,
+                    paused,
+                    capturedAt: Date.now(),
+                    isPlaying: !!watchParty.isPlaying && !ended && !paused,
+                };
             } catch (_) {}
         };
 
         sampleCurrentTime();
         const timer = setInterval(sampleCurrentTime, 400);
         return () => clearInterval(timer);
-    }, [watchParty?.url, watchParty?.isPlaying]);
+    }, [watchParty?.url, watchParty?.isPlaying, watchParty?.currentTime, watchParty?.serverTimestamp, watchParty?.lastUpdated, watchParty?.isLive, isPlatform, isLive, isStream, getServerNow]);
 
     // Stable memoized ReactPlayer config (prevents unnecessary player re-initialization on re-renders)
     const reactPlayerConfig = React.useMemo(() => ({
@@ -1899,6 +1938,8 @@ const WatchPartyPlayer = () => {
             const internalPlayer = playerRef.current.getInternalPlayer?.();
             if (isYouTube && internalPlayer && typeof internalPlayer.getPlayerState === 'function') {
                 const ytState = internalPlayer.getPlayerState();
+                // 0 = ENDED: never fight a finished video or trigger restart loops
+                if (ytState === 0) return;
                 if (ytState === -1 || ytState === 3) {
                     if (watchParty.isPlaying && ytState === -1 && typeof internalPlayer.playVideo === 'function') {
                         try { internalPlayer.playVideo(); } catch (_) {}
@@ -1914,9 +1955,15 @@ const WatchPartyPlayer = () => {
                 expectedTime += elapsed;
             }
 
+            const dur = playerRef.current.getDuration?.() || 0;
+            if (dur > 1 && expectedTime >= dur - 0.5) {
+                // Media naturally reached its end; never seek past duration or restart from 0:00
+                return;
+            }
+
             const localTime = playerRef.current.getCurrentTime?.() || 0;
             const timeDiff = Math.abs(localTime - expectedTime);
-            const threshold = watchParty.isPlaying ? 1.5 : 0.5;
+            const threshold = watchParty.isPlaying ? 1.8 : 0.5;
 
             if (timeDiff > threshold && !(expectedTime < 0.5 && localTime < 0.5)) {
                 isSyncingRef.current = true;
@@ -1936,8 +1983,14 @@ const WatchPartyPlayer = () => {
 
     const handlePlay = (time) => {
         if (isSyncingRef.current || Date.now() < mountSyncGuardUntilRef.current) return;
-        if (watchParty && watchParty.isPlaying) return;
         const seekTime = typeof time === 'number' ? time : (playerRef.current ? playerRef.current.getCurrentTime() : 0);
+        // Allow explicit replay from 0:00 even if watchParty.isPlaying remained true after video ended
+        const isReplayFromStart = typeof time === 'number' && time <= 0.5 && watchParty && watchParty.isPlaying && (() => {
+            const ref = watchParty.serverTimestamp || watchParty.lastUpdated;
+            const elapsed = ref ? Math.max(0, (getServerNow() - ref) / 1000) : 0;
+            return ((watchParty.currentTime || 0) + elapsed) > 3.0;
+        })();
+        if (watchParty && watchParty.isPlaying && !isReplayFromStart) return;
         sendWatchPlay(seekTime);
     };
 
@@ -2576,10 +2629,12 @@ const WatchPartyPlayer = () => {
         const video = videoRef.current;
         if (!video) return;
         
-        isUserActionCooldownRef.current = Date.now() + 500;
-        const exactTime = Number((video.currentTime || 0).toFixed(4));
+        isUserActionCooldownRef.current = Date.now() + 600;
+        const dur = Number.isFinite(video.duration) && video.duration > 1 ? video.duration : duration;
+        const isAtEnd = video.ended || (dur > 1 && (video.currentTime || 0) >= dur - 0.35);
         
-        if (watchParty?.isPlaying) {
+        if (watchParty?.isPlaying && !isAtEnd && !video.paused) {
+            const exactTime = Number((video.currentTime || 0).toFixed(4));
             video.pause();
             video.playbackRate = 1.0;
             lastProgrammaticSeekTimeRef.current = exactTime;
@@ -2587,12 +2642,16 @@ const WatchPartyPlayer = () => {
             setIsNativePlaying(false);
             sendWatchPause(exactTime);
         } else {
+            const startFrom = isAtEnd ? 0 : Number((video.currentTime || 0).toFixed(4));
+            if (isAtEnd) {
+                video.currentTime = 0;
+            }
             video.playbackRate = 1.0;
-            lastProgrammaticSeekTimeRef.current = exactTime;
-            setCurrentTime(exactTime);
+            lastProgrammaticSeekTimeRef.current = startFrom;
+            setCurrentTime(startFrom);
             setIsNativePlaying(true);
             safePlay(video);
-            sendWatchPlay(exactTime);
+            sendWatchPlay(startFrom);
         }
     };
 
@@ -2955,12 +3014,15 @@ const WatchPartyPlayer = () => {
             if (!video || !watchParty || !watchParty.isPlaying) return;
             if (Date.now() < isUserActionCooldownRef.current) return;
 
-            if (video.paused && !video.seeking && Date.now() - lastPlayAttemptAt > 500) {
+            const targetTime = computeTargetTime();
+            const dur = Number.isFinite(video.duration) && video.duration > 1 ? video.duration : 0;
+            if (dur > 0 && targetTime >= dur - 0.25) return;
+
+            if (video.paused && !video.ended && !video.seeking && Date.now() - lastPlayAttemptAt > 500) {
                 lastPlayAttemptAt = Date.now();
                 safePlay(video);
             }
 
-            const targetTime = computeTargetTime();
             const drift = targetTime - (video.currentTime || 0);
             // Tolerate HLS keyframe offsets to prevent audio desync & decoder flush stutters
             const recoveryThreshold = recentCorrections() >= 2 ? 3.5 : 2.0;
@@ -2981,10 +3043,29 @@ const WatchPartyPlayer = () => {
             // 1. If user recently interacted with Play/Pause button or scrubbed/seeked, respect their action
             if (Date.now() < isUserActionCooldownRef.current) return;
 
-            const targetTime = Number(computeTargetTime().toFixed(4));
+            const rawTargetTime = Number(computeTargetTime().toFixed(4));
+            const dur = Number.isFinite(video.duration) && video.duration > 1 ? video.duration : 0;
+            const isPastEnd = dur > 0 && rawTargetTime >= dur - 0.25;
+            const targetTime = dur > 0 ? Math.max(0, Math.min(dur - 0.15, rawTargetTime)) : Math.max(0, rawTargetTime);
             const localTime = video.currentTime || 0;
             const drift = targetTime - localTime;
             const absDrift = Math.abs(drift);
+
+            // 1.5 End-of-VOD guard: once media naturally finishes, never call play() (which restarts from 0:00)
+            // and never seek-loop back to the end!
+            if (watchParty.isPlaying && isPastEnd) {
+                if (video.ended || localTime >= dur - 0.6) {
+                    if (!video.paused) {
+                        isSyncingRef.current = true;
+                        video.pause();
+                        video.playbackRate = 1.0;
+                        setIsNativePlaying(false);
+                        setTimeout(() => { isSyncingRef.current = false; }, 200);
+                    }
+                    return;
+                }
+                return;
+            }
 
             // 2. Play / Pause State Synchronization (Instant, never blocked by buffering check)
             if (!watchParty.isPlaying && !video.paused) {
@@ -3646,6 +3727,7 @@ const WatchPartyPlayer = () => {
                     onDurationChange={onDurationChange}
                     onPlaying={onPlaying}
                     onPause={onPaused}
+                    onEnded={onPaused}
                 />
 
                 {/* Mobile Autoplay & Unmute Quick Prompts */}
@@ -4550,6 +4632,9 @@ export const GlobalWatchPartyWrapper = () => {
 
     const isCarouselDocked = isRoomVisible && coords.height <= 220;
 
+    // Keep offscreen mounted player visible to Chromium's compositor (opacity: 0.01 behind page)
+    // instead of visibility:hidden + top:-9999px so background audio, YouTube iframes, and
+    // Document PiP captureStream() NEVER throttle, drop audio, or freeze at 0 FPS.
     const style = isRoomVisible ? {
         position: 'fixed',
         top: `${coords.top}px`,
@@ -4581,28 +4666,17 @@ export const GlobalWatchPartyWrapper = () => {
             : undefined,
         pointerEvents: 'auto',
         transition: 'none'
-    } : docPipMirrorActive ? {
+    } : {
         position: 'fixed',
         top: '0px',
         left: '0px',
         width: '320px',
         height: '180px',
-        opacity: 0.001,
+        opacity: 0.01,
         pointerEvents: 'none',
         visibility: 'visible',
         zIndex: -1,
         overflow: 'hidden',
-        transition: 'none'
-    } : {
-        position: 'fixed',
-        top: '-9999px',
-        left: '-9999px',
-        width: '320px',
-        height: '180px',
-        opacity: 0,
-        pointerEvents: 'none',
-        visibility: 'hidden',
-        zIndex: -1,
         transition: 'none'
     };
 

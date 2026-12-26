@@ -60,6 +60,23 @@ const isHls = (url) => {
   return lowerUrl.includes('.m3u8') || lowerUrl.includes('/hls/') || lowerUrl.includes('/proxy-hls') || lowerUrl.includes('.txt') || lowerUrl.includes('manifest');
 };
 
+const shouldUseAnonymousCors = (url) => {
+  if (!url || typeof url !== 'string') return true;
+  if (isHls(url)) return false;
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return true;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('pub-094a78010abf4ebf9726834268946cb8.r2.dev') ||
+    lower.includes('oxypace.com.tr') ||
+    lower.includes('/r2-media/') ||
+    lower.includes('/api/media/') ||
+    lower.includes('/api/wp-stream/') ||
+    lower.includes('/api/proxy') ||
+    lower.includes('localhost') ||
+    lower.includes('127.0.0.1')
+  );
+};
+
 const findWorkingReferer = async (targetUrl) => {
   let origin = '';
   try {
@@ -100,8 +117,9 @@ const findWorkingReferer = async (targetUrl) => {
 const isLiveStreamVideo = (v) => {
   if (!v) return false;
   try {
+    if (v.dataset?.watchpartyVideo === 'true') return true;
     if (typeof MediaStream !== 'undefined' && v.srcObject instanceof MediaStream) return true;
-    if (v.closest?.('.vc-container, .global-video-pip-window, .conference-container, [data-live-call]')) return true;
+    if (v.closest?.('.vc-container, .global-video-pip-window, .conference-container, .watch-party-player-wrapper, .watch-party-custom-videoplayer, [data-live-call]')) return true;
   } catch (e) {}
   return false;
 };
@@ -364,7 +382,9 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   }, []);
 
   // Which video is currently displayed to the user
-  const useSingleVideoMode = !watchParty && perfLite;
+  // In WatchParty single-source mode, avoid mounting an unused second <video> decoder so PiP mirroring stays deterministic.
+  const hasMultipleQualities = Boolean(qualities || video144 || video360 || video720 || video1080 || video1440 || video2160 || lowVideoUrl);
+  const useSingleVideoMode = (watchParty && !hasMultipleQualities) || (!watchParty && perfLite);
   const activeVideoRef = useRef('A'); // 'A' | 'B' — ref not state to avoid re-render races
   const [activeVideo, setActiveVideo] = useState('A'); // only for styling
 
@@ -482,15 +502,16 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     }
   }, [user?.settings?.video?.autoplay]);
 
-  // If autoplay is off and user has not started playback, enforce paused state
+  // If autoplay is off and user has not started playback, enforce paused state (never in WatchParty mode)
   useEffect(() => {
+    if (watchParty) return;
     if (isAutoplayOff && !hasStartedPlayback) {
       const el = getActiveEl();
       if (el && !el.paused) {
         el.pause();
       }
     }
-  }, [isAutoplayOff, hasStartedPlayback, activeVideo]);
+  }, [watchParty, isAutoplayOff, hasStartedPlayback, activeVideo]);
 
   // Reset playback status when source changes
   useEffect(() => {
@@ -590,6 +611,79 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
 
   const lastProgrammaticSeekTimeRef = useRef(null);
   const isSyncingRef = useRef(false);
+  const userActionCooldownRef = useRef(0);
+  const lastSyncSeekAtRef = useRef(0);
+  const watchPartyRef = useRef(watchParty);
+  watchPartyRef.current = watchParty;
+
+  // Zero-latency imperative peer sync for WatchParty custom VideoPlayer (instant play/pause/seek without audio hiccups)
+  useEffect(() => {
+    if (!watchParty || disableWatchSync) return;
+    const serverNowFn = serverNowProp || (() => Date.now());
+    const localUid = String(user?._id || user?.id || '');
+
+    const handleImperativeSync = (evt) => {
+      const detail = evt?.detail;
+      if (!detail || !detail.type) return;
+      if (detail.senderId && localUid && String(detail.senderId) === localUid) return;
+
+      const el = getActiveEl();
+      if (!el) return;
+
+      const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+      const clampTime = (t) => {
+        const safe = Math.max(0, Number(t) || 0);
+        return dur > 0.5 ? Math.min(dur - 0.25, safe) : safe;
+      };
+
+      const baseTime = Number(detail.time || 0);
+      const refTs = typeof detail.serverTimestamp === 'number' && detail.serverTimestamp > 0
+        ? detail.serverTimestamp
+        : serverNowFn();
+
+      if (detail.type === 'watch-pause') {
+        userActionCooldownRef.current = Date.now() + 800;
+        isSyncingRef.current = true;
+        el.pause();
+        el.playbackRate = 1.0;
+        setIsPaused(true);
+        const safeBase = clampTime(baseTime);
+        if (Math.abs((el.currentTime || 0) - safeBase) > 0.15) {
+          lastProgrammaticSeekTimeRef.current = safeBase;
+          el.currentTime = safeBase;
+        }
+        setCurrentTime(safeBase);
+        setTimeout(() => { isSyncingRef.current = false; }, 200);
+      } else if (detail.type === 'watch-play') {
+        userActionCooldownRef.current = Date.now() + 800;
+        isSyncingRef.current = true;
+        const transitSec = Math.max(0, Math.min(2.0, (serverNowFn() - refTs) / 1000));
+        const liveTarget = clampTime(baseTime + transitSec);
+        if (Math.abs((el.currentTime || 0) - liveTarget) > 0.6) {
+          lastProgrammaticSeekTimeRef.current = liveTarget;
+          el.currentTime = liveTarget;
+        }
+        el.playbackRate = 1.0;
+        el.play().catch(() => {});
+        setIsPaused(false);
+        setHasStartedPlayback(true);
+        setTimeout(() => { isSyncingRef.current = false; }, 250);
+      } else if (detail.type === 'watch-seek') {
+        userActionCooldownRef.current = Date.now() + 800;
+        isSyncingRef.current = true;
+        const isPlayingNow = !!watchPartyRef.current?.isPlaying;
+        const transitSec = isPlayingNow ? Math.max(0, Math.min(2.0, (serverNowFn() - refTs) / 1000)) : 0;
+        const liveTarget = clampTime(baseTime + transitSec);
+        lastProgrammaticSeekTimeRef.current = liveTarget;
+        el.currentTime = liveTarget;
+        setCurrentTime(liveTarget);
+        setTimeout(() => { isSyncingRef.current = false; }, 250);
+      }
+    };
+
+    window.addEventListener('watchparty:imperative-sync', handleImperativeSync);
+    return () => window.removeEventListener('watchparty:imperative-sync', handleImperativeSync);
+  }, [Boolean(watchParty), disableWatchSync, serverNowProp, user?._id, user?.id, activeVideo]);
 
   useEffect(() => {
     // disableWatchSync: WatchPartyPlayer kendi sync engine'ini yönetirken bu motoru devre dışı bırak.
@@ -605,34 +699,64 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     let syncInterval = null;
     let playTransitionGuardActive = false;
     let playTransitionGuardTimer = null;
+    let lastPlayAttemptAt = 0;
 
-    const alignVideo = (forceImmediate = false) => {
+    const alignVideo = (isInitialPass = false) => {
       const el = getActiveEl();
-      if (!el || !watchParty) return;
+      const wp = watchPartyRef.current;
+      if (!el || !wp) return;
+      if (Date.now() < userActionCooldownRef.current) return;
+      if (el.seeking) return;
 
       const serverNow = serverNowFn();
-      const reference = watchParty.serverTimestamp || watchParty.lastUpdated || serverNow;
-      const elapsed = watchParty.isPlaying ? Math.max(0, (serverNow - reference) / 1000) : 0;
-      const targetTime = (typeof watchParty.currentTime === 'number' ? watchParty.currentTime : 0) + elapsed;
-      const localTime = el.currentTime;
-      const drift = targetTime - localTime; // positive means local is behind
+      const reference = wp.serverTimestamp || wp.lastUpdated || serverNow;
+      const elapsed = wp.isPlaying ? Math.max(0, (serverNow - reference) / 1000) : 0;
+      const rawTargetTime = (typeof wp.currentTime === 'number' ? wp.currentTime : 0) + elapsed;
+      const dur = Number.isFinite(el.duration) && el.duration > 0.5 ? el.duration : 0;
+      const isPastEnd = dur > 0 && rawTargetTime >= dur - 0.25;
+      const targetTime = dur > 0 ? Math.max(0, Math.min(dur - 0.15, rawTargetTime)) : Math.max(0, rawTargetTime);
+      const localTime = el.currentTime || 0;
+      const drift = targetTime - localTime;
       const absDrift = Math.abs(drift);
 
+      // 0. End-of-media guard: once the room clock has reached the end of the video,
+      // stay cleanly paused at the end — NEVER seek past duration or restart from 0:00!
+      if (wp.isPlaying && isPastEnd) {
+        if (el.ended || localTime >= dur - 0.6) {
+          if (!el.paused) {
+            isSyncingRef.current = true;
+            el.pause();
+            setIsPaused(true);
+            setTimeout(() => { isSyncingRef.current = false; }, 200);
+          }
+          return;
+        }
+        // Still approaching the end naturally; let it finish smoothly without seeking
+        return;
+      }
+
       // 1. Play / Pause state synchronization
-      if (watchParty.isPlaying && el.paused) {
+      if (wp.isPlaying && el.paused) {
+        if (el.ended && isPastEnd) return;
+        if (Date.now() - lastPlayAttemptAt < 700) return;
+        lastPlayAttemptAt = Date.now();
         isSyncingRef.current = true;
-        // Play geçişinde guard aç ve bu cycle'da drift check’i tamamen atla.
-        // Video T'de duruyordu, T'den başlamalı. elapsed-based seek = atlama.
         playTransitionGuardActive = true;
         if (playTransitionGuardTimer) clearTimeout(playTransitionGuardTimer);
         playTransitionGuardTimer = setTimeout(() => {
           playTransitionGuardActive = false;
-        }, 2500);
+        }, 1800);
+        if (absDrift > 1.8 && el.readyState >= 1) {
+          lastProgrammaticSeekTimeRef.current = targetTime;
+          lastSyncSeekAtRef.current = Date.now();
+          el.currentTime = targetTime;
+        }
         el.play().catch(() => {});
         setIsPaused(false);
+        setHasStartedPlayback(true);
         setTimeout(() => { isSyncingRef.current = false; }, 300);
-        return;  // <- Bu cycle'da drift check yapma. Bir sonraki interval tick’i yapar.
-      } else if (!watchParty.isPlaying && !el.paused) {
+        return;
+      } else if (!wp.isPlaying && !el.paused) {
         isSyncingRef.current = true;
         playTransitionGuardActive = false;
         if (playTransitionGuardTimer) clearTimeout(playTransitionGuardTimer);
@@ -641,28 +765,31 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         setTimeout(() => { isSyncingRef.current = false; }, 300);
       }
 
-      // 2. When Paused: Keep exactly aligned
-      if (!watchParty.isPlaying) {
+      // 2. When Paused: Keep aligned without redundant seeks
+      if (!wp.isPlaying) {
         el.playbackRate = 1.0;
-        if (absDrift > 0.25) {
+        if (absDrift > 0.35 && el.readyState >= 1) {
           isSyncingRef.current = true;
+          lastProgrammaticSeekTimeRef.current = targetTime;
           el.currentTime = targetTime;
           setTimeout(() => { isSyncingRef.current = false; }, 300);
         }
         return;
       }
 
-      // 3. When Playing: Maintain solid 1.0x playback rate to avoid pitch warble/flutter
-      if (!playTransitionGuardActive && (forceImmediate || absDrift > 3.0)) {
+      // 3. When Playing: NEVER seek on tiny drifts (prevents audio cutouts / decoder flushes!).
+      // Only correct real drift (> 1.8s on initial align, > 3.2s during steady playback) with a cooldown.
+      const seekThreshold = isInitialPass ? 1.8 : 3.2;
+      const canSeekNow = el.readyState >= 2 && (Date.now() - lastSyncSeekAtRef.current > 2500);
+      if (!playTransitionGuardActive && absDrift > seekThreshold && canSeekNow) {
         isSyncingRef.current = true;
         lastProgrammaticSeekTimeRef.current = targetTime;
+        lastSyncSeekAtRef.current = Date.now();
         el.currentTime = targetTime;
         el.playbackRate = 1.0;
         setTimeout(() => { isSyncingRef.current = false; }, 400);
-      } else {
-        if (el.playbackRate !== 1.0) {
-          el.playbackRate = 1.0;
-        }
+      } else if (el.playbackRate !== 1.0) {
+        el.playbackRate = 1.0;
       }
     };
 
@@ -678,7 +805,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       const el = getActiveEl();
       if (el) el.playbackRate = 1.0;
     };
-  }, [watchParty?.currentTime, watchParty?.isPlaying, watchParty?.serverTimestamp, watchParty?.lastUpdated, activeVideo, disableWatchSync, serverNowProp]);
+  }, [watchParty?.url, watchParty?.currentTime, watchParty?.isPlaying, watchParty?.serverTimestamp, watchParty?.lastUpdated, activeVideo, disableWatchSync, serverNowProp]);
 
   // --- URL resolution helper using imageUtils to enforce Edge CDN / r2-media / api/media correctly ---
   const resolveVideoUrl = (url) => {
@@ -1431,8 +1558,8 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       autoDowngradeTimerRef.current = null;
     }
     setIsWaiting(false);
-    handleGlobalScroll();
-  }, []);
+    if (!watchParty) handleGlobalScroll();
+  }, [watchParty]);
 
   const handlePlaying = useCallback(() => {
     const el = getActiveEl();
@@ -1554,10 +1681,11 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     return () => clearInterval(id);
   }, [qualityMode, isPaused, useSingleVideoMode, src144, src360, initiateQualitySwap]);
 
-  // ─── Register active video with scroll manager & Intersection Observer ───
+  // ─── Register active video with scroll manager & Intersection Observer (Feed videos ONLY — NEVER WatchParty!) ───
   useEffect(() => {
+    if (watchParty) return undefined;
     const el = getActiveEl();
-    if (!el) return;
+    if (!el) return undefined;
     mountedVideos.add(el);
     handleGlobalScroll();
     const mountTimer = setTimeout(handleGlobalScroll, 250);
@@ -1602,7 +1730,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
         observer.disconnect();
       }
     };
-  }, [activeVideo]);
+  }, [activeVideo, Boolean(watchParty)]);
 
   // ─── Sync isPaused state with active element ──────────────────────────
   useEffect(() => {
@@ -1661,8 +1789,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   const handleVideoEnded = useCallback(() => {
     if (isAdPlaying) {
       skipAd();
+      return;
     }
-  }, [isAdPlaying, skipAd]);
+    if (watchParty) {
+      setIsPaused(true);
+      showControlsRef.current = true;
+      setShowControls(true);
+    }
+  }, [isAdPlaying, skipAd, watchParty]);
 
   const handleVideoError = useCallback(() => {
     if (isAdPlaying) {
@@ -1743,7 +1877,7 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     }
     handleCaptureFrame(el);
     handleTimeUpdate();
-    handleGlobalScroll();
+    if (!watchParty) handleGlobalScroll();
     if (watchParty && onReady) {
       onReady();
     }
@@ -1752,14 +1886,20 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
   const handleCommitSeek = useCallback((targetTime) => {
     if (isAdPlaying) return; // Lock scrubbing during ad
     const el = getActiveEl(); if (!el || !duration) return;
+    const safeTarget = Math.max(0, Math.min(duration, Number(targetTime) || 0));
     if (watchParty) {
-      if (onSeek) onSeek(targetTime);
+      userActionCooldownRef.current = Date.now() + 900;
+      lastProgrammaticSeekTimeRef.current = safeTarget;
+      el.currentTime = safeTarget;
+      setCurrentTime(safeTarget);
+      applyImperativeProgress(safeTarget, duration);
+      if (onSeek) onSeek(safeTarget);
       return;
     }
-    el.currentTime = targetTime;
-    setCurrentTime(targetTime);
-    setProgress((targetTime / duration) * 100);
-  }, [duration, activeVideo, isAdPlaying, watchParty, onSeek]);
+    el.currentTime = safeTarget;
+    setCurrentTime(safeTarget);
+    setProgress((safeTarget / duration) * 100);
+  }, [duration, activeVideo, isAdPlaying, watchParty, onSeek, applyImperativeProgress]);
 
   const handleSeekOffset = useCallback((offset, e) => {
     if (e?.stopPropagation) e.stopPropagation();
@@ -1767,12 +1907,17 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     if (!el || !duration) return;
     const targetTime = Math.max(0, Math.min(duration, el.currentTime + offset));
     if (watchParty) {
+      userActionCooldownRef.current = Date.now() + 900;
+      lastProgrammaticSeekTimeRef.current = targetTime;
+      el.currentTime = targetTime;
+      setCurrentTime(targetTime);
+      applyImperativeProgress(targetTime, duration);
       if (onSeek) onSeek(targetTime);
       return;
     }
     el.currentTime = targetTime;
     setProgress((targetTime / duration) * 100);
-  }, [duration, activeVideo, watchParty, onSeek]);
+  }, [duration, activeVideo, watchParty, onSeek, applyImperativeProgress]);
 
   // ─── Prominent Center Play Button Click Handler ───────────────────────
   const handleCenterPlayClick = useCallback((e) => {
@@ -1847,13 +1992,21 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
     if (!el) return;
 
     if (watchParty) {
-      if (el.paused) {
+      userActionCooldownRef.current = Date.now() + 900;
+      const isAtEnd = el.ended || (Number.isFinite(el.duration) && el.duration > 1 && el.currentTime >= el.duration - 0.35);
+      if (el.paused || isAtEnd) {
         audioPlaybackManager.pauseAllAudio();
         pauseAllOtherVideos(el);
+        const playFrom = isAtEnd ? 0 : (el.currentTime || 0);
+        if (isAtEnd) {
+          el.currentTime = 0;
+          setCurrentTime(0);
+          if (el.duration > 0) applyImperativeProgress(0, el.duration);
+        }
         el.play().catch(() => {});
         setIsPaused(false);
         setHasStartedPlayback(true);
-        if (onPlay) onPlay(el.currentTime);
+        if (onPlay) onPlay(playFrom);
         startControlsTimeout(4000);
       } else {
         el.pause();
@@ -2530,13 +2683,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       {/* VIDEO A */}
       <video
         ref={videoRefA}
+        data-watchparty-video={watchParty ? 'true' : undefined}
         poster={effectivePoster || undefined}
         className="native-video-element"
         style={videoStyle('A')}
-        playsInline loop={!isAdPlaying}
+        playsInline loop={!isAdPlaying && !watchParty}
         preload={activeVideo === 'A' ? (watchParty ? "auto" : "metadata") : "none"}
         muted={isMuted}
-        crossOrigin={isHls(src) || (src && src.startsWith('http') && !src.includes('pub-094a78010abf4ebf9726834268946cb8.r2.dev')) ? undefined : "anonymous"}
+        crossOrigin={shouldUseAnonymousCors(src) ? "anonymous" : undefined}
         onClick={handleVideoAreaClick}
         onTimeUpdate={activeVideo === 'A' ? handleTimeUpdate : undefined}
         onLoadedMetadata={activeVideo === 'A' ? handleLoadedMetadataActive : undefined}
@@ -2552,13 +2706,14 @@ const VideoPlayer = ({ src, qualities, videoUrl, lowVideoUrl, video144, video360
       {!useSingleVideoMode && (
         <video
           ref={videoRefB}
+          data-watchparty-video={watchParty ? 'true' : undefined}
           poster={effectivePoster || undefined}
           className="native-video-element"
           style={videoStyle('B')}
-          playsInline loop={!isAdPlaying}
+          playsInline loop={!isAdPlaying && !watchParty}
           preload={activeVideo === 'B' ? (watchParty ? "auto" : "metadata") : "none"}
           muted={isMuted}
-          crossOrigin={isHls(src) || (src && src.startsWith('http') && !src.includes('pub-094a78010abf4ebf9726834268946cb8.r2.dev')) ? undefined : "anonymous"}
+          crossOrigin={shouldUseAnonymousCors(src) ? "anonymous" : undefined}
           onClick={handleVideoAreaClick}
           onTimeUpdate={activeVideo === 'B' ? handleTimeUpdate : undefined}
           onLoadedMetadata={activeVideo === 'B' ? handleLoadedMetadataActive : undefined}
