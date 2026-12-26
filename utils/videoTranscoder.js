@@ -1,11 +1,12 @@
 import path from 'path';
 import fs from 'fs';
-import { PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import r2 from '../config/r2.js';
 import Post from '../models/Post.js';
 import User from '../models/User.js';
 import Portal from '../models/Portal.js';
 import { constructProxiedUrl } from './mediaConfig.js';
+import { invalidateR2InventoryCache, normalizeR2Key } from './r2MediaArchive.js';
 import axios from 'axios';
 import https from 'https';
 import ffmpeg from 'fluent-ffmpeg';
@@ -230,9 +231,9 @@ export async function transcodeVideoInBackground(postId, mediaKey) {
             original: urlOriginal
         };
 
+        const normalizedRawKey = normalizeR2Key(mediaKey);
         const initialUpdates = {
             videoUrl:            urlOriginal,
-            media:               urlOriginal,
             lowVideoUrl:         urlOriginal,
             videoQualities:      initialQualities,
             videoOriginalHeight: srcShortSide,
@@ -244,6 +245,28 @@ export async function transcodeVideoInBackground(postId, mediaKey) {
             processingStage:     `${maxLabel} kaynak video yüklendi, alt kaliteler ayrıştırılıyor...`,
             estimatedTime:       formatEstimatedTime(totalEstimatedTimeSeconds)
         };
+        if (Array.isArray(post.media)) {
+            initialUpdates.media = post.media.map((m) =>
+                normalizedRawKey && normalizeR2Key(m) === normalizedRawKey ? urlOriginal : m
+            );
+        } else {
+            initialUpdates.media = urlOriginal;
+        }
+        if (Array.isArray(post.attachments) && post.attachments.length > 0 && normalizedRawKey) {
+            let attachmentsChanged = false;
+            const updatedAttachments = post.attachments.map((att) => {
+                const rawAtt = typeof att?.toObject === 'function' ? att.toObject() : { ...att };
+                const attKey = normalizeR2Key(rawAtt.key || rawAtt.url);
+                if (rawAtt.kind === 'video' && attKey === normalizedRawKey) {
+                    attachmentsChanged = true;
+                    return { ...rawAtt, url: urlOriginal, key: keyOriginal };
+                }
+                return rawAtt;
+            });
+            if (attachmentsChanged) {
+                initialUpdates.attachments = updatedAttachments;
+            }
+        }
         if (srcShortSide === 360)  initialUpdates.video360  = urlOriginal;
         if (srcShortSide === 720)  initialUpdates.video720  = urlOriginal;
         if (srcShortSide === 1080) initialUpdates.video1080 = urlOriginal;
@@ -255,6 +278,33 @@ export async function transcodeVideoInBackground(postId, mediaKey) {
             .populate('portal');
 
         console.log(`[VideoTranscoder] ✅ Original quality (${maxLabel}) saved to DB. Video is immediately playable.`);
+
+        // Clean up the redundant raw uploaded R2 object now that +faststart video_original_<postId>.mp4
+        // is safely persisted in R2 and referenced by MongoDB (prevents instant duplicate "Silinmiş" files in R2).
+        if (
+            postAfterOriginal &&
+            normalizedRawKey &&
+            !mediaKey.startsWith('temp_media/') &&
+            normalizedRawKey !== normalizeR2Key(keyOriginal)
+        ) {
+            try {
+                const stillReferencedElsewhere = await Post.exists({
+                    _id: { $ne: postId },
+                    $or: [
+                        { media: { $regex: normalizedRawKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') } },
+                        { videoUrl: { $regex: normalizedRawKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') } },
+                        { 'attachments.key': normalizedRawKey },
+                    ],
+                });
+                if (!stillReferencedElsewhere) {
+                    await r2.send(new DeleteObjectCommand({ Bucket: bucketName, Key: normalizedRawKey }));
+                    invalidateR2InventoryCache();
+                    console.log(`[VideoTranscoder] 🧹 Deleted redundant raw upload key from R2: ${normalizedRawKey}`);
+                }
+            } catch (cleanupErr) {
+                console.warn(`[VideoTranscoder] Non-blocking raw R2 cleanup warning (${normalizedRawKey}):`, cleanupErr?.message || cleanupErr);
+            }
+        }
 
         // Broadcast original update to client via Socket.IO
         if (global.io && postAfterOriginal) {
@@ -460,6 +510,7 @@ export async function transcodeVideoInBackground(postId, mediaKey) {
         }
 
         console.log(`[VideoTranscoder] 🏁 Pipeline complete for post ${postId}`);
+        invalidateR2InventoryCache();
 
     } catch (err) {
         console.error(`[VideoTranscoder] Pipeline failed for post ${postId}:`, err.message);

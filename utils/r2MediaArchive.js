@@ -358,18 +358,28 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
     const deletedRecordMap = new Map();
     const logHintMap = new Map();
 
-    // Index all R2 keys by stem for avatar sibling variant matching (-medium, -thumbnail, -lowres, -anim)
-    const r2KeysByAvatarStem = new Map();
-    const extractAvatarStem = (key) => {
-        if (!key || !key.startsWith('avatars/')) return '';
+    // Index all R2 optimization/rendition sibling variants by canonical parent stem across ALL folders
+    // (covers on-demand ?w=640/-w320.webp renditions, -feed.webp, -chat.webp, -vthumb.webp,
+    // and avatar/banner -medium/-thumbnail/-lowres/-anim/-static variants).
+    const VARIANT_SUFFIX_RE = /-(w\d+|feed|chat|vthumb|thumbnail|medium|lowres|anim|static)$/i;
+    const r2VariantKeysByStem = new Map();
+    const extractMediaStem = (key) => {
+        if (!key || typeof key !== 'string') return '';
         const noExt = key.replace(/\.[^/.]+$/, '');
-        return noExt.replace(/-(medium|thumbnail|lowres|anim|static)$/i, '');
+        return noExt.replace(VARIANT_SUFFIX_RE, '');
+    };
+    const isDerivedOptimizationVariant = (key) => {
+        if (!key || typeof key !== 'string') return false;
+        const noExt = key.replace(/\.[^/.]+$/, '');
+        return VARIANT_SUFFIX_RE.test(noExt);
     };
     for (const obj of allR2Objects) {
-        const stem = extractAvatarStem(obj.key);
-        if (stem) {
-            if (!r2KeysByAvatarStem.has(stem)) r2KeysByAvatarStem.set(stem, []);
-            r2KeysByAvatarStem.get(stem).push(obj.key);
+        if (isDerivedOptimizationVariant(obj.key)) {
+            const stem = extractMediaStem(obj.key);
+            if (stem) {
+                if (!r2VariantKeysByStem.has(stem)) r2VariantKeysByStem.set(stem, []);
+                r2VariantKeysByStem.get(stem).push(obj.key);
+            }
         }
     }
 
@@ -379,14 +389,19 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
         if (!activeMap.has(k)) {
             activeMap.set(k, meta);
         }
-        // Protect multi-resolution sibling variants of active avatars (medium/thumbnail/lowres/anim)
-        const stem = extractAvatarStem(k);
+        // Protect derived optimization & responsive width variants of any active media object
+        // so active cache renditions (-w640.webp, -feed.webp, -chat.webp, -thumbnail.webp, etc.)
+        // are never misclassified as "Silinmiş" in Admin R2 Explorer.
+        const stem = extractMediaStem(k);
         if (stem) {
-            const siblings = r2KeysByAvatarStem.get(stem);
-            if (siblings) {
-                for (const sibKey of siblings) {
-                    if (!activeMap.has(sibKey)) {
-                        activeMap.set(sibKey, { ...meta, contextSnippet: `${meta.contextSnippet || 'Aktif avatar'} (optimize varyant)` });
+            const variants = r2VariantKeysByStem.get(stem);
+            if (variants) {
+                for (const varKey of variants) {
+                    if (!activeMap.has(varKey)) {
+                        activeMap.set(varKey, {
+                            ...meta,
+                            contextSnippet: `${meta.contextSnippet || 'Aktif medya'} (optimize varyant)`,
+                        });
                     }
                 }
             }
