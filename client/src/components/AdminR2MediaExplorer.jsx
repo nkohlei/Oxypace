@@ -28,6 +28,10 @@ import {
     ChevronRight,
     CheckSquare,
     Square,
+    Pencil,
+    Save,
+    Link2,
+    Layers,
 } from 'lucide-react';
 import { getImageUrl } from '../utils/imageUtils';
 import './AdminR2MediaExplorer.css';
@@ -172,6 +176,7 @@ const AdminR2MediaExplorer = () => {
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
     const [sortBy, setSortBy] = useState('date_desc');
+    const [relatedGroupFilter, setRelatedGroupFilter] = useState('');
     const [viewMode, setViewMode] = useState('grid');
     const [page, setPage] = useState(1);
     const limit = 60;
@@ -179,6 +184,11 @@ const AdminR2MediaExplorer = () => {
     // Selection & Modals
     const [selectedKeys, setSelectedKeys] = useState(() => new Set());
     const [previewItem, setPreviewItem] = useState(null);
+    const [relatedItems, setRelatedItems] = useState([]);
+    const [loadingRelated, setLoadingRelated] = useState(false);
+    const [isEditingDescription, setIsEditingDescription] = useState(false);
+    const [descriptionDraft, setDescriptionDraft] = useState('');
+    const [savingDescription, setSavingDescription] = useState(false);
     const [confirmDeleteItems, setConfirmDeleteItems] = useState(null);
     const [purging, setPurging] = useState(false);
     const [copiedKey, setCopiedKey] = useState('');
@@ -210,6 +220,7 @@ const AdminR2MediaExplorer = () => {
             if (debouncedSearch) params.search = debouncedSearch;
             if (dateFrom) params.dateFrom = dateFrom;
             if (dateTo) params.dateTo = dateTo;
+            if (relatedGroupFilter) params.relatedGroupId = relatedGroupFilter;
             if (forceRefresh) params.refresh = '1';
 
             const res = await axios.get('/api/admin/r2-media', { params });
@@ -220,11 +231,113 @@ const AdminR2MediaExplorer = () => {
             setLoading(false);
             setRefreshing(false);
         }
-    }, [statusFilter, categoryFilter, sourceFilter, debouncedSearch, dateFrom, dateTo, sortBy, page]);
+    }, [statusFilter, categoryFilter, sourceFilter, debouncedSearch, dateFrom, dateTo, relatedGroupFilter, sortBy, page]);
 
     useEffect(() => {
         fetchMedia({ forceRefresh: false });
     }, [fetchMedia]);
+
+    // Fetch all sibling/linked media items whenever the preview modal opens for a grouped item
+    useEffect(() => {
+        if (!previewItem?.relatedGroupId || (previewItem.relatedCount || 0) <= 1) {
+            setRelatedItems([]);
+            setLoadingRelated(false);
+            return;
+        }
+        let cancelled = false;
+        setLoadingRelated(true);
+        axios
+            .get('/api/admin/r2-media', {
+                params: {
+                    relatedGroupId: previewItem.relatedGroupId,
+                    limit: 100,
+                    sort: 'date_desc',
+                },
+            })
+            .then((res) => {
+                if (!cancelled) {
+                    setRelatedItems(Array.isArray(res.data?.items) ? res.data.items : []);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setRelatedItems([]);
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingRelated(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [previewItem?.relatedGroupId, previewItem?.relatedCount]);
+
+    const openPreviewModal = useCallback((item, { startEdit = false } = {}) => {
+        setPreviewItem(item);
+        const initialDesc = typeof item?.fullContent === 'string' ? item.fullContent : '';
+        setDescriptionDraft(initialDesc);
+        setIsEditingDescription(Boolean(startEdit && item?.canEditPostDescription));
+    }, []);
+
+    const closePreviewModal = useCallback(() => {
+        if (savingDescription) return;
+        setPreviewItem(null);
+        setIsEditingDescription(false);
+        setDescriptionDraft('');
+        setRelatedItems([]);
+    }, [savingDescription]);
+
+    const handleSavePostDescription = useCallback(async () => {
+        if (!previewItem?.canEditPostDescription || !previewItem?.postId || savingDescription) return;
+        setSavingDescription(true);
+        setBanner(null);
+        try {
+            const targetPostId = previewItem.postId;
+            const res = await axios.patch('/api/admin/r2-media/post-description', {
+                postId: targetPostId,
+                content: descriptionDraft,
+            });
+            const savedContent = typeof res.data?.content === 'string' ? res.data.content : descriptionDraft.trim();
+            const savedSnippet = typeof res.data?.contextSnippet === 'string' ? res.data.contextSnippet : savedContent.slice(0, 140);
+
+            const applyToItem = (it) => {
+                if (!it || it.postId !== targetPostId) return it;
+                const nextSnippet = it.isDerivedVariant
+                    ? (savedSnippet ? `${savedSnippet} (optimize varyant)` : 'Aktif medya (optimize varyant)')
+                    : savedSnippet;
+                return {
+                    ...it,
+                    fullContent: savedContent,
+                    contextSnippet: nextSnippet,
+                };
+            };
+
+            // Instantly sync every linked media item belonging to this post across cards, list, preview & related strip
+            setData((prev) => (prev && Array.isArray(prev.items) ? { ...prev, items: prev.items.map(applyToItem) } : prev));
+            setPreviewItem((prev) => applyToItem(prev));
+            setRelatedItems((prev) => prev.map(applyToItem));
+            setDescriptionDraft(savedContent);
+            setIsEditingDescription(false);
+            setBanner({
+                type: 'success',
+                text: res.data?.message || 'Gönderi açıklaması kaydedildi ve bağlantılı tüm medyalara yansıtıldı.',
+            });
+        } catch (err) {
+            setBanner({
+                type: 'error',
+                text: err?.response?.data?.message || 'Gönderi açıklaması kaydedilirken bir hata oluştu.',
+            });
+        } finally {
+            setSavingDescription(false);
+        }
+    }, [previewItem, descriptionDraft, savingDescription]);
+
+    const focusRelatedGroup = useCallback((groupId) => {
+        if (!groupId) return;
+        setRelatedGroupFilter(groupId);
+        setStatusFilter('all');
+        setCategoryFilter('all');
+        setSourceFilter('all');
+        setPage(1);
+    }, []);
 
     const items = useMemo(() => (Array.isArray(data?.items) ? data.items : []), [data?.items]);
     const summary = data?.summary || {};
@@ -384,6 +497,7 @@ const AdminR2MediaExplorer = () => {
         setDebouncedSearch('');
         setDateFrom('');
         setDateTo('');
+        setRelatedGroupFilter('');
         setSortBy('date_desc');
         setPage(1);
     };
@@ -599,7 +713,7 @@ const AdminR2MediaExplorer = () => {
                         <option value="size_asc">Boyut: Küçük → Büyük</option>
                     </select>
 
-                    {(statusFilter !== 'all' || categoryFilter !== 'all' || sourceFilter !== 'all' || debouncedSearch || dateFrom || dateTo) && (
+                    {(statusFilter !== 'all' || categoryFilter !== 'all' || sourceFilter !== 'all' || debouncedSearch || dateFrom || dateTo || relatedGroupFilter) && (
                         <button type="button" className="r2-btn r2-btn-sm" onClick={resetFilters}>
                             <X size={13} /> Filtreleri Sıfırla
                         </button>
@@ -625,6 +739,27 @@ const AdminR2MediaExplorer = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Active Related-Group Filter Banner */}
+            {relatedGroupFilter && (
+                <div className="r2-related-banner">
+                    <div className="r2-related-banner-left">
+                        <Link2 size={15} />
+                        <span>
+                            {relatedGroupFilter.startsWith('post:')
+                                ? `Aynı gönderiye bağlı tüm medyalar görüntüleniyor (${filteredSummary.count || items.length} dosya)`
+                                : `Birbiriyle ilişkili medya grubu görüntüleniyor (${filteredSummary.count || items.length} dosya)`}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        className="r2-btn r2-btn-sm"
+                        onClick={() => { setRelatedGroupFilter(''); setPage(1); }}
+                    >
+                        <X size={13} /> Tüm Medyalara Dön
+                    </button>
+                </div>
+            )}
 
             {/* Selection & Bulk Purge Bar */}
             <div className={`r2-selection-bar ${selectedStats.count > 0 ? 'has-selection' : ''}`}>
@@ -731,7 +866,7 @@ const AdminR2MediaExplorer = () => {
                                             >
                                                 <div
                                                     className="r2-card-thumb"
-                                                    onClick={() => setPreviewItem(item)}
+                                                    onClick={() => openPreviewModal(item)}
                                                 >
                                                     <ThumbPreview item={item} />
 
@@ -740,6 +875,21 @@ const AdminR2MediaExplorer = () => {
                                                             {isDeleted ? <Trash2 size={11} /> : <CheckCircle2 size={11} />}
                                                             {isDeleted ? 'SİLİNMİŞ' : 'AKTİF'}
                                                         </span>
+
+                                                        {item.relatedCount > 1 && item.relatedGroupId && (
+                                                            <button
+                                                                type="button"
+                                                                className="r2-related-badge"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    focusRelatedGroup(item.relatedGroupId);
+                                                                }}
+                                                                title={`Aynı gönderide / grupta ${item.relatedCount} bağlantılı dosya var — tümünü filtrele`}
+                                                            >
+                                                                <Link2 size={11} />
+                                                                <span>{item.relatedCount} bağlı</span>
+                                                            </button>
+                                                        )}
 
                                                         {isDeleted && (
                                                             <button
@@ -804,20 +954,46 @@ const AdminR2MediaExplorer = () => {
                                                         </div>
                                                     </div>
 
-                                                    {item.contextSnippet && (
-                                                        <div className="r2-snippet" title={item.contextSnippet}>
-                                                            {item.contextSnippet}
-                                                        </div>
+                                                    {item.canEditPostDescription ? (
+                                                        <button
+                                                            type="button"
+                                                            className={`r2-snippet r2-snippet-editable ${!item.fullContent ? 'is-empty' : ''}`}
+                                                            onClick={() => openPreviewModal(item, { startEdit: true })}
+                                                            title={item.fullContent ? 'Gönderi açıklamasını düzenle' : 'Bu gönderiye açıklama ekle'}
+                                                        >
+                                                            <span className="r2-snippet-text">
+                                                                {item.fullContent
+                                                                    ? item.fullContent
+                                                                    : 'Açıklama yok — eklemek için tıklayın'}
+                                                            </span>
+                                                            <Pencil size={12} className="r2-snippet-edit-icon" />
+                                                        </button>
+                                                    ) : (
+                                                        item.contextSnippet && (
+                                                            <div className="r2-snippet" title={item.contextSnippet}>
+                                                                {item.contextSnippet}
+                                                            </div>
+                                                        )
                                                     )}
 
                                                     <div className="r2-card-actions">
                                                         <button
                                                             type="button"
                                                             className="r2-btn r2-btn-sm"
-                                                            onClick={() => setPreviewItem(item)}
+                                                            onClick={() => openPreviewModal(item)}
                                                         >
                                                             <Eye size={13} /> İncele
                                                         </button>
+                                                        {item.canEditPostDescription && (
+                                                            <button
+                                                                type="button"
+                                                                className="r2-icon-btn"
+                                                                onClick={() => openPreviewModal(item, { startEdit: true })}
+                                                                title={item.fullContent ? 'Gönderi açıklamasını düzenle' : 'Gönderiye açıklama ekle'}
+                                                            >
+                                                                <Pencil size={14} />
+                                                            </button>
+                                                        )}
                                                         <a
                                                             href={resolvedUrl}
                                                             target="_blank"
@@ -887,7 +1063,7 @@ const AdminR2MediaExplorer = () => {
                                                             <div className="r2-list-filecell">
                                                                 <div
                                                                     className="r2-list-thumb"
-                                                                    onClick={() => setPreviewItem(item)}
+                                                                    onClick={() => openPreviewModal(item)}
                                                                 >
                                                                     {isImageCategory(item) ? (
                                                                         <img src={resolvedUrl} alt="" loading="lazy" />
@@ -902,6 +1078,15 @@ const AdminR2MediaExplorer = () => {
                                                                     <div className="r2-list-key" title={item.key}>
                                                                         {item.key}
                                                                     </div>
+                                                                    {item.relatedCount > 1 && item.relatedGroupId && (
+                                                                        <button
+                                                                            type="button"
+                                                                            className="r2-list-related-link"
+                                                                            onClick={() => focusRelatedGroup(item.relatedGroupId)}
+                                                                        >
+                                                                            <Link2 size={11} /> {item.relatedCount} bağlantılı medya
+                                                                        </button>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                         </td>
@@ -935,11 +1120,21 @@ const AdminR2MediaExplorer = () => {
                                                                 <button
                                                                     type="button"
                                                                     className="r2-icon-btn"
-                                                                    onClick={() => setPreviewItem(item)}
+                                                                    onClick={() => openPreviewModal(item)}
                                                                     title="Detay & Önizleme"
                                                                 >
                                                                     <Eye size={14} />
                                                                 </button>
+                                                                {item.canEditPostDescription && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="r2-icon-btn"
+                                                                        onClick={() => openPreviewModal(item, { startEdit: true })}
+                                                                        title={item.fullContent ? 'Gönderi açıklamasını düzenle' : 'Gönderiye açıklama ekle'}
+                                                                    >
+                                                                        <Pencil size={14} />
+                                                                    </button>
+                                                                )}
                                                                 <a
                                                                     href={resolvedUrl}
                                                                     target="_blank"
@@ -1007,7 +1202,7 @@ const AdminR2MediaExplorer = () => {
 
             {/* File Preview & Full Metadata Modal */}
             {previewItem && createPortal(
-                <div className="r2-modal-overlay" onClick={() => setPreviewItem(null)}>
+                <div className="r2-modal-overlay" onClick={closePreviewModal}>
                     <div className="r2-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="r2-modal-header">
                             <div className="r2-modal-title">
@@ -1019,7 +1214,7 @@ const AdminR2MediaExplorer = () => {
                             <button
                                 type="button"
                                 className="r2-icon-btn"
-                                onClick={() => setPreviewItem(null)}
+                                onClick={closePreviewModal}
                                 title="Kapat"
                             >
                                 <X size={16} />
@@ -1103,10 +1298,153 @@ const AdminR2MediaExplorer = () => {
                                     </span>
                                 </div>
 
-                                {previewItem.contextSnippet && (
+                                {previewItem.canEditPostDescription ? (
+                                    <div className="r2-detail-item full r2-desc-editor-box">
+                                        <div className="r2-desc-editor-header">
+                                            <div className="r2-desc-editor-title">
+                                                <span className="r2-detail-label">Gönderi Açıklaması</span>
+                                                {previewItem.relatedCount > 1 && (
+                                                    <span className="r2-desc-sync-pill">
+                                                        <Link2 size={11} /> {previewItem.relatedCount} bağlı medyaya ortak uygulanır
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {!isEditingDescription && (
+                                                <button
+                                                    type="button"
+                                                    className="r2-btn r2-btn-sm r2-btn-primary"
+                                                    onClick={() => {
+                                                        setDescriptionDraft(previewItem.fullContent || '');
+                                                        setIsEditingDescription(true);
+                                                    }}
+                                                >
+                                                    <Pencil size={13} />
+                                                    {previewItem.fullContent ? 'Açıklamayı Düzenle' : 'Açıklama Ekle'}
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {isEditingDescription ? (
+                                            <div className="r2-desc-editor-form">
+                                                <textarea
+                                                    className="r2-desc-textarea"
+                                                    rows={4}
+                                                    maxLength={10000}
+                                                    placeholder="Gönderi açıklamasını yazın..."
+                                                    value={descriptionDraft}
+                                                    onChange={(e) => setDescriptionDraft(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            handleSavePostDescription();
+                                                        }
+                                                    }}
+                                                    autoFocus
+                                                />
+                                                <div className="r2-desc-editor-footer">
+                                                    <span className="r2-desc-char-count">
+                                                        {descriptionDraft.length.toLocaleString('tr-TR')} / 10.000 • Ctrl+Enter ile kaydet
+                                                    </span>
+                                                    <div className="r2-desc-editor-btns">
+                                                        <button
+                                                            type="button"
+                                                            className="r2-btn r2-btn-sm"
+                                                            disabled={savingDescription}
+                                                            onClick={() => {
+                                                                setIsEditingDescription(false);
+                                                                setDescriptionDraft(previewItem.fullContent || '');
+                                                            }}
+                                                        >
+                                                            Vazgeç
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="r2-btn r2-btn-sm r2-btn-primary"
+                                                            disabled={savingDescription}
+                                                            onClick={handleSavePostDescription}
+                                                        >
+                                                            {savingDescription ? (
+                                                                <>
+                                                                    <RefreshCw size={13} className="r2-spin" /> Kaydediliyor...
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Save size={13} /> Kaydet
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className={`r2-desc-readonly ${!previewItem.fullContent ? 'is-empty' : ''}`}>
+                                                {previewItem.fullContent || 'Bu gönderide henüz açıklama bulunmuyor.'}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    previewItem.contextSnippet && (
+                                        <div className="r2-detail-item full">
+                                            <span className="r2-detail-label">İçerik / Bağlam Özeti</span>
+                                            <span className="r2-detail-val">{previewItem.contextSnippet}</span>
+                                        </div>
+                                    )
+                                )}
+
+                                {previewItem.relatedCount > 1 && previewItem.relatedGroupId && (
                                     <div className="r2-detail-item full">
-                                        <span className="r2-detail-label">İçerik / Bağlam Özeti</span>
-                                        <span className="r2-detail-val">{previewItem.contextSnippet}</span>
+                                        <div className="r2-desc-editor-header">
+                                            <span className="r2-detail-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                                <Layers size={12} /> Aynı Gönderi / İlişkili Medyalar ({previewItem.relatedCount})
+                                            </span>
+                                            <button
+                                                type="button"
+                                                className="r2-btn r2-btn-sm"
+                                                style={{ height: 26, padding: '0 9px', fontSize: 11.5 }}
+                                                onClick={() => {
+                                                    const grp = previewItem.relatedGroupId;
+                                                    closePreviewModal();
+                                                    focusRelatedGroup(grp);
+                                                }}
+                                            >
+                                                <Link2 size={12} /> Tümünü Listede Filtrele
+                                            </button>
+                                        </div>
+                                        {loadingRelated ? (
+                                            <div className="r2-related-loading">
+                                                <RefreshCw size={13} className="r2-spin" /> Bağlantılı medyalar yükleniyor...
+                                            </div>
+                                        ) : (
+                                            <div className="r2-related-strip">
+                                                {relatedItems.map((rel) => {
+                                                    const isCurrent = rel.key === previewItem.key;
+                                                    return (
+                                                        <button
+                                                            key={rel.key}
+                                                            type="button"
+                                                            className={`r2-related-chip ${isCurrent ? 'is-current' : ''}`}
+                                                            onClick={() => openPreviewModal(rel, { startEdit: isEditingDescription })}
+                                                            title={rel.key}
+                                                        >
+                                                            <div className="r2-related-chip-thumb">
+                                                                {isImageCategory(rel) ? (
+                                                                    <img src={getImageUrl(rel.url)} alt="" loading="lazy" />
+                                                                ) : (
+                                                                    <CategoryIcon item={rel} size={16} />
+                                                                )}
+                                                            </div>
+                                                            <div className="r2-related-chip-info">
+                                                                <span className="r2-related-chip-name">{rel.fileName}</span>
+                                                                <span className="r2-related-chip-meta">
+                                                                    {formatBytes(rel.size)}
+                                                                    {rel.isDerivedVariant ? ' • Varyant' : ''}
+                                                                </span>
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 
@@ -1130,6 +1468,17 @@ const AdminR2MediaExplorer = () => {
 
                         <div className="r2-modal-footer">
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                {previewItem.canEditPostDescription && previewItem.postId && (
+                                    <a
+                                        href={`/post/${previewItem.postId}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="r2-btn r2-btn-sm"
+                                        style={{ textDecoration: 'none' }}
+                                    >
+                                        <Link2 size={14} /> Gönderiye Git
+                                    </a>
+                                )}
                                 <a
                                     href={getImageUrl(previewItem.url)}
                                     target="_blank"

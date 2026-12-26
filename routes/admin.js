@@ -3649,12 +3649,16 @@ router.get('/r2-media', protect, admin, async (req, res) => {
         const search = String(req.query.search || '').trim().toLowerCase();
         const dateFrom = String(req.query.dateFrom || '').trim();
         const dateTo = String(req.query.dateTo || '').trim();
+        const relatedGroupId = String(req.query.relatedGroupId || '').trim();
         const sort = String(req.query.sort || 'date_desc').toLowerCase();
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);
         const limit = Math.max(12, Math.min(200, parseInt(req.query.limit, 10) || 60));
 
         let filtered = inventory.items;
 
+        if (relatedGroupId) {
+            filtered = filtered.filter((it) => it.relatedGroupId === relatedGroupId);
+        }
         if (statusFilter === 'active' || statusFilter === 'deleted') {
             filtered = filtered.filter((it) => it.status === statusFilter);
         }
@@ -3686,6 +3690,7 @@ router.get('/r2-media', protect, admin, async (req, res) => {
                 (it.key && it.key.toLowerCase().includes(search)) ||
                 (it.ownerUsername && it.ownerUsername.toLowerCase().includes(search)) ||
                 (it.portalName && it.portalName.toLowerCase().includes(search)) ||
+                (it.fullContent && it.fullContent.toLowerCase().includes(search)) ||
                 (it.contextSnippet && it.contextSnippet.toLowerCase().includes(search))
             );
         }
@@ -3728,6 +3733,88 @@ router.get('/r2-media', protect, admin, async (req, res) => {
     } catch (error) {
         console.error('Admin R2 media list error:', error);
         res.status(500).json({ message: 'Cloudflare R2 medya listesi alınamadı: ' + (error?.message || 'Sunucu hatası') });
+    }
+});
+
+// @route   PATCH /api/admin/r2-media/post-description
+// @desc    Add or edit the description (content) of the post linked to an R2 media item
+// @access  Private/Admin
+router.patch('/r2-media/post-description', protect, admin, async (req, res) => {
+    try {
+        const postId = String(req.body?.postId || '').trim();
+        if (!postId || !mongoose.Types.ObjectId.isValid(postId)) {
+            return res.status(400).json({ message: 'Geçerli bir gönderi kimliği (postId) gerekli.' });
+        }
+
+        const rawContent = typeof req.body?.content === 'string' ? req.body.content : '';
+        const nextContent = rawContent.replace(/\r\n/g, '\n').trim();
+        if (nextContent.length > 10000) {
+            return res.status(400).json({ message: 'Gönderi açıklaması en fazla 10.000 karakter olabilir.' });
+        }
+
+        const post = await Post.findById(postId);
+        if (!post) {
+            return res.status(404).json({ message: 'İlgili gönderi veritabanında bulunamadı (silinmiş olabilir).' });
+        }
+
+        const previousContent = String(post.content || '');
+        post.content = nextContent;
+        await post.save();
+
+        invalidateR2InventoryCache();
+
+        // Broadcast updated post in real time to open portal/channel feeds
+        try {
+            if (global.io) {
+                const populated = await Post.findById(post._id)
+                    .populate('author', 'username profile.displayName profile.avatar profile.lowResAvatar verificationBadge customBadge settings.privacy isDeleted')
+                    .populate('portal');
+                if (populated) {
+                    global.io.emit('post:updated', populated);
+                    if (populated.portal) {
+                        const portalRoomId = populated.portal._id
+                            ? populated.portal._id.toString()
+                            : populated.portal.toString();
+                        global.io.to(`portal:${portalRoomId}`).emit('post:updated', populated);
+                        if (populated.channel) {
+                            global.io.to(`channel:${portalRoomId}:${populated.channel}`).emit('post:updated', populated);
+                        }
+                    }
+                }
+            }
+        } catch (emitErr) {
+            console.warn('Admin R2 post description socket broadcast warning:', emitErr?.message || emitErr);
+        }
+
+        logActivity({
+            user: req.user._id,
+            username: req.user.username,
+            action: 'ADMIN_EDIT_POST_DESCRIPTION',
+            category: 'admin',
+            portal: post.portal || undefined,
+            targetId: String(post._id),
+            targetType: 'Post',
+            req,
+            details: {
+                postId: String(post._id),
+                hadPreviousContent: previousContent.trim().length > 0,
+                newLength: nextContent.length,
+                snippet: nextContent.slice(0, 140),
+            },
+        });
+
+        res.json({
+            success: true,
+            postId: String(post._id),
+            content: nextContent,
+            contextSnippet: nextContent.slice(0, 140),
+            message: nextContent
+                ? 'Gönderi açıklaması güncellendi ve ilgili tüm bağlantılı medyalara yansıtıldı.'
+                : 'Gönderi açıklaması temizlendi ve ilgili tüm bağlantılı medyalara yansıtıldı.',
+        });
+    } catch (error) {
+        console.error('Admin R2 edit post description error:', error);
+        res.status(500).json({ message: 'Gönderi açıklaması güncellenemedi: ' + (error?.message || 'Sunucu hatası') });
     }
 });
 

@@ -400,7 +400,10 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
                     if (!activeMap.has(varKey)) {
                         activeMap.set(varKey, {
                             ...meta,
-                            contextSnippet: `${meta.contextSnippet || 'Aktif medya'} (optimize varyant)`,
+                            isDerivedVariant: true,
+                            contextSnippet: meta.contextSnippet
+                                ? `${meta.contextSnippet} (optimize varyant)`
+                                : 'Aktif medya (optimize varyant)',
                         });
                     }
                 }
@@ -418,12 +421,16 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
 
     for (const p of posts) {
         const keys = extractPostR2Keys(p);
+        const fullContent = typeof p.content === 'string' ? p.content : '';
         const meta = {
             sourceType: 'post',
             sourceId: String(p._id),
+            postId: String(p._id),
+            portalId: p.portal?._id ? String(p.portal._id) : '',
             ownerUsername: p.author?.username || '',
             portalName: p.portal?.name || '',
-            contextSnippet: String(p.content || '').trim().slice(0, 140),
+            fullContent,
+            contextSnippet: fullContent.trim().slice(0, 140),
             originalCreatedAt: p.createdAt || null,
             isArchived: Boolean(p.isArchived),
         };
@@ -575,7 +582,7 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
 
     for (const c of comments) {
         setActive(c.media, {
-            sourceType: 'post',
+            sourceType: 'comment',
             sourceId: String(c._id),
             ownerUsername: c.author?.username || '',
             portalName: 'Yorum Medyası',
@@ -714,6 +721,7 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
         if (activeMeta) {
             activeFiles += 1;
             activeBytes += obj.size;
+            const isPostSource = activeMeta.sourceType === 'post' && Boolean(activeMeta.sourceId);
             return {
                 key,
                 fileName,
@@ -727,9 +735,14 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
                 status: 'active',
                 sourceType: activeMeta.sourceType || 'other',
                 sourceId: activeMeta.sourceId || '',
+                postId: isPostSource ? String(activeMeta.sourceId) : '',
+                portalId: activeMeta.portalId || '',
                 ownerUsername: activeMeta.ownerUsername || '',
                 portalName: activeMeta.portalName || '',
+                fullContent: typeof activeMeta.fullContent === 'string' ? activeMeta.fullContent : '',
                 contextSnippet: activeMeta.contextSnippet || '',
+                isDerivedVariant: Boolean(activeMeta.isDerivedVariant),
+                canEditPostDescription: isPostSource,
                 deletedAt: null,
                 isHistoryVersion: false,
             };
@@ -746,6 +759,7 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
             delRec?.sourceType ||
             histMeta?.sourceType ||
             (folder.includes('message') ? 'message' : folder.includes('avatar') ? 'user_avatar' : folder.includes('banner') ? 'user_banner' : 'post');
+        const resolvedDeletedSourceId = delRec?.sourceId || histMeta?.sourceId || '';
 
         return {
             key,
@@ -759,19 +773,49 @@ export async function getFullR2MediaInventory(r2Client, bucketName, forceRefresh
             dateKey,
             status: 'deleted',
             sourceType: inferredSource,
-            sourceId: delRec?.sourceId || histMeta?.sourceId || '',
+            sourceId: resolvedDeletedSourceId,
+            postId: inferredSource === 'post' ? String(resolvedDeletedSourceId) : '',
+            portalId: delRec?.portalId ? String(delRec.portalId) : '',
             ownerUsername: delRec?.ownerUsername || histMeta?.ownerUsername || logHint?.ownerUsername || '',
             portalName: delRec?.portalName || histMeta?.portalName || logHint?.portalName || '',
+            fullContent: '',
             contextSnippet:
                 delRec?.contextSnippet ||
                 histMeta?.contextSnippet ||
                 logHint?.contextSnippet ||
                 'Platformdan silinmiş — R2 bulut depolamada saklı',
+            isDerivedVariant: isDerivedOptimizationVariant(key),
+            canEditPostDescription: false,
             deletedAt: delRec?.deletedAt || histMeta?.deletedAt || logHint?.deletedAt || null,
             deletedByUsername: delRec?.deletedByUsername || '',
             isHistoryVersion: Boolean(histMeta?.isHistoryVersion),
         };
     });
+
+    // Compute related media links (same post / same source record / sibling optimization variants)
+    const groupCounts = new Map();
+    const resolveGroupKey = (it) => {
+        if (it.sourceType === 'post' && it.sourceId) {
+            return `post:${it.sourceId}`;
+        }
+        if (it.sourceId && ['message', 'blog', 'feedback', 'comment'].includes(it.sourceType)) {
+            return `${it.sourceType}:${it.sourceId}`;
+        }
+        const stem = extractMediaStem(it.key);
+        return stem ? `stem:${stem}` : '';
+    };
+    for (const it of items) {
+        const gKey = resolveGroupKey(it);
+        if (gKey) {
+            groupCounts.set(gKey, (groupCounts.get(gKey) || 0) + 1);
+        }
+    }
+    for (const it of items) {
+        const gKey = resolveGroupKey(it);
+        const count = gKey ? (groupCounts.get(gKey) || 1) : 1;
+        it.relatedGroupId = gKey && (count > 1 || (it.sourceType === 'post' && it.sourceId)) ? gKey : '';
+        it.relatedCount = count;
+    }
 
     // Sort newest first by default
     items.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));

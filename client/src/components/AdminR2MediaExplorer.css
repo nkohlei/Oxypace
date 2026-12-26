@@ -1108,3 +1108,309 @@
         margin-left: 0;
     }
 }
+
+/* Related Media Links & Post Description Editor */
+.r2-related-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    background: rgba(59, 130, 246, 0.1);
+    color: var(--r2-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.r2-related-banner-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.r2-related-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    background: rgba(15, 23, 42, 0.82);
+    color: #93c5fd;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.r2-related-badge:hover {
+    background: rgba(37, 99, 235, 0.88);
+    border-color: #93c5fd;
+    color: #ffffff;
+}
+
+.r2-list-related-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 3px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #60a5fa;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.r2-list-related-link:hover {
+    text-decoration: underline;
+}
+
+[data-theme='light'] .r2-list-related-link {
+    color: #2563eb;
+}
+
+.r2-snippet-editable {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.r2-snippet-editable:hover {
+    border-color: rgba(59, 130, 246, 0.55);
+    background: rgba(59, 130, 246, 0.08);
+}
+
+.r2-snippet-editable.is-empty {
+    font-style: italic;
+    opacity: 0.72;
+}
+
+.r2-snippet-text {
+    flex: 1;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.r2-snippet-edit-icon {
+    flex-shrink: 0;
+    margin-top: 2px;
+    opacity: 0.65;
+}
+
+.r2-desc-editor-box {
+    gap: 10px;
+}
+
+.r2-desc-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.r2-desc-editor-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.r2-desc-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(59, 130, 246, 0.32);
+    color: #93c5fd;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+[data-theme='light'] .r2-desc-sync-pill {
+    color: #1d4ed8;
+    background: rgba(37, 99, 235, 0.09);
+    border-color: rgba(37, 99, 235, 0.25);
+}
+
+.r2-desc-readonly {
+    font-size: 13.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.18);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+[data-theme='light'] .r2-desc-readonly {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+.r2-desc-readonly.is-empty {
+    font-style: italic;
+    opacity: 0.65;
+}
+
+.r2-desc-editor-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.r2-desc-textarea {
+    width: 100%;
+    min-height: 92px;
+    resize: vertical;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    background: rgba(9, 11, 16, 0.72);
+    color: inherit;
+    font-family: inherit;
+    font-size: 13.5px;
+    line-height: 1.5;
+    box-sizing: border-box;
+    outline: none;
+}
+
+.r2-desc-textarea:focus {
+    border-color: #3b82f6;
+}
+
+[data-theme='light'] .r2-desc-textarea {
+    background: #ffffff;
+    color: #0f172a;
+    border-color: #93c5fd;
+}
+
+.r2-desc-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.r2-desc-char-count {
+    font-size: 11.5px;
+    opacity: 0.68;
+}
+
+.r2-desc-editor-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.r2-related-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    opacity: 0.75;
+    padding: 6px 0;
+}
+
+.r2-related-strip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 0 2px;
+}
+
+.r2-related-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 185px;
+    max-width: 240px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(15, 23, 42, 0.42);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.r2-related-chip:hover {
+    border-color: rgba(96, 165, 250, 0.6);
+    background: rgba(59, 130, 246, 0.12);
+}
+
+.r2-related-chip.is-current {
+    border-color: #3b82f6;
+    background: rgba(59, 130, 246, 0.18);
+}
+
+[data-theme='light'] .r2-related-chip {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+
+[data-theme='light'] .r2-related-chip.is-current {
+    background: #eff6ff;
+    border-color: #2563eb;
+}
+
+.r2-related-chip-thumb {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.r2-related-chip-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.r2-related-chip-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+}
+
+.r2-related-chip-name {
+    font-size: 12px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.r2-related-chip-meta {
+    font-size: 11px;
+    opacity: 0.68;
+    white-space: nowrap;
+}
