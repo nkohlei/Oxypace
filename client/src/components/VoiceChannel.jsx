@@ -255,9 +255,10 @@ const detectMobileLayout = () => {
     return isCoarse ? Math.min(window.innerWidth, window.innerHeight) <= 768 : window.innerWidth <= 768;
 };
 
-const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
+const VoiceChannel = ({ portalId, channelId, channelName, onBack, isMember = true, portalPrivacy = 'public', isRequested = false, onJoinPortal }) => {
     const { setMobileChannelOpen } = useUI();
     const [isMobile, setIsMobile] = useState(detectMobileLayout);
+    const [isJoiningPortal, setIsJoiningPortal] = useState(false);
 
     useEffect(() => {
         window.scrollTo(0, 0);
@@ -672,8 +673,23 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
         }
     }, [isInviteOpen, portalId, user]);
 
-    const handleJoin = () => {
+    const canJoinRoom = Boolean(isMember || user?.isAdmin);
+
+    const handleJoin = async () => {
         autoJoinedRef.current = false;
+        if (!canJoinRoom) {
+            if (!onJoinPortal || isJoiningPortal) return;
+            setIsJoiningPortal(true);
+            try {
+                const status = await onJoinPortal();
+                if (status === 'joined') {
+                    connectToChannel(portalId, channelId);
+                }
+            } finally {
+                setIsJoiningPortal(false);
+            }
+            return;
+        }
         connectToChannel(portalId, channelId);
     };
     const handleLeave = () => {
@@ -697,7 +713,7 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
         const shouldJoinFromUrl = params.get('joinVoice') === 'true';
         const pendingAutoJoin = sessionStorage.getItem('pending_auto_join_voice');
 
-        if ((shouldJoinFromUrl || pendingAutoJoin) && !isConnected && !isConnecting && portalId && channelId && !autoJoinedRef.current) {
+        if ((shouldJoinFromUrl || pendingAutoJoin) && canJoinRoom && !isConnected && !isConnecting && portalId && channelId && !autoJoinedRef.current) {
             autoJoinedRef.current = true;
             sessionStorage.removeItem('pending_auto_join_voice');
             try {
@@ -855,7 +871,15 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
                     {/* Room Title */}
                     <h2 className="vc-lobby-title">{channelName || 'Ses Kanalı'}</h2>
 
-                    {errorMsg && (
+                    {!canJoinRoom && (
+                        <p style={{ color: 'rgba(255,255,255,0.72)', fontSize: '13px', margin: '6px 0 4px', textAlign: 'center', maxWidth: '280px', lineHeight: 1.45 }}>
+                            {portalPrivacy === 'public'
+                                ? 'Bu canlı odaya katılmak için önce portala üye olmalısınız.'
+                                : 'Bu canlı odaya katılmak için portal üyeliği gereklidir.'}
+                        </p>
+                    )}
+
+                    {errorMsg && canJoinRoom && (
                         <p style={{ color: '#ef4444', fontSize: '13px', margin: '8px 0', textAlign: 'center' }}>
                             {errorMsg}
                         </p>
@@ -865,9 +889,19 @@ const VoiceChannel = ({ portalId, channelId, channelName, onBack }) => {
                     <button 
                         className="vc-lobby-join-btn" 
                         onClick={handleJoin}
-                        disabled={isConnecting}
+                        disabled={isConnecting || isJoiningPortal || (!canJoinRoom && portalPrivacy !== 'public' && isRequested)}
                     >
-                        <span>{isConnecting ? 'Bağlanılıyor...' : 'Aramaya Katıl'}</span>
+                        <span>
+                            {isJoiningPortal
+                                ? 'Portala Katılınıyor...'
+                                : isConnecting
+                                    ? 'Bağlanılıyor...'
+                                    : !canJoinRoom
+                                        ? (portalPrivacy === 'public'
+                                            ? 'Portala Katıl ve Odaya Gir'
+                                            : (isRequested ? 'Katılma İsteği Gönderildi' : 'Katılma İsteği Gönder'))
+                                        : 'Aramaya Katıl'}
+                        </span>
                     </button>
                 </div>
             </div>

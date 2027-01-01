@@ -2104,13 +2104,16 @@ const Portal = () => {
                 // Fetch posts now that we are a member
                 fetchChannelPosts();
                 triggerToast('Portala başarıyla katıldınız!', 'success');
+                return 'joined';
             } else {
                 triggerToast('Üyelik isteğiniz gönderildi!', 'info');
                 setPortal((prev) => ({ ...prev, isRequested: true }));
+                return 'requested';
             }
         } catch (err) {
             console.error('Join failed', err);
             triggerToast(err.response?.data?.message || 'Katılma başarısız', 'error');
+            return null;
         }
     };
 
@@ -2507,6 +2510,10 @@ const Portal = () => {
                                                         channelId={currentChannel}
                                                         channelName={channelName}
                                                         onBack={handleMobileBackToPortalMenu}
+                                                        isMember={isMember}
+                                                        portalPrivacy={portal?.privacy}
+                                                        isRequested={Boolean(portal?.isRequested)}
+                                                        onJoinPortal={handleJoin}
                                                     />
                                                 ) : (
                                                     <VoiceChannel
@@ -2514,6 +2521,10 @@ const Portal = () => {
                                                         channelId={currentChannel}
                                                         channelName={channelName}
                                                         onBack={handleMobileBackToPortalMenu}
+                                                        isMember={isMember}
+                                                        portalPrivacy={portal?.privacy}
+                                                        isRequested={Boolean(portal?.isRequested)}
+                                                        onJoinPortal={handleJoin}
                                                     />
                                                 )}
                                             </Suspense>

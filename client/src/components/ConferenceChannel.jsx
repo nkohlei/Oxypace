@@ -173,7 +173,8 @@ const detectMobileLayout = () => {
     return isCoarse ? Math.min(window.innerWidth, window.innerHeight) <= 768 : window.innerWidth <= 768;
 };
 
-const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
+const ConferenceChannel = ({ portalId, channelId, channelName, onBack, isMember = true, portalPrivacy = 'public', isRequested = false, onJoinPortal }) => {
+    const [isJoiningPortal, setIsJoiningPortal] = useState(false);
     const {
         activeRoom,
         connectionState,
@@ -478,7 +479,24 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
         return () => { socket.off('voice:raise-hand', onRaiseHand); socket.off('voice:permissions-updated', onPermissions); socket.off('voice:chat-mode', onChatMode); };
     }, [socket, user, isActiveRoom]);
 
-    const handleJoin = () => connectToChannel(portalId, channelId);
+    const canJoinRoom = Boolean(isMember || user?.isAdmin);
+
+    const handleJoin = async () => {
+        if (!canJoinRoom) {
+            if (!onJoinPortal || isJoiningPortal) return;
+            setIsJoiningPortal(true);
+            try {
+                const status = await onJoinPortal();
+                if (status === 'joined') {
+                    connectToChannel(portalId, channelId);
+                }
+            } finally {
+                setIsJoiningPortal(false);
+            }
+            return;
+        }
+        connectToChannel(portalId, channelId);
+    };
     const handleLeave = () => {
         sessionStorage.removeItem('pending_auto_join_voice');
         try {
@@ -503,7 +521,7 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
         const shouldJoinFromUrl = queryParams.get('joinVoice') === 'true';
         const pendingAutoJoin = sessionStorage.getItem('pending_auto_join_voice');
 
-        if ((shouldJoinFromUrl || pendingAutoJoin) && portalId && channelId && !isConnected && !isConnecting && !autoJoinedRef.current) {
+        if ((shouldJoinFromUrl || pendingAutoJoin) && canJoinRoom && portalId && channelId && !isConnected && !isConnecting && !autoJoinedRef.current) {
             autoJoinedRef.current = true;
             sessionStorage.removeItem('pending_auto_join_voice');
             try {
@@ -611,15 +629,37 @@ const ConferenceChannel = ({ portalId, channelId, channelName, onBack }) => {
                     {/* Room Title */}
                     <h2 className="vc-lobby-title">{channelName || 'Seminer Odası'}</h2>
 
-                    {errorMsg && (
+                    {!canJoinRoom && (
+                        <p style={{ color: 'rgba(255,255,255,0.72)', fontSize: '13px', margin: '6px 0 4px', textAlign: 'center', maxWidth: '280px', lineHeight: 1.45 }}>
+                            {portalPrivacy === 'public'
+                                ? 'Bu konferans odasına katılmak için önce portala üye olmalısınız.'
+                                : 'Bu konferans odasına katılmak için portal üyeliği gereklidir.'}
+                        </p>
+                    )}
+
+                    {errorMsg && canJoinRoom && (
                         <p style={{ color: '#ef4444', fontSize: '13px', margin: '8px 0', textAlign: 'center' }}>
                             {errorMsg}
                         </p>
                     )}
 
                     {/* Minimalist Silver Dark Join CTA */}
-                    <button className="vc-lobby-join-btn" onClick={handleJoin} disabled={isConnecting}>
-                        <span>{isConnecting ? 'Bağlanılıyor...' : 'Salona Geçiş Yap'}</span>
+                    <button
+                        className="vc-lobby-join-btn"
+                        onClick={handleJoin}
+                        disabled={isConnecting || isJoiningPortal || (!canJoinRoom && portalPrivacy !== 'public' && isRequested)}
+                    >
+                        <span>
+                            {isJoiningPortal
+                                ? 'Portala Katılınıyor...'
+                                : isConnecting
+                                    ? 'Bağlanılıyor...'
+                                    : !canJoinRoom
+                                        ? (portalPrivacy === 'public'
+                                            ? 'Portala Katıl ve Salona Gir'
+                                            : (isRequested ? 'Katılma İsteği Gönderildi' : 'Katılma İsteği Gönder'))
+                                        : 'Salona Geçiş Yap'}
+                        </span>
                     </button>
                 </div>
             </div>

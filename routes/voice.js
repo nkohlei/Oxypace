@@ -78,11 +78,12 @@ const buildIceServers = (userId) => {
 const getRoomName = (portalId, channelId) => `portal_${portalId}_channel_${channelId}`;
 
 // Helper: Determine user role in a portal
-const getUserRole = (portal, userId) => {
+const getUserRole = (portal, userId, isGlobalAdmin = false) => {
     const uid = userId.toString();
     if (portal.owner.toString() === uid) return 'owner';
     if (portal.admins?.some((a) => a.toString() === uid)) return 'admin';
     if (portal.members?.some((m) => m.toString() === uid)) return 'member';
+    if (isGlobalAdmin) return 'admin';
     return 'guest';
 };
 
@@ -101,12 +102,26 @@ router.post('/token', protect, async (req, res) => {
         // Fetch portal and validate membership
         const portal = await Portal.findById(portalId);
         if (!portal) {
-            return res.status(404).json({ message: 'Portal not found' });
+            return res.status(404).json({ message: 'Portal bulunamadı' });
         }
 
-        const userRole = getUserRole(portal, req.user._id);
+        const isGlobalAdmin = Boolean(req.user?.isAdmin);
+        const uid = req.user._id.toString();
+        const isBlocked = !isGlobalAdmin && portal.owner.toString() !== uid &&
+            portal.blockedUsers?.some((b) => b.toString() === uid);
+        if (isBlocked) {
+            return res.status(403).json({
+                code: 'BLOCKED_FROM_PORTAL',
+                message: 'Bu portalda engellendiğiniz için canlı odaya katılamazsınız.'
+            });
+        }
+
+        const userRole = getUserRole(portal, req.user._id, isGlobalAdmin);
         if (userRole === 'guest') {
-            return res.status(403).json({ message: 'You must be a member to join voice channels' });
+            return res.status(403).json({
+                code: 'NOT_A_MEMBER',
+                message: 'Bu canlı odaya katılmak için önce bu portala üye olmalısınız.'
+            });
         }
 
         // Find the channel

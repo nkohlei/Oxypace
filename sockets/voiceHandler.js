@@ -23,6 +23,7 @@
 import jwt from 'jsonwebtoken';
 import { pubClient } from './redisAdapter.js';
 import Portal from '../models/Portal.js';
+import User from '../models/User.js';
 import logActivity from '../utils/auditLogger.js';
 
 // roomName -> { participants: Map<userId, data>, startedAt, chatHistory, watchParty, ... }
@@ -120,12 +121,20 @@ export const invalidatePortalRuleCache = (portalId) => {
 
 const isPortalMember = async (portalId, userId) => {
     try {
-        return await cachedLookup(`m:${portalId}:${userId}`, 30_000, async () =>
-            !!(await Portal.exists({
-                _id: portalId,
-                $or: [{ owner: userId }, { admins: userId }, { members: userId }]
-            }))
-        );
+        const key = `m:${portalId}:${userId}`;
+        const hit = lookupCache.get(key);
+        if (hit && hit.exp > Date.now() && hit.value === true) return true;
+
+        const isDirectMember = !!(await Portal.exists({
+            _id: portalId,
+            $or: [{ owner: userId }, { admins: userId }, { members: userId }]
+        }));
+        const allowed = isDirectMember || !!(await User.exists({ _id: userId, isAdmin: true }));
+        // Only cache positive membership so newly-joined users are NEVER blocked by a stale negative cache
+        if (allowed) {
+            lookupCache.set(key, { value: true, exp: Date.now() + 30_000 });
+        }
+        return allowed;
     } catch (err) {
         console.error('[Voice] membership lookup failed:', err.message);
         return false;
@@ -134,12 +143,19 @@ const isPortalMember = async (portalId, userId) => {
 
 const isPortalModerator = async (portalId, userId) => {
     try {
-        return await cachedLookup(`a:${portalId}:${userId}`, 30_000, async () =>
-            !!(await Portal.exists({
-                _id: portalId,
-                $or: [{ owner: userId }, { admins: userId }]
-            }))
-        );
+        const key = `a:${portalId}:${userId}`;
+        const hit = lookupCache.get(key);
+        if (hit && hit.exp > Date.now() && hit.value === true) return true;
+
+        const isDirectMod = !!(await Portal.exists({
+            _id: portalId,
+            $or: [{ owner: userId }, { admins: userId }]
+        }));
+        const allowed = isDirectMod || !!(await User.exists({ _id: userId, isAdmin: true }));
+        if (allowed) {
+            lookupCache.set(key, { value: true, exp: Date.now() + 30_000 });
+        }
+        return allowed;
     } catch (err) {
         console.error('[Voice] moderator lookup failed:', err.message);
         return false;

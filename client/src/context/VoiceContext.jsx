@@ -1744,7 +1744,8 @@ export const VoiceProvider = ({ children }) => {
 
         } catch (err) {
             console.error('Failed to connect via WebRTC:', err);
-            setErrorMsg(err.message || 'Bağlantı kurulamadı.');
+            const serverMsg = err?.response?.data?.message;
+            setErrorMsg(serverMsg || err?.message || 'Bağlantı kurulamadı.');
             setConnectionState(ConnectionState.Disconnected);
         }
     }, [user, connectionState, safeEmit]);
