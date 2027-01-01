@@ -352,6 +352,87 @@
     border-color: rgba(0, 0, 0, 0.2);
 }
 
+/* Non-member notice rendered inside the exact raw post composer bar frame (48px pill, zero layout shift) */
+.channel-input-area .portal-composer-wrapper.portal-composer-join-notice,
+.message-input-wrapper.portal-composer-wrapper.portal-composer-join-notice {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 7px 0 18px !important;
+}
+
+.portal-composer-join-text {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.portal-composer-join-btn {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease, opacity 0.16s ease;
+}
+
+.portal-composer-join-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.26);
+}
+
+.portal-composer-join-btn:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.portal-composer-join-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+[data-theme='light'] .portal-composer-join-btn {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+}
+
+[data-theme='light'] .portal-composer-join-btn:hover:not(:disabled) {
+    background: #1e293b;
+    border-color: #1e293b;
+}
+
+@media (max-width: 768px) {
+    .channel-input-area .portal-composer-wrapper.portal-composer-join-notice,
+    .message-input-wrapper.portal-composer-wrapper.portal-composer-join-notice {
+        padding: 0 6px 0 14px !important;
+        gap: 8px;
+    }
+
+    .portal-composer-join-text {
+        font-size: 13px;
+    }
+
+    .portal-composer-join-btn {
+        padding: 0 12px;
+        font-size: 12.5px;
+    }
+}
+
 .portal-feed-container .post-card.twitter-layout:first-child,
 .discord-feed .post-card.twitter-layout:first-child {
     margin-top: 0 !important;

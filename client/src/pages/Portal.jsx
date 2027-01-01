@@ -3042,36 +3042,25 @@ const Portal = () => {
                                                                     )}
                                                                 </div>
                                                             ) : (
-                                                                <div className="channel-input-area" style={{ padding: '0 20px 24px 20px', backgroundColor: 'transparent', borderTop: 'none' }}>
-                                                                    <div style={{
-                                                                        display: 'flex',
-                                                                        justifyContent: 'space-between',
-                                                                        alignItems: 'center',
-                                                                        background: 'var(--glass-bg)',
-                                                                        padding: '12px 20px',
-                                                                        borderRadius: '8px',
-                                                                        border: '1px solid var(--glass-border)',
-                                                                        backdropFilter: 'blur(20px) saturate(160%)',
-                                                                        WebkitBackdropFilter: 'blur(20px) saturate(160%)',
-                                                                        boxShadow: 'var(--glass-shadow)'
-                                                                    }}>
-                                                                        <span style={{ color: 'var(--text-secondary)', fontWeight: 500, fontSize: '14px' }}>
+                                                                <div className="channel-input-area">
+                                                                    <div className="message-input-wrapper portal-composer-wrapper portal-composer-join-notice">
+                                                                        <span className="portal-composer-join-text">
                                                                             Bu kanalda mesaj göndermek için {user ? 'portala katılmalısın.' : 'giriş yapmalısın.'}
                                                                         </span>
                                                                         {user ? (
                                                                             <button
-                                                                                className="privacy-join-btn"
+                                                                                type="button"
+                                                                                className="portal-composer-join-btn"
                                                                                 onClick={handleJoin}
                                                                                 disabled={portal.isRequested}
-                                                                                style={{ margin: 0, padding: '8px 16px', borderRadius: '4px', fontSize: '13px', minWidth: 'auto', width: 'auto' }}
                                                                             >
                                                                                 {portal.isRequested ? 'İstek Gönderildi' : 'Portala Katıl'}
                                                                             </button>
                                                                         ) : (
                                                                             <button
-                                                                                className="privacy-join-btn"
+                                                                                type="button"
+                                                                                className="portal-composer-join-btn"
                                                                                 onClick={() => navigate('/login')}
-                                                                                style={{ margin: 0, padding: '8px 16px', borderRadius: '4px', fontSize: '13px', minWidth: 'auto', width: 'auto' }}
                                                                             >
                                                                                 Giriş Yap
                                                                             </button>
